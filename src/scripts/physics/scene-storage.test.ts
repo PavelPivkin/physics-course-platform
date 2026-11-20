@@ -12,13 +12,14 @@ test("создаёт версионированный документ сцен�
   assert.deepEqual(document.objects, objects);
 });
 
-test("читает текущий документ и legacy-массив", () => {
+test("читает документ текущей версии", () => {
   assert.deepEqual(readBoardPayload(createBoardDocument(objects)), objects);
-  assert.deepEqual(readBoardPayload(objects), objects);
   assert.deepEqual(parseBoardText(JSON.stringify(createBoardDocument(objects))), objects);
 });
 
-test("отклоняет неизвестный и более новый формат", () => {
+test("отклоняет массив без envelope и несовместимые версии", () => {
+  assert.throws(() => readBoardPayload(objects), /текущего формата/);
   assert.throws(() => readBoardPayload({ format: "other", version: 1, objects }), /Неизвестный формат/);
-  assert.throws(() => readBoardPayload({ format: SCENE_FORMAT, version: SCENE_SCHEMA_VERSION + 1, objects }), /новее поддерживаемой/);
+  assert.throws(() => readBoardPayload({ format: SCENE_FORMAT, version: SCENE_SCHEMA_VERSION + 1, objects }), /только версия схемы/);
+  assert.throws(() => readBoardPayload({ format: SCENE_FORMAT, version: SCENE_SCHEMA_VERSION - 1, objects }), /только версия схемы/);
 });

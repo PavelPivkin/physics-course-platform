@@ -2,7 +2,7 @@ import { KonvaBoardRenderer } from "./physics/konva-board-renderer";
 import { MatterFrameEngine } from "./physics/matter-frame-engine";
 import { PhysicsScene, type BoardObject, type Bounds, type ObjectKind, type Point } from "./physics/model";
 import { SceneHistory } from "./physics/scene-history";
-import { createBoardDocument, LEGACY_STORAGE_KEY, parseBoardText, readBoardPayload, SCENE_SCHEMA_VERSION, serializeBoard, STORAGE_KEY } from "./physics/scene-storage";
+import { createBoardDocument, parseBoardText, readBoardPayload, SCENE_SCHEMA_VERSION, serializeBoard, STORAGE_KEY } from "./physics/scene-storage";
 
 const app = document.querySelector<HTMLElement>("[data-board-app]")!;
 const canvas = document.querySelector<HTMLDivElement>("[data-physics-canvas]")!;
@@ -918,10 +918,9 @@ function saveAndSync() {
 
 function loadBoard() {
   try {
-    const saved = localStorage.getItem(STORAGE_KEY) || localStorage.getItem(LEGACY_STORAGE_KEY);
+    const saved = localStorage.getItem(STORAGE_KEY);
     if (saved) {
-      const migrated = migrateBoard(normalizeObjects(readBoardPayload(JSON.parse(saved) as unknown)));
-      return new PhysicsScene(migrated).validateForces();
+      return new PhysicsScene(normalizeObjects(readBoardPayload(JSON.parse(saved) as unknown))).validateForces();
     }
   } catch {}
   return demoObjects();
@@ -942,7 +941,7 @@ function exportBoard() {
 
 async function importBoard(file: File) {
   try {
-    const imported = migrateBoard(normalizeObjects(parseBoardText(await file.text())));
+    const imported = normalizeObjects(parseBoardText(await file.text()));
     pushHistory();
     stopSimulation(false);
     objects = new PhysicsScene(imported).validateForces();
@@ -955,22 +954,6 @@ async function importBoard(file: File) {
   } catch (error) {
     showToast(error instanceof Error ? error.message : "Не удалось импортировать доску");
   }
-}
-
-function migrateBoard(saved: BoardObject[]) {
-  if (!saved.length || saved.some((object) => object.kind === "frame")) return saved;
-  const frameId = createId();
-  const frame: BoardObject = { id: frameId, kind: "frame", color: "#639bf2", label: "Физическая модель", x: 800, y: 450, w: 1460, h: 800 };
-  const bodies = saved.filter((object) => ["block", "ball", "pulley"].includes(object.kind));
-  saved.forEach((object) => {
-    if (object.kind === "vector") object.parentId = nearestInList(bodies, { x: finite(object.x1), y: finite(object.y1) })?.id || frameId;
-    else object.parentId = frameId;
-  });
-  return [frame, ...saved];
-}
-
-function nearestInList(list: BoardObject[], point: Point) {
-  return list.reduce<BoardObject | undefined>((closest, item) => !closest || Math.hypot(finite(item.x) - point.x, finite(item.y) - point.y) < Math.hypot(finite(closest.x) - point.x, finite(closest.y) - point.y) ? item : closest, undefined);
 }
 
 function demoObjects(): BoardObject[] {
