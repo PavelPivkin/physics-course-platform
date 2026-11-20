@@ -11,7 +11,8 @@
     "signal": "./scripts/node24 server/signaling.mjs",
     "build": "./scripts/node24 ./node_modules/.bin/astro check && ./scripts/node24 ./node_modules/.bin/astro build",
     "preview": "./scripts/node24 ./node_modules/.bin/astro preview",
-    "check": "./scripts/node24 ./node_modules/.bin/astro check"
+    "check": "./scripts/node24 ./node_modules/.bin/astro check",
+    "test:canvas": "./scripts/node24 node --test src/scripts/physics/*.test.ts"
   },
   "dependencies": {
     "@astrojs/check": "^0.9.12",
@@ -35,6 +36,7 @@
     "ws": "^8.18.3"
   },
   "devDependencies": {
+    "@types/node": "^26.6.6",
     "@types/reveal.js": "^5.2.2"
   }
 }

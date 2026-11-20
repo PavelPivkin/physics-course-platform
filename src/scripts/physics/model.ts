@@ -36,7 +36,11 @@ export type BoardObject = {
 const number = (value: number | undefined, fallback = 0) => Number.isFinite(value) ? value as number : fallback;
 
 export abstract class PhysicsEntity {
-  constructor(public readonly data: BoardObject) {}
+  public readonly data: BoardObject;
+
+  constructor(data: BoardObject) {
+    this.data = data;
+  }
 
   get id() { return this.data.id; }
   get parentId() { return this.data.parentId; }
@@ -113,7 +117,11 @@ export class GenericEntity extends PhysicsEntity {
 }
 
 export class PhysicsScene {
-  constructor(public objects: BoardObject[]) {}
+  public objects: BoardObject[];
+
+  constructor(objects: BoardObject[]) {
+    this.objects = objects;
+  }
 
   entity(object: BoardObject) {
     if (object.kind === "frame") return new FrameEntity(object);

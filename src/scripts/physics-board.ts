@@ -1,6 +1,7 @@
 import { KonvaBoardRenderer } from "./physics/konva-board-renderer";
 import { MatterFrameEngine } from "./physics/matter-frame-engine";
 import { PhysicsScene, type BoardObject, type Bounds, type ObjectKind, type Point } from "./physics/model";
+import { createBoardDocument, LEGACY_STORAGE_KEY, parseBoardText, readBoardPayload, SCENE_SCHEMA_VERSION, serializeBoard, STORAGE_KEY } from "./physics/scene-storage";
 
 const app = document.querySelector<HTMLElement>("[data-board-app]")!;
 const canvas = document.querySelector<HTMLDivElement>("[data-physics-canvas]")!;
@@ -30,9 +31,9 @@ const simulationState = document.querySelector<HTMLElement>("[data-simulation-st
 const gravityInput = document.querySelector<HTMLInputElement>("[data-gravity]");
 const objectTooltip = document.querySelector<HTMLElement>("[data-object-tooltip]");
 const tooltipTitle = document.querySelector<HTMLElement>("[data-tooltip-title]");
+const boardImportInput = document.querySelector<HTMLInputElement>("[data-board-import]");
 
 const COLORS = new Set(["#ff401c", "#639bf2", "#0b1e33", "#ffffff"]);
-const STORAGE_KEY = "physics-board-v1";
 const params = new URLSearchParams(window.location.search);
 
 let objects: BoardObject[] = loadBoard();
@@ -138,7 +139,16 @@ document.querySelectorAll<HTMLButtonElement>("[data-action]").forEach((button) =
     if (action === "redo") redo();
     if (action === "delete") removeSelected();
     if (action === "clear") clearBoard();
+    if (action === "export") exportBoard();
+    if (action === "import") boardImportInput?.click();
   });
+});
+
+boardImportInput?.addEventListener("change", async () => {
+  const file = boardImportInput.files?.[0];
+  boardImportInput.value = "";
+  if (!file) return;
+  await importBoard(file);
 });
 
 document.querySelectorAll<HTMLButtonElement>("[data-object-color]").forEach((button) => {
@@ -618,69 +628,6 @@ function renderPreview() {
   render();
 }
 
-function renderObject(object: BoardObject, preview = false) {
-  const selected = selectedIds.has(object.id) && !preview ? " is-selected" : "";
-  const color = safeColor(object.color);
-  const label = escapeHtml(object.label || "");
-  const text = escapeHtml(object.text || "");
-  const groupStart = `<g class="board-object${selected}" data-object-id="${escapeHtml(object.id)}">`;
-
-  if (object.kind === "frame") {
-    const x = finite(object.x), y = finite(object.y), w = finite(object.w, 720), h = finite(object.h, 460);
-    const running = simulatingFrameId === object.id && simulating;
-    return `${groupStart}<rect class="physics-frame" x="${x - w / 2}" y="${y - h / 2}" width="${w}" height="${h}" rx="18"></rect><text class="frame-label" x="${x - w / 2 + 24}" y="${y - h / 2 + 38}">${label || "Физическая модель"}</text><g class="frame-simulation-button${running ? " is-running" : ""}" data-frame-simulate="${object.id}" transform="translate(${x + w / 2 - 54} ${y - h / 2 + 14})"><rect width="40" height="30" rx="7"></rect><text x="20" y="21">${running ? "Ⅱ" : "▶"}</text></g><rect class="selection-ring" x="${x - w / 2 - 8}" y="${y - h / 2 - 8}" width="${w + 16}" height="${h + 16}" rx="22"></rect>${selected ? `<circle class="resize-handle" data-handle="resize" cx="${x + w / 2}" cy="${y + h / 2}" r="10"></circle>` : ""}</g>`;
-  }
-
-  if (object.kind === "block") {
-    const x = finite(object.x), y = finite(object.y), w = finite(object.w, 170), h = finite(object.h, 105);
-    return `${groupStart}<rect class="selection-ring" x="${x - w / 2 - 12}" y="${y - h / 2 - 12}" width="${w + 24}" height="${h + 24}" rx="8"></rect><rect class="body-fill" x="${x - w / 2}" y="${y - h / 2}" width="${w}" height="${h}" rx="7" style="stroke:${color}"></rect><circle class="body-center" cx="${x}" cy="${y}" r="6"></circle><text class="body-label" x="${x}" y="${y - 20}">${label}</text>${selected ? `<circle class="resize-handle" data-handle="resize" cx="${x + w / 2}" cy="${y + h / 2}" r="9"></circle>` : ""}</g>`;
-  }
-
-  if (object.kind === "ball") {
-    const x = finite(object.x), y = finite(object.y), r = finite(object.r, 58);
-    return `${groupStart}<circle class="selection-ring" cx="${x}" cy="${y}" r="${r + 12}"></circle><circle class="body-fill" cx="${x}" cy="${y}" r="${r}" style="stroke:${color}"></circle><circle class="body-center" cx="${x}" cy="${y}" r="6"></circle><text class="body-label" x="${x}" y="${y - 20}">${label}</text>${selected ? `<circle class="resize-handle" data-handle="resize" cx="${x + r * .72}" cy="${y + r * .72}" r="9"></circle>` : ""}</g>`;
-  }
-
-  if (object.kind === "pulley") {
-    const x = finite(object.x), y = finite(object.y), r = finite(object.r, 55);
-    return `${groupStart}<circle class="selection-ring" cx="${x}" cy="${y}" r="${r + 14}"></circle><path class="pulley-mount" d="M${x} ${y - r}V${y - r - 45}M${x - 24} ${y - r - 45}H${x + 24}" style="stroke:${color}"></path><circle class="pulley-outer" cx="${x}" cy="${y}" r="${r}" style="stroke:${color}"></circle><circle class="pulley-inner" cx="${x}" cy="${y}" r="${r * 0.38}" style="stroke:${color}"></circle></g>`;
-  }
-
-  if (object.kind === "vector" || object.kind === "rope") {
-    const x1 = finite(object.x1), y1 = finite(object.y1), x2 = finite(object.x2), y2 = finite(object.y2);
-    const midX = (x1 + x2) / 2, midY = (y1 + y2) / 2;
-    if (object.kind === "vector") {
-      return `${groupStart}<line class="selection-ring" x1="${x1}" y1="${y1}" x2="${x2}" y2="${y2}"></line><line class="vector-line" x1="${x1}" y1="${y1}" x2="${x2}" y2="${y2}" style="stroke:${color}"></line><text class="vector-label" x="${midX + 12}" y="${midY - 12}" style="fill:${color}">${label} ${formatForce(object.force)}</text>${selected ? `<circle class="vector-handle" data-handle="end" cx="${x2}" cy="${y2}" r="10"></circle>` : ""}</g>`;
-    }
-    return `${groupStart}<line class="selection-ring" x1="${x1}" y1="${y1}" x2="${x2}" y2="${y2}"></line><line class="rope-line" x1="${x1}" y1="${y1}" x2="${x2}" y2="${y2}" style="stroke:${color}"></line></g>`;
-  }
-
-  if (object.kind === "surface") {
-    const x = finite(object.x), y = finite(object.y), w = finite(object.w, 330), angle = finite(object.angle);
-    const rough = finite(object.friction) > 0;
-    return `${groupStart}<g transform="rotate(${angle} ${x} ${y})"><line class="surface-line" x1="${x - w / 2}" y1="${y}" x2="${x + w / 2}" y2="${y}" style="stroke:${color}"></line>${rough ? Array.from({ length: 14 }, (_, i) => `<line class="surface-hatch" x1="${x - w / 2 + i * (w / 13)}" y1="${y}" x2="${x - w / 2 + i * (w / 13) - 10}" y2="${y + 12}"></line>`).join("") : ""}</g><text class="object-caption" x="${x}" y="${y - 18}">μ = ${finite(object.friction).toFixed(2)}</text></g>`;
-  }
-
-  if (object.kind === "spring") {
-    const x1 = finite(object.x1), y1 = finite(object.y1), x2 = finite(object.x2), y2 = finite(object.y2);
-    return `${groupStart}<path class="spring-line" d="${springPath(x1, y1, x2, y2)}" style="stroke:${color}"></path><text class="object-caption" x="${(x1 + x2) / 2}" y="${(y1 + y2) / 2 - 18}">k = ${finite(object.stiffness, 20)} Н/м</text></g>`;
-  }
-
-  if (object.kind === "dipole") return `${groupStart}<circle class="charge-positive" cx="${finite(object.x) - 42}" cy="${finite(object.y)}" r="30"></circle><circle class="charge-negative" cx="${finite(object.x) + 42}" cy="${finite(object.y)}" r="30"></circle><text class="charge-text" x="${finite(object.x) - 42}" y="${finite(object.y) + 8}">+</text><text class="charge-text" x="${finite(object.x) + 42}" y="${finite(object.y) + 8}">−</text></g>`;
-  if (object.kind === "atom") return renderAtom(object, groupStart);
-  if (object.kind === "orbit") return renderOrbit(object, groupStart);
-  if (object.kind === "container") return renderContainer(object, groupStart);
-
-  if (object.kind === "path") {
-    const points = (object.points || []).map((point) => `${finite(point.x)},${finite(point.y)}`).join(" ");
-    return `${groupStart}<polyline class="selection-ring" points="${points}"></polyline><polyline class="pen-path" points="${points}" style="stroke:${color}"></polyline></g>`;
-  }
-
-  const x = finite(object.x), y = finite(object.y);
-  const className = object.kind === "formula" ? "formula-label" : "text-label";
-  return `${groupStart}<rect class="selection-ring" x="${x - 16}" y="${y - 50}" width="${Math.max(90, text.length * (object.kind === "formula" ? 26 : 15))}" height="70" rx="5"></rect><text class="${className}" x="${x}" y="${y}" style="fill:${color}">${text}</text></g>`;
-}
-
 function updateInspector() {
   const selected = objects.find((item) => item.id === selectedId);
   const multiple = selectedIds.size > 1;
@@ -841,27 +788,6 @@ function snapBodyToSurface(body: BoardObject, point: Point) {
 
 function snap(value: number) { return Math.round(value / 12) * 12; }
 function vectorForce(start: Point, end: Point) { return Math.round((Math.hypot(end.x - start.x, end.y - start.y) / 32) * forceUnit * 10) / 10; }
-function formatForce(force?: number) { return force ? `· ${force >= 1000000 ? `${force / 1000000} МН` : force >= 1000 ? `${force / 1000} кН` : `${force} Н`}` : ""; }
-
-function springPath(x1: number, y1: number, x2: number, y2: number) {
-  const length = Math.hypot(x2 - x1, y2 - y1) || 1, ux = (x2 - x1) / length, uy = (y2 - y1) / length, px = -uy, py = ux;
-  const points = [{ x: x1, y: y1 }, ...Array.from({ length: 10 }, (_, i) => ({ x: x1 + ux * (20 + i * ((length - 40) / 9)) + px * (i % 2 ? 14 : -14), y: y1 + uy * (20 + i * ((length - 40) / 9)) + py * (i % 2 ? 14 : -14) })), { x: x2, y: y2 }];
-  return `M${points.map((point) => `${point.x} ${point.y}`).join("L")}`;
-}
-
-function renderAtom(object: BoardObject, groupStart: string) {
-  const x = finite(object.x), y = finite(object.y), p = finite(object.protons, 1), n = finite(object.neutrons), e = finite(object.electrons, p);
-  return `${groupStart}<circle class="atom-orbit" cx="${x}" cy="${y}" r="58"></circle><circle class="atom-nucleus" cx="${x}" cy="${y}" r="24"></circle>${Array.from({ length: Math.min(e, 8) }, (_, i) => `<circle class="electron" cx="${x + 58 * Math.cos((i / Math.max(e, 1)) * Math.PI * 2)}" cy="${y + 58 * Math.sin((i / Math.max(e, 1)) * Math.PI * 2)}" r="5"></circle>`).join("")}<text class="atom-label" x="${x}" y="${y + 100}">Z=${p}, A=${p + n}, q=${p - e}</text></g>`;
-}
-function renderOrbit(object: BoardObject, groupStart: string) {
-  const x = finite(object.x), y = finite(object.y);
-  return `${groupStart}<circle class="sun" cx="${x}" cy="${y}" r="24"></circle><circle class="atom-orbit" cx="${x}" cy="${y}" r="96"></circle><circle class="planet" cx="${x + 96}" cy="${y}" r="13"></circle><path class="vector-line" d="M${x + 54} ${y - 68}A96 96 0 0 1 ${x + 110} ${y - 12}" style="stroke:#ff401c"></path><text class="object-caption" x="${x}" y="${y + 130}">движение по окружности</text></g>`;
-}
-function renderContainer(object: BoardObject, groupStart: string) {
-  const x = finite(object.x), y = finite(object.y), w = finite(object.w, 280), h = finite(object.h, 170), temp = finite(object.temperature, 20);
-  const hot = clamp((temp + 20) / 120, 0, 1), color = `rgb(${Math.round(70 + hot * 185)} ${Math.round(145 - hot * 85)} ${Math.round(242 - hot * 190)})`;
-  return `${groupStart}<rect class="container-box" x="${x - w / 2}" y="${y - h / 2}" width="${w}" height="${h}" rx="14"></rect>${Array.from({ length: 18 }, (_, i) => `<circle cx="${x - w / 2 + 22 + (i * 47) % (w - 40)}" cy="${y - h / 2 + 24 + (i * 31) % (h - 45)}" r="${4 + (i % 3)}" fill="${color}" opacity=".8"></circle>`).join("")}<text class="object-caption" x="${x}" y="${y + h / 2 + 25}">T = ${temp} °C · тепловая модель</text></g>`;
-}
 
 function renderPointer() {
   render();
@@ -989,20 +915,50 @@ function updateZoom() {
 
 function saveAndSync() {
   try {
-    localStorage.setItem(STORAGE_KEY, JSON.stringify(objects));
+    localStorage.setItem(STORAGE_KEY, JSON.stringify(createBoardDocument(objects)));
   } catch {}
   sendBoardState();
 }
 
 function loadBoard() {
   try {
-    const saved = localStorage.getItem(STORAGE_KEY);
+    const saved = localStorage.getItem(STORAGE_KEY) || localStorage.getItem(LEGACY_STORAGE_KEY);
     if (saved) {
-      const migrated = migrateBoard(normalizeObjects(JSON.parse(saved)));
+      const migrated = migrateBoard(normalizeObjects(readBoardPayload(JSON.parse(saved) as unknown)));
       return new PhysicsScene(migrated).validateForces();
     }
   } catch {}
   return demoObjects();
+}
+
+function exportBoard() {
+  const blob = new Blob([serializeBoard(objects)], { type: "application/json" });
+  const url = URL.createObjectURL(blob);
+  const link = document.createElement("a");
+  link.href = url;
+  link.download = `physics-canvas-${new Date().toISOString().slice(0, 10)}.json`;
+  document.body.append(link);
+  link.click();
+  link.remove();
+  window.setTimeout(() => URL.revokeObjectURL(url), 0);
+  showToast("Доска экспортирована в JSON");
+}
+
+async function importBoard(file: File) {
+  try {
+    const imported = migrateBoard(normalizeObjects(parseBoardText(await file.text())));
+    pushHistory();
+    stopSimulation(false);
+    objects = new PhysicsScene(imported).validateForces();
+    scene = new PhysicsScene(objects);
+    selectedId = null;
+    selectedIds.clear();
+    saveAndSync();
+    render();
+    showToast(`Импортировано объектов: ${objects.length}`);
+  } catch (error) {
+    showToast(error instanceof Error ? error.message : "Не удалось импортировать доску");
+  }
 }
 
 function migrateBoard(saved: BoardObject[]) {
@@ -1179,7 +1135,7 @@ function setupDataChannel(next: RTCDataChannel) {
       scene = new PhysicsScene(objects);
       selectedId = null;
       selectedIds.clear();
-      try { localStorage.setItem(STORAGE_KEY, JSON.stringify(objects)); } catch {}
+      try { localStorage.setItem(STORAGE_KEY, JSON.stringify(createBoardDocument(objects))); } catch {}
       render();
     }
     if (message.type === "cursor" && Number.isFinite(message.x) && Number.isFinite(message.y)) {
@@ -1194,7 +1150,7 @@ function sendSignal(data: unknown) {
 }
 
 function sendBoardState() {
-  if (channel?.readyState === "open") channel.send(JSON.stringify({ type: "state", objects }));
+  if (channel?.readyState === "open") channel.send(JSON.stringify({ type: "state", schemaVersion: SCENE_SCHEMA_VERSION, objects }));
 }
 
 function sendCursor(point: Point) {
