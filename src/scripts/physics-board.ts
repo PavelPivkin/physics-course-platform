@@ -3,7 +3,7 @@ import { CollaborationController } from "./physics/collaboration-controller";
 import { MatterFrameEngine } from "./physics/matter-frame-engine";
 import { PhysicsScene, type BoardObject, type Bounds, type ObjectKind, type Point } from "./physics/model";
 import { SceneHistory } from "./physics/scene-history";
-import { createBoardDocument, parseBoardText, readBoardPayload, SCENE_SCHEMA_VERSION, serializeBoard, STORAGE_KEY } from "./physics/scene-storage";
+import { createBoardDocument, readBoardPayload, SCENE_SCHEMA_VERSION, STORAGE_KEY } from "./physics/scene-storage";
 
 const app = document.querySelector<HTMLElement>("[data-board-app]")!;
 const canvas = document.querySelector<HTMLDivElement>("[data-physics-canvas]")!;
@@ -33,10 +33,10 @@ const simulationState = document.querySelector<HTMLElement>("[data-simulation-st
 const gravityInput = document.querySelector<HTMLInputElement>("[data-gravity]");
 const objectTooltip = document.querySelector<HTMLElement>("[data-object-tooltip]");
 const tooltipTitle = document.querySelector<HTMLElement>("[data-tooltip-title]");
-const boardImportInput = document.querySelector<HTMLInputElement>("[data-board-import]");
 
 const COLORS = new Set(["#ff401c", "#639bf2", "#0b1e33", "#ffffff"]);
 const params = new URLSearchParams(window.location.search);
+type TimedPointerPoint = Point & { createdAt: number; strokeId: number };
 
 let objects: BoardObject[] = loadBoard();
 let scene = new PhysicsScene(objects);
@@ -54,6 +54,13 @@ const history = new SceneHistory();
 let toastTimer = 0;
 let remoteCursor: Point | null = null;
 let sharedPointer: Point | null = null;
+let localPointerTrail: TimedPointerPoint[] = [];
+let remotePointerTrail: TimedPointerPoint[] = [];
+let localPointerStroke = 0;
+let remotePointerStroke = 0;
+let remotePointerDrawing = false;
+let pointerTrailFrame = 0;
+let pendingAutoFrame: BoardObject | null = null;
 let simulating = false;
 let simulationFrame = 0;
 let simulationLast = 0;
@@ -94,8 +101,11 @@ const collaboration = new CollaborationController({
     try { localStorage.setItem(STORAGE_KEY, JSON.stringify(createBoardDocument(objects))); } catch {}
     render();
   },
-  onCursor: (point) => {
+  onCursor: (point, drawing, strokeStart) => {
     remoteCursor = point;
+    if (drawing && (strokeStart || !remotePointerDrawing)) remotePointerStroke += 1;
+    remotePointerDrawing = drawing;
+    if (point && drawing) appendPointerTrail("remote", point, remotePointerStroke);
     renderPointer();
   },
   onConnectionStatus: setConnectionStatus,
@@ -128,10 +138,11 @@ document.querySelectorAll<HTMLButtonElement>("[data-force]").forEach((button) =>
 
 document.querySelectorAll<HTMLButtonElement>("[data-formula]").forEach((button, index) => {
   button.addEventListener("click", () => {
-    const frame = selectedFrame() || objects.find((object) => object.kind === "frame");
-    if (!frame) { showToast("Сначала создайте физический фрейм"); return; }
+    const frame = selectedFrame() || objects.find((object) => object.kind === "frame") || createDefaultFrame();
+    const frameIsNew = !objects.some((object) => object.id === frame.id);
     const text = button.dataset.formula || "F = ma";
     commit(() => {
+      if (frameIsNew) objects.push(frame);
       objects.push({
         id: createId(),
         kind: "formula",
@@ -156,16 +167,7 @@ document.querySelectorAll<HTMLButtonElement>("[data-action]").forEach((button) =
     if (action === "redo") redo();
     if (action === "delete") removeSelected();
     if (action === "clear") clearBoard();
-    if (action === "export") exportBoard();
-    if (action === "import") boardImportInput?.click();
   });
-});
-
-boardImportInput?.addEventListener("change", async () => {
-  const file = boardImportInput.files?.[0];
-  boardImportInput.value = "";
-  if (!file) return;
-  await importBoard(file);
 });
 
 document.querySelectorAll<HTMLButtonElement>("[data-object-color]").forEach((button) => {
@@ -234,7 +236,9 @@ canvas.addEventListener("pointerup", handlePointerUp);
 canvas.addEventListener("pointercancel", handlePointerUp);
 canvas.addEventListener("wheel", (event) => {
   event.preventDefault();
-  renderer.zoomAt(Math.exp(-event.deltaY * .0015), event.clientX, event.clientY);
+  const unit = event.deltaMode === WheelEvent.DOM_DELTA_LINE ? 16 : event.deltaMode === WheelEvent.DOM_DELTA_PAGE ? canvas.clientHeight : 1;
+  if (event.ctrlKey || event.altKey) renderer.zoomAt(Math.exp(-event.deltaY * unit * .01), event.clientX, event.clientY);
+  else renderer.panBy(-event.deltaX * unit, -event.deltaY * unit);
   updateZoom();
 }, { passive: false });
 
@@ -315,6 +319,7 @@ function handlePointerDown(event: PointerEvent) {
   }
   if (event.button !== 0) return;
   const point = toBoardPoint(event);
+  pendingAutoFrame = null;
   pointerStart = point;
   canvas.setPointerCapture(event.pointerId);
 
@@ -353,8 +358,10 @@ function handlePointerDown(event: PointerEvent) {
 
   if (activeTool === "pointer") {
     sharedPointer = point;
+    localPointerStroke += 1;
+    appendPointerTrail("local", point, localPointerStroke);
     renderPointer();
-    sendCursor(point);
+    sendCursor(point, true, true);
     return;
   }
 
@@ -367,16 +374,20 @@ function handlePointerDown(event: PointerEvent) {
     return;
   }
 
-  const frame = frameAt(point);
+  const existingFrame = frameAt(point);
+  const autoFrame = existingFrame ? null : objects.some((object) => object.kind === "frame") ? null : createDefaultFrame(point);
+  const frame = existingFrame || autoFrame;
   if (!frame) {
-    showToast("Сначала добавьте физический фрейм: тела и схемы живут внутри него");
+    showToast("Поместите объект внутрь существующего физического фрейма");
     return;
   }
 
   if (activeTool === "pen") {
     pushHistory();
+    if (autoFrame) objects.push(autoFrame);
     draftObject = { id: createId(), kind: "path", color: "#ffffff", points: [point], parentId: frame.id };
     objects.push(draftObject);
+    scene = new PhysicsScene(objects);
     selectedId = draftObject.id;
     selectedIds = new Set([draftObject.id]);
     render();
@@ -390,6 +401,7 @@ function handlePointerDown(event: PointerEvent) {
       showToast("Сила должна начинаться на теле внутри фрейма");
       return;
     }
+    pendingAutoFrame = autoFrame;
     const start = body ? { x: finite(body.x), y: finite(body.y) } : point;
     draftObject = {
       id: createId(),
@@ -410,6 +422,7 @@ function handlePointerDown(event: PointerEvent) {
 
   if (["block", "ball", "pulley", "text", "surface"].includes(activeTool)) {
     commit(() => {
+      if (autoFrame) objects.push(autoFrame);
       if (activeTool === "block") {
         objects.push({ id: createId(), kind: "block", color: "#639bf2", label: "m", x: point.x, y: point.y, w: 170, h: 105, parentId: frame.id, mass: 1, velocity: { x: 0, y: 0 } });
       } else if (activeTool === "ball") {
@@ -452,9 +465,11 @@ function handlePointerMove(event: PointerEvent) {
     return;
   }
   const point = toBoardPoint(event);
-  sendCursor(point);
-  if (activeTool === "pointer" && pointerStart) {
+  if (activeTool === "pointer") {
     sharedPointer = point;
+    const drawing = Boolean(pointerStart);
+    if (drawing) appendPointerTrail("local", point, localPointerStroke);
+    sendCursor(point, drawing);
     renderPointer();
     return;
   }
@@ -537,20 +552,27 @@ function handlePointerUp(event: PointerEvent) {
     if (length > 12) {
       if (draftObject.kind === "spring") attachSpringToNearestBody(draftObject, point);
       pushHistory();
+      if (pendingAutoFrame) objects.push(pendingAutoFrame);
       objects.push(draftObject);
+      scene = new PhysicsScene(objects);
       selectedId = draftObject.id;
       selectedIds = new Set([draftObject.id]);
       saveAndSync();
     }
+    pendingAutoFrame = null;
     draftObject = null;
     setTool("select");
   } else if (activeTool === "pen" && draftObject) {
     draftObject = null;
+    scene = new PhysicsScene(objects);
     saveAndSync();
   } else if (activeTool === "select" && dragMoved) {
     const selected = scene.get(selectedId);
     if (selected?.kind === "spring" && selectedHandle === "end") attachSpringToNearestBody(selected, point);
     saveAndSync();
+  } else if (activeTool === "pointer") {
+    sharedPointer = point;
+    sendCursor(point, false);
   }
 
   pointerStart = null;
@@ -571,6 +593,8 @@ function render() {
     selectionBox,
     localCursor: activeTool === "pointer" ? sharedPointer : null,
     remoteCursor,
+    localTrail: visiblePointerTrail(localPointerTrail),
+    remoteTrail: visiblePointerTrail(remotePointerTrail),
     simulatingFrameId: simulating ? simulatingFrameId : null,
   });
   renderer.setTool(activeTool);
@@ -781,6 +805,15 @@ function frameAt(point: Point) {
   return objects.find((object) => object.kind === "frame" && Math.abs(point.x - finite(object.x)) < finite(object.w, 720) / 2 && Math.abs(point.y - finite(object.y)) < finite(object.h, 460) / 2);
 }
 
+function createDefaultFrame(point = boardCenter()): BoardObject {
+  return { id: createId(), kind: "frame", color: "#639bf2", label: "Физическая модель", x: point.x, y: point.y, w: 720, h: 460 };
+}
+
+function boardCenter(): Point {
+  const bounds = canvas.getBoundingClientRect();
+  return renderer.toWorldPoint(bounds.left + bounds.width / 2, bounds.top + bounds.height / 2);
+}
+
 function snapBodyToSurface(body: BoardObject, point: Point) {
   const support = body.kind === "ball" ? finite(body.r, 58) : finite(body.h, 105) / 2;
   let nearest: { x: number; y: number; angle: number; distance: number } | null = null;
@@ -806,9 +839,37 @@ function renderPointer() {
   render();
 }
 
+function appendPointerTrail(target: "local" | "remote", point: Point, strokeId: number) {
+  const trail = target === "local" ? localPointerTrail : remotePointerTrail;
+  const previous = trail.at(-1);
+  if (previous && Math.hypot(point.x - previous.x, point.y - previous.y) < 2) return;
+  trail.push({ ...point, createdAt: performance.now(), strokeId });
+  if (trail.length > 140) trail.splice(0, trail.length - 140);
+  if (!pointerTrailFrame) pointerTrailFrame = requestAnimationFrame(animatePointerTrails);
+}
+
+function animatePointerTrails() {
+  pointerTrailFrame = 0;
+  const cutoff = performance.now() - 1200;
+  localPointerTrail = localPointerTrail.filter((point) => point.createdAt > cutoff);
+  remotePointerTrail = remotePointerTrail.filter((point) => point.createdAt > cutoff);
+  renderPointer();
+  if (localPointerTrail.length || remotePointerTrail.length) pointerTrailFrame = requestAnimationFrame(animatePointerTrails);
+}
+
+function visiblePointerTrail(trail: TimedPointerPoint[]) {
+  const now = performance.now();
+  return trail.map(({ x, y, createdAt, strokeId }, index) => ({
+    x,
+    y,
+    opacity: clamp(1 - (now - createdAt) / 1200, 0, 1),
+    breakBefore: index === 0 || trail[index - 1].strokeId !== strokeId,
+  }));
+}
+
 function insertTemplate(template: string) {
-  const frame = selectedFrame() || objects.find((item) => item.kind === "frame");
-  if (!frame) { showToast("Создайте физический фрейм, затем добавьте схему"); return; }
+  const frame = selectedFrame() || objects.find((item) => item.kind === "frame") || createDefaultFrame();
+  const frameIsNew = !objects.some((object) => object.id === frame.id);
   const x = finite(frame.x), y = finite(frame.y);
   const presets: Record<string, Partial<BoardObject>[]> = {
     "rough-surface": [{ kind: "surface", color: "#ffffff", x, y: y + 120, w: 380, friction: .3, angle: 0 }],
@@ -820,7 +881,10 @@ function insertTemplate(template: string) {
     orbit: [{ kind: "orbit", color: "#639bf2", x, y }],
     container: [{ kind: "container", color: "#639bf2", x, y, w: 300, h: 180, temperature: 20 }],
   };
-  commit(() => (presets[template] || []).forEach((preset) => objects.push({ id: createId(), color: "#ffffff", parentId: frame.id, ...preset } as BoardObject)));
+  commit(() => {
+    if (frameIsNew) objects.push(frame);
+    (presets[template] || []).forEach((preset) => objects.push({ id: createId(), color: "#ffffff", parentId: frame.id, ...preset } as BoardObject));
+  });
   selectedId = objects.at(-1)?.id || null;
   selectedIds = new Set(selectedId ? [selectedId] : []);
 }
@@ -832,9 +896,14 @@ function renderTasks() {
 }
 
 function attachTask(taskId: string) {
-  const task = TASKS.find((item) => item.id === taskId), frame = selectedFrame() || objects.find((item) => item.kind === "frame");
-  if (!task || !frame) { showToast("Сначала добавьте фрейм для задачи"); return; }
-  commit(() => objects.push({ id: createId(), kind: "text", color: "#ffffff", text: `(${task.title})`, x: finite(frame.x) - finite(frame.w, 720) / 2 + 40, y: finite(frame.y) - finite(frame.h, 460) / 2 + 80, parentId: frame.id }));
+  const task = TASKS.find((item) => item.id === taskId);
+  if (!task) return;
+  const frame = selectedFrame() || objects.find((item) => item.kind === "frame") || createDefaultFrame();
+  const frameIsNew = !objects.some((object) => object.id === frame.id);
+  commit(() => {
+    if (frameIsNew) objects.push(frame);
+    objects.push({ id: createId(), kind: "text", color: "#ffffff", text: `(${task.title})`, x: finite(frame.x) - finite(frame.w, 720) / 2 + 40, y: finite(frame.y) - finite(frame.h, 460) / 2 + 80, parentId: frame.id });
+  });
   tasksDialog?.close(); showToast("Задача прикреплена к фрейму");
 }
 
@@ -943,36 +1012,6 @@ function loadBoard() {
   return demoObjects();
 }
 
-function exportBoard() {
-  const blob = new Blob([serializeBoard(objects)], { type: "application/json" });
-  const url = URL.createObjectURL(blob);
-  const link = document.createElement("a");
-  link.href = url;
-  link.download = `physics-canvas-${new Date().toISOString().slice(0, 10)}.json`;
-  document.body.append(link);
-  link.click();
-  link.remove();
-  window.setTimeout(() => URL.revokeObjectURL(url), 0);
-  showToast("Доска экспортирована в JSON");
-}
-
-async function importBoard(file: File) {
-  try {
-    const imported = normalizeObjects(parseBoardText(await file.text()));
-    pushHistory();
-    stopSimulation(false);
-    objects = new PhysicsScene(imported).validateForces();
-    scene = new PhysicsScene(objects);
-    selectedId = null;
-    selectedIds.clear();
-    saveAndSync();
-    render();
-    showToast(`Импортировано объектов: ${objects.length}`);
-  } catch (error) {
-    showToast(error instanceof Error ? error.message : "Не удалось импортировать доску");
-  }
-}
-
 function demoObjects(): BoardObject[] {
   const frameId = createId();
   const blockId = createId();
@@ -1032,8 +1071,8 @@ function sendBoardState() {
   collaboration.sendState();
 }
 
-function sendCursor(point: Point) {
-  collaboration.sendCursor(point);
+function sendCursor(point: Point, drawing = false, strokeStart = false) {
+  collaboration.sendCursor(point, drawing, strokeStart);
 }
 
 function exposeShareLink(room: string, signalUrl: string) {

@@ -7,7 +7,7 @@ export const STORAGE_KEY = "physics-board-v2";
 export type BoardDocument = {
   format: typeof SCENE_FORMAT;
   version: typeof SCENE_SCHEMA_VERSION;
-  exportedAt: string;
+  savedAt: string;
   objects: BoardObject[];
 };
 
@@ -15,13 +15,9 @@ export function createBoardDocument(objects: BoardObject[]): BoardDocument {
   return {
     format: SCENE_FORMAT,
     version: SCENE_SCHEMA_VERSION,
-    exportedAt: new Date().toISOString(),
+    savedAt: new Date().toISOString(),
     objects,
   };
-}
-
-export function serializeBoard(objects: BoardObject[]) {
-  return JSON.stringify(createBoardDocument(objects), null, 2);
 }
 
 export function readBoardPayload(value: unknown): unknown[] {
@@ -33,8 +29,4 @@ export function readBoardPayload(value: unknown): unknown[] {
   if (document.version !== SCENE_SCHEMA_VERSION) throw new Error(`Поддерживается только версия схемы ${SCENE_SCHEMA_VERSION}`);
   if (!Array.isArray(document.objects)) throw new Error("В файле отсутствует список объектов");
   return document.objects;
-}
-
-export function parseBoardText(text: string) {
-  return readBoardPayload(JSON.parse(text) as unknown);
 }

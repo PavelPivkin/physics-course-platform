@@ -6,7 +6,7 @@ type CollaborationOptions = {
   schemaVersion: number;
   getState: () => BoardObject[];
   onState: (objects: unknown) => void;
-  onCursor: (point: Point | null) => void;
+  onCursor: (point: Point | null, drawing: boolean, strokeStart: boolean) => void;
   onConnectionStatus: (state: ConnectionState, text: string) => void;
   onDialogStatus: (text: string, isError?: boolean) => void;
   onConnected: () => void;
@@ -64,12 +64,12 @@ export class CollaborationController {
     this.channel.send(JSON.stringify({ type: "state", schemaVersion: this.options.schemaVersion, objects: this.options.getState() }));
   }
 
-  sendCursor(point: Point) {
+  sendCursor(point: Point, drawing = false, strokeStart = false) {
     if (this.channel?.readyState !== "open") return;
     const now = performance.now();
-    if (now - this.lastCursorSent < 45) return;
+    if (!strokeStart && drawing && now - this.lastCursorSent < 45) return;
     this.lastCursorSent = now;
-    this.channel.send(JSON.stringify({ type: "cursor", x: point.x, y: point.y }));
+    this.channel.send(JSON.stringify({ type: "cursor", x: point.x, y: point.y, drawing, strokeStart }));
   }
 
   disconnect() {
@@ -98,7 +98,7 @@ export class CollaborationController {
     if (message.type === "signal") await this.acceptSignal(message.data || {});
     if (message.type === "peer-left") {
       this.options.onConnectionStatus("waiting", "Ученик вышел");
-      this.options.onCursor(null);
+      this.options.onCursor(null, false, false);
     }
     if (message.type === "error") {
       this.options.onDialogStatus(typeof message.message === "string" ? message.message : "Ошибка signaling-сервера", true);
@@ -164,7 +164,7 @@ export class CollaborationController {
         this.options.onState(message.objects);
       }
       if (message.type === "cursor" && Number.isFinite(message.x) && Number.isFinite(message.y)) {
-        this.options.onCursor({ x: message.x, y: message.y });
+        this.options.onCursor({ x: message.x, y: message.y }, message.drawing === true, message.strokeStart === true);
       }
     });
   }

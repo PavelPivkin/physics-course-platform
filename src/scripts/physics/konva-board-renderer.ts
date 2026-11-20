@@ -8,6 +8,8 @@ export type BoardRenderState = {
   selectionBox: { start: Point; end: Point } | null;
   localCursor: Point | null;
   remoteCursor: Point | null;
+  localTrail: Array<Point & { opacity: number; breakBefore: boolean }>;
+  remoteTrail: Array<Point & { opacity: number; breakBefore: boolean }>;
   simulatingFrameId: string | null;
 };
 
@@ -71,6 +73,8 @@ export class KonvaBoardRenderer {
     for (const object of ordered) this.content.add(this.objectNode(object, state.selectedIds.has(object.id), state.simulatingFrameId));
     if (state.draftObject) this.content.add(this.objectNode(state.draftObject, false, null, true));
     if (state.selectionBox) this.overlay.add(this.marqueeNode(state.selectionBox));
+    this.drawTrail(state.localTrail, PALETTE.blue);
+    this.drawTrail(state.remoteTrail, PALETTE.orange);
     if (state.localCursor) this.overlay.add(this.cursorNode(state.localCursor, "указка", PALETTE.blue));
     if (state.remoteCursor) this.overlay.add(this.cursorNode(state.remoteCursor, "ученик", PALETTE.orange));
     this.applyCamera();
@@ -332,6 +336,22 @@ export class KonvaBoardRenderer {
     group.add(new Konva.Line({ points: [0, 0, 5, 26, 12, 17, 22, 16], closed: true, fill: color }));
     group.add(new Konva.Text({ x: 20, y: 22, text: label, fill: color, fontFamily: "Rubik", fontSize: 17 }));
     return group;
+  }
+
+  private drawTrail(points: Array<Point & { opacity: number; breakBefore: boolean }>, color: string) {
+    for (let index = 1; index < points.length; index++) {
+      const previous = points[index - 1], point = points[index];
+      if (point.breakBefore) continue;
+      this.overlay.add(new Konva.Line({
+        points: [previous.x, previous.y, point.x, point.y],
+        stroke: color,
+        strokeWidth: 5 / this.camera.scale,
+        lineCap: "round",
+        lineJoin: "round",
+        opacity: Math.min(previous.opacity, point.opacity),
+        listening: false,
+      }));
+    }
   }
 }
 
