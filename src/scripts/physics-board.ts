@@ -1,4 +1,5 @@
 import { KonvaBoardRenderer } from "./physics/konva-board-renderer";
+import { CollaborationController } from "./physics/collaboration-controller";
 import { MatterFrameEngine } from "./physics/matter-frame-engine";
 import { PhysicsScene, type BoardObject, type Bounds, type ObjectKind, type Point } from "./physics/model";
 import { SceneHistory } from "./physics/scene-history";
@@ -52,7 +53,6 @@ let selectionBox: { start: Point; end: Point } | null = null;
 const history = new SceneHistory();
 let toastTimer = 0;
 let remoteCursor: Point | null = null;
-let lastCursorSent = 0;
 let sharedPointer: Point | null = null;
 let simulating = false;
 let simulationFrame = 0;
@@ -76,16 +76,33 @@ const TASKS = [
   { id: "oge-17", title: "ОГЭ №17 · Закон Ома", topic: "Электричество", text: "Исследуйте зависимость силы тока от напряжения." },
 ];
 
-let socket: WebSocket | null = null;
-let peer: RTCPeerConnection | null = null;
-let channel: RTCDataChannel | null = null;
 let roomId = params.get("room") || "";
-let peerRole: "host" | "guest" | "" = "";
 
 const savedSignal = params.get("signal");
 if (signalInput) {
   signalInput.value = savedSignal || (isLocalHost() ? `ws://${window.location.hostname}:8787` : "");
 }
+
+const collaboration = new CollaborationController({
+  schemaVersion: SCENE_SCHEMA_VERSION,
+  getState: () => objects,
+  onState: (incoming) => {
+    objects = new PhysicsScene(normalizeObjects(incoming)).validateForces();
+    scene = new PhysicsScene(objects);
+    selectedId = null;
+    selectedIds.clear();
+    try { localStorage.setItem(STORAGE_KEY, JSON.stringify(createBoardDocument(objects))); } catch {}
+    render();
+  },
+  onCursor: (point) => {
+    remoteCursor = point;
+    renderPointer();
+  },
+  onConnectionStatus: setConnectionStatus,
+  onDialogStatus: setDialogStatus,
+  onConnected: () => window.setTimeout(() => dialog?.close(), 650),
+  onShareLink: exposeShareLink,
+});
 
 render();
 setTool("select");
@@ -1008,140 +1025,15 @@ function normalizeObjects(value: unknown): BoardObject[] {
 
 function connectToRoom(room: string, creating = false) {
   const signalUrl = signalInput?.value.trim() || "";
-  if (!signalUrl || !/^wss?:\/\//i.test(signalUrl)) {
-    setDialogStatus("Укажите адрес signaling-сервера в формате ws:// или wss://.", true);
-    dialog?.showModal();
-    return;
-  }
-
-  disconnect();
-  setConnectionStatus("waiting", "Подключение");
-  setDialogStatus("Соединяемся с signaling-сервером…");
-
-  try {
-    socket = new WebSocket(signalUrl);
-  } catch {
-    setDialogStatus("Не удалось открыть WebSocket. Проверьте адрес сервера.", true);
-    setConnectionStatus("error", "Ошибка");
-    return;
-  }
-
-  socket.addEventListener("open", () => {
-    socket?.send(JSON.stringify({ type: "join", room }));
-    setDialogStatus("Комната создана. Ждём второго участника…");
-    if (creating) exposeShareLink(room, signalUrl);
-  });
-
-  socket.addEventListener("message", async (event) => {
-    const message = JSON.parse(String(event.data));
-    if (message.type === "joined") {
-      peerRole = message.role;
-      setConnectionStatus("waiting", peerRole === "host" ? "Ждём ученика" : "Подключаемся");
-    }
-    if (message.type === "ready") {
-      await preparePeer(message.role === "host");
-    }
-    if (message.type === "signal") await acceptSignal(message.data);
-    if (message.type === "peer-left") {
-      setConnectionStatus("waiting", "Ученик вышел");
-      remoteCursor = null;
-      renderRemoteCursor();
-    }
-    if (message.type === "error") {
-      setDialogStatus(message.message || "Ошибка signaling-сервера", true);
-      setConnectionStatus("error", "Ошибка");
-    }
-  });
-
-  socket.addEventListener("error", () => {
-    setDialogStatus("Signaling-сервер недоступен. Запустите npm run signal или укажите публичный WSS-адрес.", true);
-    setConnectionStatus("error", "Нет сервера");
-  });
-}
-
-async function preparePeer(isHost: boolean) {
-  if (peer) return;
-  peer = new RTCPeerConnection({ iceServers: [{ urls: "stun:stun.l.google.com:19302" }] });
-  peer.addEventListener("icecandidate", (event) => {
-    if (event.candidate) sendSignal({ candidate: event.candidate });
-  });
-  peer.addEventListener("connectionstatechange", () => {
-    if (peer?.connectionState === "connected") {
-      setConnectionStatus("online", "Ученик на доске");
-      setDialogStatus("Соединение установлено. Доска синхронизируется напрямую.");
-      window.setTimeout(() => dialog?.close(), 650);
-    } else if (["failed", "disconnected", "closed"].includes(peer?.connectionState || "")) {
-      setConnectionStatus("error", "Связь потеряна");
-    }
-  });
-  peer.addEventListener("datachannel", (event) => setupDataChannel(event.channel));
-
-  if (isHost) {
-    setupDataChannel(peer.createDataChannel("physics-board", { ordered: true }));
-    const offer = await peer.createOffer();
-    await peer.setLocalDescription(offer);
-    sendSignal({ description: peer.localDescription });
-  }
-}
-
-async function acceptSignal(data: { description?: RTCSessionDescriptionInit; candidate?: RTCIceCandidateInit }) {
-  if (!peer) await preparePeer(false);
-  if (!peer) return;
-  if (data.description) {
-    await peer.setRemoteDescription(data.description);
-    if (data.description.type === "offer") {
-      const answer = await peer.createAnswer();
-      await peer.setLocalDescription(answer);
-      sendSignal({ description: peer.localDescription });
-    }
-  }
-  if (data.candidate) {
-    try { await peer.addIceCandidate(data.candidate); } catch {}
-  }
-}
-
-function setupDataChannel(next: RTCDataChannel) {
-  channel = next;
-  channel.addEventListener("open", () => {
-    setConnectionStatus("online", "Ученик на доске");
-    if (peerRole === "host") sendBoardState();
-  });
-  channel.addEventListener("message", (event) => {
-    let message;
-    try { message = JSON.parse(String(event.data)); } catch { return; }
-    if (message.type === "state") {
-      objects = new PhysicsScene(normalizeObjects(message.objects)).validateForces();
-      scene = new PhysicsScene(objects);
-      selectedId = null;
-      selectedIds.clear();
-      try { localStorage.setItem(STORAGE_KEY, JSON.stringify(createBoardDocument(objects))); } catch {}
-      render();
-    }
-    if (message.type === "cursor" && Number.isFinite(message.x) && Number.isFinite(message.y)) {
-      remoteCursor = { x: message.x, y: message.y };
-      renderRemoteCursor();
-    }
-  });
-}
-
-function sendSignal(data: unknown) {
-  if (socket?.readyState === WebSocket.OPEN) socket.send(JSON.stringify({ type: "signal", data }));
+  if (!collaboration.connect(room, signalUrl, creating)) dialog?.showModal();
 }
 
 function sendBoardState() {
-  if (channel?.readyState === "open") channel.send(JSON.stringify({ type: "state", schemaVersion: SCENE_SCHEMA_VERSION, objects }));
+  collaboration.sendState();
 }
 
 function sendCursor(point: Point) {
-  if (channel?.readyState !== "open") return;
-  const now = performance.now();
-  if (now - lastCursorSent < 45) return;
-  lastCursorSent = now;
-  channel.send(JSON.stringify({ type: "cursor", x: point.x, y: point.y }));
-}
-
-function renderRemoteCursor() {
-  renderPointer();
+  collaboration.sendCursor(point);
 }
 
 function exposeShareLink(room: string, signalUrl: string) {
@@ -1165,15 +1057,6 @@ async function copyShareLink() {
     return;
   }
   showToast("Ссылка скопирована");
-}
-
-function disconnect() {
-  channel?.close();
-  peer?.close();
-  socket?.close();
-  channel = null;
-  peer = null;
-  socket = null;
 }
 
 function setConnectionStatus(state: "offline" | "waiting" | "online" | "error", text: string) {

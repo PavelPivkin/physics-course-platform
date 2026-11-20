@@ -101,7 +101,8 @@ UI Astro / DOM
 | --- | --- |
 | `src/pages/canvas.astro` | DOM-интерфейс, панели, диалоги и контейнер Konva |
 | `src/styles/canvas.css` | адаптивная компоновка и оформление интерфейса |
-| `src/scripts/physics-board.ts` | orchestration редактора и совместной сессии |
+| `src/scripts/physics-board.ts` | orchestration редактора и связывание UI-контроллеров |
+| `src/scripts/physics/collaboration-controller.ts` | WebSocket signaling, WebRTC-канал и синхронизация сцены/курсора |
 | `src/scripts/physics/model.ts` | `BoardObject`, сущности, границы, связи и перемещения |
 | `src/scripts/physics/scene-history.ts` | ограниченная история undo/redo и ветка повторов |
 | `src/scripts/physics/scene-storage.ts` | версия схемы, envelope и import/export сцены |
@@ -141,6 +142,7 @@ WebRTC-синхронизацию.
 - входящие и сохранённые данные проходят через `normalizeObjects`;
 - принимается только текущая версия схемы: проект не поддерживает обратную
   совместимость до стабилизации формата;
+- WebRTC-состояние с другой версией схемы отклоняется без изменения сцены;
 - `Konva.Stage.toJSON()` намеренно не используется.
 
 ## 4. Важные ограничения текущей реализации
@@ -167,8 +169,8 @@ WebRTC-синхронизацию.
 ### Этап A. Стабилизация и технический долг
 
 1. ✅ Удалены старые функции SVG-renderer и неиспользуемые SVG-стили.
-2. Частично: history и storage вынесены из `physics-board.ts`; остаются
-   контроллеры инструментов и collaboration.
+2. Частично: history, storage и collaboration вынесены из `physics-board.ts`;
+   остаются контроллеры инструментов и выделения.
 3. ✅ Добавлена строгая версия схемы состояния без legacy-форматов.
 4. ✅ Добавлены экспорт и импорт сцены в JSON.
 5. Частично: добавлены тесты `PhysicsScene`, связей сил/пружин, удаления тела,
