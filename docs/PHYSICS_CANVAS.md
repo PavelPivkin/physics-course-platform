@@ -103,6 +103,8 @@ UI Astro / DOM
 | `src/styles/canvas.css` | адаптивная компоновка и оформление интерфейса |
 | `src/scripts/physics-board.ts` | orchestration редактора и совместной сессии |
 | `src/scripts/physics/model.ts` | `BoardObject`, сущности, границы, связи и перемещения |
+| `src/scripts/physics/scene-history.ts` | ограниченная история undo/redo и ветка повторов |
+| `src/scripts/physics/scene-storage.ts` | версия схемы, envelope, import/export и legacy-чтение |
 | `src/scripts/physics/konva-board-renderer.ts` | `Stage`, слои, камера и визуальные узлы |
 | `src/scripts/physics/matter-frame-engine.ts` | адаптер сцены фрейма к Matter.js |
 | `server/signaling.mjs` | знакомство WebRTC-участников через WebSocket |
@@ -165,12 +167,13 @@ WebRTC-синхронизацию и миграцию старых данных.
 ### Этап A. Стабилизация и технический долг
 
 1. ✅ Удалены старые функции SVG-renderer и неиспользуемые SVG-стили.
-2. Разделить перегруженный `physics-board.ts` на контроллеры инструментов,
-   history/storage и collaboration.
+2. Частично: history и storage вынесены из `physics-board.ts`; остаются
+   контроллеры инструментов и collaboration.
 3. ✅ Добавлена версия схемы состояния и чтение legacy-формата.
 4. ✅ Добавлены экспорт и импорт сцены в JSON.
-5. Частично: добавлены тесты `PhysicsScene`, связей сил/пружин, удаления тела и
-   формата хранения; остаются тесты камеры, миграций и физического адаптера.
+5. Частично: добавлены тесты `PhysicsScene`, связей сил/пружин, удаления тела,
+   истории и формата хранения; остаются тесты камеры, миграций и физического
+   адаптера.
 6. Провести ручной QA desktop/mobile: мышь, touch, pinch, tooltip, toolbar,
    создание и запуск нескольких фреймов.
 

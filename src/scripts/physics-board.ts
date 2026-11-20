@@ -1,6 +1,7 @@
 import { KonvaBoardRenderer } from "./physics/konva-board-renderer";
 import { MatterFrameEngine } from "./physics/matter-frame-engine";
 import { PhysicsScene, type BoardObject, type Bounds, type ObjectKind, type Point } from "./physics/model";
+import { SceneHistory } from "./physics/scene-history";
 import { createBoardDocument, LEGACY_STORAGE_KEY, parseBoardText, readBoardPayload, SCENE_SCHEMA_VERSION, serializeBoard, STORAGE_KEY } from "./physics/scene-storage";
 
 const app = document.querySelector<HTMLElement>("[data-board-app]")!;
@@ -48,8 +49,7 @@ let dragOriginal: BoardObject | null = null;
 let dragSceneOriginal: BoardObject[] | null = null;
 let dragMoved = false;
 let selectionBox: { start: Point; end: Point } | null = null;
-let undoStack: string[] = [];
-let future: string[] = [];
+const history = new SceneHistory();
 let toastTimer = 0;
 let remoteCursor: Point | null = null;
 let lastCursorSent = 0;
@@ -695,16 +695,13 @@ function commit(change: () => void) {
 }
 
 function pushHistory() {
-  undoStack.push(JSON.stringify(objects));
-  if (undoStack.length > 80) undoStack.shift();
-  future = [];
+  history.push(objects);
 }
 
 function undo() {
-  const state = undoStack.pop();
+  const state = history.undo(objects);
   if (!state) return;
-  future.push(JSON.stringify(objects));
-  objects = normalizeObjects(JSON.parse(state));
+  objects = normalizeObjects(state);
   scene = new PhysicsScene(objects);
   selectedId = null;
   selectedIds.clear();
@@ -713,10 +710,9 @@ function undo() {
 }
 
 function redo() {
-  const state = future.pop();
+  const state = history.redo(objects);
   if (!state) return;
-  undoStack.push(JSON.stringify(objects));
-  objects = normalizeObjects(JSON.parse(state));
+  objects = normalizeObjects(state);
   scene = new PhysicsScene(objects);
   selectedId = null;
   selectedIds.clear();
