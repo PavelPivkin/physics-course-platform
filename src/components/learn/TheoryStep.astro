@@ -1,0 +1,27 @@
+---
+import katex from "katex";
+import "katex/dist/katex.min.css";
+
+interface Props {
+  number: number;
+  title: string;
+  formula?: string;
+  note?: string;
+}
+
+const { number, title, formula, note } = Astro.props;
+const renderFormula = (source: string) => katex.renderToString(source, {
+  displayMode: true,
+  output: "htmlAndMathml",
+  throwOnError: true,
+  strict: "warn",
+});
+---
+
+<section id={`step-${number}`} class="theory-step">
+  <span class="step-number">{String(number).padStart(2, "0")}</span>
+  <h2>{title}</h2>
+  <slot />
+  {formula && <div class="theory-formula" set:html={renderFormula(formula)} />}
+  {note && <div class="theory-note"><strong>Проверь модель</strong><p>{note}</p></div>}
+</section>

@@ -1,0 +1,16 @@
+---
+import TheoryPageShell from "../../components/learn/TheoryPageShell.astro";
+import FrictionTheory, { frontmatter } from "../../content/learn/friction.mdx";
+import { topics } from "../../data/catalog";
+
+const topic = topics.find((item) => item.slug === "friction");
+const sectionTitles = frontmatter.sectionTitles as string[];
+
+if (!topic) {
+  throw new Error("Тема «Сила трения» не найдена в каталоге");
+}
+---
+
+<TheoryPageShell {topic} {sectionTitles}>
+  <FrictionTheory />
+</TheoryPageShell>

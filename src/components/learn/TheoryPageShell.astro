@@ -1,0 +1,88 @@
+---
+import BaseLayout from "../../layouts/BaseLayout.astro";
+import SiteHeader from "../SiteHeader.astro";
+import { entityLinks, type Topic } from "../../data/catalog";
+import { curriculumModules } from "../../data/ogeModules";
+
+interface Props {
+  topic: Topic;
+  sectionTitles: string[];
+}
+
+const { topic, sectionTitles } = Astro.props;
+const base = import.meta.env.BASE_URL.replace(/\/?$/, "/");
+const module = curriculumModules.find((item) => item.theoryHref === `learn/${topic.slug}/`);
+---
+
+<BaseLayout title={`${topic.title} — Физика`} description={topic.summary}>
+  <SiteHeader active="learn" />
+  <main class="topic-page">
+    <section class="topic-hero page-shell">
+      <div class="breadcrumbs"><a href={`${base}learn/`}>Учиться</a><span>/</span><span>{topic.eyebrow}</span></div>
+      <div class="topic-hero-grid">
+        <div>
+          <p class="eyebrow">{topic.eyebrow}</p>
+          <h1>{topic.title}</h1>
+          <p class="topic-lead">{topic.summary}</p>
+          <div class="tag-row">{topic.tracks.map((track) => <span>{track}</span>)}</div>
+        </div>
+        <div class="topic-hero-symbol" aria-hidden="true">
+          <span>{topic.accent}</span>
+          <svg viewBox="0 0 320 220">
+            <path d="M22 180 C82 175 95 128 148 118 S227 50 296 37"></path>
+            <line x1="20" y1="180" x2="303" y2="180"></line>
+            <line x1="32" y1="194" x2="32" y2="23"></line>
+            <circle cx="148" cy="118" r="6"></circle>
+          </svg>
+        </div>
+      </div>
+    </section>
+
+    {module && (
+      <section class="topic-path page-shell">
+        <div><p class="eyebrow">Практический маршрут</p><h2>Понял → объяснил → решил → проверил</h2></div>
+        <nav aria-label="Материалы темы">
+          <a href={`${base}${module.presentationHref}`}><span>01</span>Слайды для урока</a>
+          <a href={`${base}tasks/?module=${module.id}`}><span>02</span>Задачи для доски</a>
+          <a href={`${base}${module.trainerHref}`}><span>03</span>Тренажёр навыков</a>
+        </nav>
+      </section>
+    )}
+
+    <section class="theory-layout page-shell">
+      <aside class="topic-aside">
+        <p>В этой теме</p>
+        <ol>
+          {sectionTitles.map((title, index) => <li><a href={`#step-${index + 1}`}>{title}</a></li>)}
+        </ol>
+        <div class="skill-box">
+          <span>Навыки</span>
+          {topic.skills.map((skill) => <p>✓ {skill}</p>)}
+        </div>
+      </aside>
+
+      <article class="theory-content">
+        <div class="content-kicker"><span></span> Теория</div>
+        <slot />
+      </article>
+    </section>
+
+    <section class="connections-section page-shell">
+      <div class="section-heading">
+        <p class="eyebrow">Продолжить тему</p>
+        <h2>Одна тема — несколько способов разобраться</h2>
+        <p>Сейчас карточки показывают будущие связи. Позже наполнение будет подбираться автоматически по теме и навыку.</p>
+      </div>
+      <div class="entity-grid">
+        {entityLinks.map((entity) => (
+          <a class={`entity-card entity-${entity.kind}`} href={`${base}${entity.href}?topic=${topic.slug}`}>
+            <div><span>{entity.icon}</span><i></i></div>
+            <h3>{entity.title}</h3>
+            <p>{entity.description}</p>
+            <span class="entity-action">Перейти →</span>
+          </a>
+        ))}
+      </div>
+    </section>
+  </main>
+</BaseLayout>
