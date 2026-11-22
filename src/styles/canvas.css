@@ -547,6 +547,8 @@
   background: var(--board-surface);
 }
 
+.board-setting-field + .board-setting-field { margin-top: .75rem; }
+
 .board-setting-field > span {
   color: var(--white);
   font-size: .82rem;
@@ -569,6 +571,34 @@
   color: var(--white);
   padding: .45rem .65rem;
   font: inherit;
+}
+
+.board-epsilon-field .board-epsilon-control {
+  display: grid;
+  grid-template-columns: minmax(10rem, 1fr) auto;
+  width: 100%;
+}
+
+.board-epsilon-field input[type="range"] {
+  width: 100%;
+  min-height: 2rem;
+  padding: 0;
+  accent-color: var(--orange);
+}
+
+.board-epsilon-field output {
+  min-width: 8.8rem;
+  color: var(--blue-text);
+  font-size: .75rem;
+  text-align: right;
+}
+
+.board-epsilon-ticks {
+  display: flex !important;
+  justify-content: space-between;
+  width: 100% !important;
+  color: var(--board-muted);
+  font-size: .62rem;
 }
 
 .board-setting-field small {

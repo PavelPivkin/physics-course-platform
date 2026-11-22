@@ -17,10 +17,12 @@ export class MatterFrameEngine {
   }> = [];
   private readonly frame: BoardObject;
   private readonly objects: BoardObject[];
+  private epsilon: number;
 
-  constructor(frame: BoardObject, objects: BoardObject[], gravity: boolean) {
+  constructor(frame: BoardObject, objects: BoardObject[], gravity: boolean, epsilon = 1e-6) {
     this.frame = frame;
     this.objects = objects;
+    this.epsilon = this.normalizeEpsilon(epsilon);
     this.engine.gravity.y = gravity ? 1 : 0;
     this.engine.gravity.scale = 0.001;
     this.buildWorld();
@@ -32,6 +34,14 @@ export class MatterFrameEngine {
 
   get routedRopeCount() {
     return this.routedRopes.length;
+  }
+
+  get physicalEpsilon() {
+    return this.epsilon;
+  }
+
+  setEpsilon(epsilon: number) {
+    this.epsilon = this.normalizeEpsilon(epsilon);
   }
 
   private buildWorld() {
@@ -114,7 +124,8 @@ export class MatterFrameEngine {
   step(deltaMs: number) {
     for (const [id, body] of this.bodies) {
       for (const force of this.objects.filter((object) => object.kind === "vector" && object.parentId === id)) {
-        const dx = value(force.x2) - value(force.x1), dy = value(force.y2) - value(force.y1), length = Math.hypot(dx, dy) || 1;
+        const dx = value(force.x2) - value(force.x1), dy = value(force.y2) - value(force.y1), length = Math.hypot(dx, dy);
+        if (length <= this.epsilon) continue;
         const magnitude = Math.min(Math.max(value(force.force), 0), 1_000_000) * 0.000005;
         Matter.Body.applyForce(body, body.position, { x: dx / length * magnitude, y: dy / length * magnitude });
       }
@@ -132,25 +143,29 @@ export class MatterFrameEngine {
       const sourceDistance = Matter.Vector.magnitude(sourceDelta);
       const targetDistance = Matter.Vector.magnitude(targetDelta);
       const totalDistance = sourceDistance + targetDistance;
-      const sourceDirection = sourceDistance > 0 ? Matter.Vector.mult(sourceDelta, 1 / sourceDistance) : { x: 0, y: 0 };
-      const targetDirection = targetDistance > 0 ? Matter.Vector.mult(targetDelta, 1 / targetDistance) : { x: 0, y: 0 };
+      const sourceDirection = sourceDistance > this.epsilon ? Matter.Vector.mult(sourceDelta, 1 / sourceDistance) : { x: 0, y: 0 };
+      const targetDirection = targetDistance > this.epsilon ? Matter.Vector.mult(targetDelta, 1 / targetDistance) : { x: 0, y: 0 };
       const sourceWeight = rope.source?.inverseMass || 0;
       const targetWeight = rope.target?.inverseMass || 0;
       const totalWeight = sourceWeight + targetWeight;
-      if (totalWeight <= 0) continue;
+      if (totalWeight <= this.epsilon) continue;
 
       const excess = totalDistance - rope.length;
-      if (excess > 0.01) {
+      if (excess > this.epsilon) {
         if (rope.source) Matter.Body.setPosition(rope.source, Matter.Vector.sub(rope.source.position, Matter.Vector.mult(sourceDirection, excess * sourceWeight / totalWeight)));
         if (rope.target) Matter.Body.setPosition(rope.target, Matter.Vector.sub(rope.target.position, Matter.Vector.mult(targetDirection, excess * targetWeight / totalWeight)));
       }
 
-      if (totalDistance < rope.length - 0.5) continue;
+      if (totalDistance < rope.length - this.epsilon) continue;
       const outwardSpeed = (rope.source ? Matter.Vector.dot(rope.source.velocity, sourceDirection) : 0) + (rope.target ? Matter.Vector.dot(rope.target.velocity, targetDirection) : 0);
-      if (outwardSpeed <= 0) continue;
+      if (outwardSpeed <= this.epsilon) continue;
       if (rope.source) Matter.Body.setVelocity(rope.source, Matter.Vector.sub(rope.source.velocity, Matter.Vector.mult(sourceDirection, outwardSpeed * sourceWeight / totalWeight)));
       if (rope.target) Matter.Body.setVelocity(rope.target, Matter.Vector.sub(rope.target.velocity, Matter.Vector.mult(targetDirection, outwardSpeed * targetWeight / totalWeight)));
     }
+  }
+
+  private normalizeEpsilon(epsilon: number) {
+    return Number.isFinite(epsilon) && epsilon > 0 ? epsilon : 1e-6;
   }
 
   sync() {

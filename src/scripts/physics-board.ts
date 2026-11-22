@@ -1,6 +1,6 @@
 import { KonvaBoardRenderer } from "./physics/konva-board-renderer";
 import { CollaborationController } from "./physics/collaboration-controller";
-import { BOARD_SETTINGS_KEY, normalizeBoardSettings, snapVectorEnd } from "./physics/board-settings";
+import { BOARD_SETTINGS_KEY, normalizeBoardSettings, physicsEpsilonForLevel, physicsEpsilonLevel, snapVectorEnd } from "./physics/board-settings";
 import { MatterFrameEngine } from "./physics/matter-frame-engine";
 import { PhysicsScene, type BoardObject, type Bounds, type ObjectKind, type Point } from "./physics/model";
 import { SceneHistory } from "./physics/scene-history";
@@ -36,6 +36,8 @@ const objectTooltip = document.querySelector<HTMLElement>("[data-object-tooltip]
 const tooltipTitle = document.querySelector<HTMLElement>("[data-tooltip-title]");
 const boardSettingsDialog = document.querySelector<HTMLDialogElement>("[data-board-settings-dialog]");
 const vectorAngleStepInput = document.querySelector<HTMLInputElement>("[data-vector-angle-step]");
+const physicsEpsilonInput = document.querySelector<HTMLInputElement>("[data-physics-epsilon]");
+const physicsEpsilonOutput = document.querySelector<HTMLOutputElement>("[data-physics-epsilon-output]");
 
 const COLORS = new Set(["#ff401c", "#639bf2", "#0b1e33", "#ffffff"]);
 const params = new URLSearchParams(window.location.search);
@@ -96,6 +98,8 @@ if (signalInput) {
   signalInput.value = savedSignal || (isLocalHost() ? `ws://${window.location.hostname}:8787` : "");
 }
 if (vectorAngleStepInput) vectorAngleStepInput.value = String(boardSettings.vectorAngleStep);
+if (physicsEpsilonInput) physicsEpsilonInput.value = String(physicsEpsilonLevel(boardSettings.physicsEpsilon));
+renderPhysicsEpsilonSetting();
 
 const collaboration = new CollaborationController({
   schemaVersion: SCENE_SCHEMA_VERSION,
@@ -228,10 +232,18 @@ document.querySelector("[data-open-tasks]")?.addEventListener("click", () => {
 });
 document.querySelector("[data-open-board-settings]")?.addEventListener("click", () => boardSettingsDialog?.showModal());
 vectorAngleStepInput?.addEventListener("change", () => {
-  boardSettings = normalizeBoardSettings({ vectorAngleStep: Number(vectorAngleStepInput.value) });
+  boardSettings = normalizeBoardSettings({ ...boardSettings, vectorAngleStep: Number(vectorAngleStepInput.value) });
   vectorAngleStepInput.value = String(boardSettings.vectorAngleStep);
   try { localStorage.setItem(BOARD_SETTINGS_KEY, JSON.stringify(boardSettings)); } catch {}
   showToast(`Шаг поворота вектора: ${boardSettings.vectorAngleStep}°`);
+});
+physicsEpsilonInput?.addEventListener("input", renderPhysicsEpsilonSetting);
+physicsEpsilonInput?.addEventListener("change", () => {
+  boardSettings = normalizeBoardSettings({ ...boardSettings, physicsEpsilon: physicsEpsilonForLevel(Number(physicsEpsilonInput.value)) });
+  matterEngine?.setEpsilon(boardSettings.physicsEpsilon);
+  renderPhysicsEpsilonSetting();
+  try { localStorage.setItem(BOARD_SETTINGS_KEY, JSON.stringify(boardSettings)); } catch {}
+  showToast(`Физическая погрешность: ${formatPhysicsEpsilon(boardSettings.physicsEpsilon)}`);
 });
 taskSearch?.addEventListener("input", renderTasks);
 taskResults?.addEventListener("click", (event) => {
@@ -1071,7 +1083,7 @@ function toggleSimulation(frameId = selectedFrame()?.id) {
   simulatingFrameId = frame.id;
   simulationSnapshot = JSON.stringify(objects);
   simulationLast = performance.now();
-  matterEngine = new MatterFrameEngine(frame, objects, Boolean(gravityInput?.checked));
+  matterEngine = new MatterFrameEngine(frame, objects, Boolean(gravityInput?.checked), boardSettings.physicsEpsilon);
   setSimulationButtonText("❚❚ Пауза");
   if (simulationState) simulationState.textContent = "идёт";
   simulationFrame = requestAnimationFrame(stepSimulation);
@@ -1131,6 +1143,19 @@ function loadBoardSettings() {
   } catch {
     return normalizeBoardSettings(null);
   }
+}
+
+function renderPhysicsEpsilonSetting() {
+  if (!physicsEpsilonInput || !physicsEpsilonOutput) return;
+  const epsilon = physicsEpsilonForLevel(Number(physicsEpsilonInput.value));
+  physicsEpsilonOutput.value = formatPhysicsEpsilon(epsilon);
+  physicsEpsilonOutput.textContent = physicsEpsilonOutput.value;
+}
+
+function formatPhysicsEpsilon(epsilon: number) {
+  if (epsilon === 1) return "Большая · 1";
+  if (epsilon === 1e-3) return "Нормальная · 10⁻³";
+  return "Малая · 10⁻⁶";
 }
 
 function loadBoard() {

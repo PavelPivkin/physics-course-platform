@@ -1,11 +1,24 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { normalizeBoardSettings, snapVectorEnd } from "./board-settings.ts";
+import { DEFAULT_BOARD_SETTINGS, normalizeBoardSettings, physicsEpsilonForLevel, physicsEpsilonLevel, snapVectorEnd } from "./board-settings.ts";
 
 test("ограничивает шаг поворота вектора диапазоном 1–90 градусов", () => {
   assert.equal(normalizeBoardSettings({ vectorAngleStep: 0 }).vectorAngleStep, 1);
   assert.equal(normalizeBoardSettings({ vectorAngleStep: 5.4 }).vectorAngleStep, 5);
   assert.equal(normalizeBoardSettings({ vectorAngleStep: 120 }).vectorAngleStep, 90);
+});
+
+test("по умолчанию использует малую физическую погрешность", () => {
+  assert.equal(normalizeBoardSettings({}).physicsEpsilon, 1e-6);
+  assert.equal(DEFAULT_BOARD_SETTINGS.physicsEpsilon, 1e-6);
+});
+
+test("привязывает физическую погрешность к трём уровням", () => {
+  assert.equal(physicsEpsilonForLevel(0), 1e-6);
+  assert.equal(physicsEpsilonForLevel(1), 1e-3);
+  assert.equal(physicsEpsilonForLevel(2), 1);
+  assert.equal(physicsEpsilonLevel(0.0008), 1);
+  assert.equal(normalizeBoardSettings({ physicsEpsilon: 0.8 }).physicsEpsilon, 1);
 });
 
 test("привязывает направление вектора к заданному угловому шагу", () => {

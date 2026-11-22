@@ -26,6 +26,17 @@ test("не создаёт физическую связь для незакре�
   assert.equal(engine.constraintCount, 0);
 });
 
+test("принимает физическую погрешность и позволяет менять её во время паузы", () => {
+  const frame: BoardObject = { id: "frame", kind: "frame", color: "#fff", x: 300, y: 250, w: 600, h: 500 };
+  const engine = new MatterFrameEngine(frame, [frame], false, 1e-3);
+
+  assert.equal(engine.physicalEpsilon, 1e-3);
+  engine.setEpsilon(1);
+  assert.equal(engine.physicalEpsilon, 1);
+  engine.setEpsilon(0);
+  assert.equal(engine.physicalEpsilon, 1e-6);
+});
+
 test("сохраняет общую длину нити, проведённой через неподвижный блок", () => {
   const frame: BoardObject = { id: "frame", kind: "frame", color: "#fff", x: 300, y: 300, w: 600, h: 600 };
   const restLength = Math.hypot(100, 120) * 2;

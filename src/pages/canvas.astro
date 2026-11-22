@@ -270,6 +270,15 @@ const homeUrl = import.meta.env.BASE_URL.replace(/\/?$/, "/");
           <div><input type="number" min="1" max="90" step="1" value="5" inputmode="numeric" data-vector-angle-step /><span>°</span></div>
           <small>При создании и повороте сила привязывается к ближайшему кратному углу. Допустимо от 1° до 90°.</small>
         </label>
+        <label class="board-setting-field board-epsilon-field">
+          <span>Физическая погрешность ε</span>
+          <div class="board-epsilon-control">
+            <input type="range" min="0" max="2" step="1" value="0" data-physics-epsilon aria-label="Физическая погрешность" />
+            <output data-physics-epsilon-output>Малая · 10⁻⁶</output>
+          </div>
+          <div class="board-epsilon-ticks" aria-hidden="true"><span>Малая</span><span>Нормальная</span><span>Большая</span></div>
+          <small>Величины меньше ε движок считает равными нулю. Уровни соответствуют миллионной, тысячной и единичной части внутренней единицы измерения.</small>
+        </label>
         <button class="dialog-primary board-settings-done" value="default">Готово</button>
       </form>
     </dialog>
