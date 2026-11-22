@@ -1,16 +1,19 @@
 import Matter from "matter-js";
-import type { BoardObject, ComputedForceVector } from "./model";
+import type { BoardObject, BodyTelemetry, ComputedForceVector, Point } from "./model";
 
 const value = (input: number | undefined, fallback = 0) => Number.isFinite(input) ? input as number : fallback;
 const coefficient = (input: number | undefined, fallback = 0) => Math.min(3, Math.max(0, value(input, fallback)));
 const unitInterval = (input: number | undefined, fallback = 0) => Math.min(1, Math.max(0, value(input, fallback)));
 export const PHYSICS_PIXELS_PER_METER = 32;
 const MATTER_STEPS_PER_SECOND = 60;
+export const EARTH_GRAVITY = 9.81;
+export const MATTER_FORCE_PER_NEWTON = PHYSICS_PIXELS_PER_METER / 1_000_000;
 
 export class MatterFrameEngine {
   private readonly engine = Matter.Engine.create();
   private readonly bodies = new Map<string, Matter.Body>();
   private readonly lastPositions = new Map<string, { x: number; y: number }>();
+  private readonly lastVelocities = new Map<string, Point>();
   private readonly routedRopes: Array<{
     source?: Matter.Body;
     target?: Matter.Body;
@@ -24,13 +27,14 @@ export class MatterFrameEngine {
   private readonly objects: BoardObject[];
   private epsilon: number;
   private contactForces: Array<Omit<ComputedForceVector, "origin">> = [];
+  private bodyTelemetry: BodyTelemetry[] = [];
 
   constructor(frame: BoardObject, objects: BoardObject[], gravity: boolean, epsilon = 1e-6) {
     this.frame = frame;
     this.objects = objects;
     this.epsilon = this.normalizeEpsilon(epsilon);
     this.engine.gravity.y = gravity ? 1 : 0;
-    this.engine.gravity.scale = 0.001;
+    this.engine.gravity.scale = EARTH_GRAVITY * MATTER_FORCE_PER_NEWTON;
     this.buildWorld();
   }
 
@@ -69,6 +73,10 @@ export class MatterFrameEngine {
     });
   }
 
+  motionTelemetry() {
+    return this.bodyTelemetry;
+  }
+
   private buildWorld() {
     const frameX = value(this.frame.x), frameY = value(this.frame.y), width = value(this.frame.w, 720), height = value(this.frame.h, 460);
     const surfaces = this.objects.filter((object) => object.kind === "surface" && object.parentId === this.frame.id);
@@ -100,6 +108,7 @@ export class MatterFrameEngine {
           x: value(object.velocity?.x) * PHYSICS_PIXELS_PER_METER / MATTER_STEPS_PER_SECOND,
           y: value(object.velocity?.y) * PHYSICS_PIXELS_PER_METER / MATTER_STEPS_PER_SECOND,
         });
+        this.lastVelocities.set(object.id, { x: value(object.velocity?.x), y: value(object.velocity?.y) });
         this.bodies.set(object.id, body);
         this.lastPositions.set(object.id, { x: body.position.x, y: body.position.y });
         Matter.Composite.add(this.engine.world, body);
@@ -166,17 +175,38 @@ export class MatterFrameEngine {
   }
 
   step(deltaMs: number) {
+    const stepMs = Math.min(deltaMs, 34);
     for (const [id, body] of this.bodies) {
       for (const force of this.objects.filter((object) => object.kind === "vector" && object.parentId === id)) {
         const dx = value(force.x2) - value(force.x1), dy = value(force.y2) - value(force.y1), length = Math.hypot(dx, dy);
         if (length <= this.epsilon) continue;
-        const magnitude = Math.min(Math.max(value(force.force), 0), 1_000_000) * 0.000005;
+        const magnitude = Math.min(Math.max(value(force.force), 0), 1_000_000) * MATTER_FORCE_PER_NEWTON;
         Matter.Body.applyForce(body, body.position, { x: dx / length * magnitude, y: dy / length * magnitude });
       }
     }
-    Matter.Engine.update(this.engine, Math.min(deltaMs, 34));
+    Matter.Engine.update(this.engine, stepMs);
     this.captureContactForces();
     this.enforceRoutedRopes();
+    this.updateTelemetry(stepMs / 1000);
+  }
+
+  private updateTelemetry(deltaSeconds: number) {
+    this.bodyTelemetry = [];
+    if (deltaSeconds <= 0) return;
+    for (const [id, body] of this.bodies) {
+      const velocity = this.velocityInMetersPerSecond(body);
+      const previous = this.lastVelocities.get(id) || velocity;
+      const acceleration = { x: (velocity.x - previous.x) / deltaSeconds, y: (velocity.y - previous.y) / deltaSeconds };
+      const mass = Number.isFinite(body.mass) ? body.mass : 0;
+      this.bodyTelemetry.push({
+        bodyId: id,
+        origin: { x: body.position.x, y: body.position.y },
+        velocity,
+        acceleration,
+        resultantForce: { x: acceleration.x * mass, y: acceleration.y * mass },
+      });
+      this.lastVelocities.set(id, velocity);
+    }
   }
 
   private captureContactForces() {
@@ -260,6 +290,14 @@ export class MatterFrameEngine {
     return id ? this.objects.find((object) => object.id === id) : undefined;
   }
 
+  private velocityInMetersPerSecond(body: Matter.Body) {
+    const velocity = Matter.Body.getVelocity(body);
+    return {
+      x: velocity.x * MATTER_STEPS_PER_SECOND / PHYSICS_PIXELS_PER_METER,
+      y: velocity.y * MATTER_STEPS_PER_SECOND / PHYSICS_PIXELS_PER_METER,
+    };
+  }
+
   sync() {
     const moved: Array<{ object: BoardObject; dx: number; dy: number }> = [];
     for (const object of this.objects) {
@@ -270,10 +308,7 @@ export class MatterFrameEngine {
       object.x = body.position.x;
       object.y = body.position.y;
       if (object.kind === "block") object.angle = body.angle * 180 / Math.PI;
-      object.velocity = {
-        x: body.velocity.x * MATTER_STEPS_PER_SECOND / PHYSICS_PIXELS_PER_METER,
-        y: body.velocity.y * MATTER_STEPS_PER_SECOND / PHYSICS_PIXELS_PER_METER,
-      };
+      object.velocity = this.velocityInMetersPerSecond(body);
       this.lastPositions.set(object.id, { x: body.position.x, y: body.position.y });
       moved.push({ object, dx, dy });
     }

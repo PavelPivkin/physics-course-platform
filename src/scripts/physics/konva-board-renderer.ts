@@ -1,5 +1,5 @@
 import Konva from "konva";
-import type { BoardObject, Bounds, ComputedForceVector, Point } from "./model";
+import type { BoardObject, BodyTelemetry, Bounds, ComputedForceVector, Point } from "./model";
 
 export type BoardRenderState = {
   objects: BoardObject[];
@@ -12,6 +12,7 @@ export type BoardRenderState = {
   remoteTrail: Array<Point & { opacity: number; breakBefore: boolean }>;
   simulatingFrameId: string | null;
   computedForces: ComputedForceVector[];
+  motionTelemetry: BodyTelemetry[];
 };
 
 export type BoardHit = {
@@ -77,6 +78,7 @@ export class KonvaBoardRenderer {
     for (const object of ordered) this.content.add(this.objectNode(object, state.selectedIds.has(object.id), state.simulatingFrameId));
     if (state.draftObject) this.content.add(this.objectNode(state.draftObject, false, null, true));
     for (const force of state.computedForces) this.overlay.add(this.computedForceNode(force));
+    for (const telemetry of state.motionTelemetry) this.overlay.add(this.telemetryNode(telemetry));
     if (state.selectionBox) this.overlay.add(this.marqueeNode(state.selectionBox));
     this.drawTrail(state.localTrail, PALETTE.blue);
     this.drawTrail(state.remoteTrail, PALETTE.orange);
@@ -406,6 +408,27 @@ export class KonvaBoardRenderer {
     return group;
   }
 
+  private telemetryNode(telemetry: BodyTelemetry) {
+    const group = new Konva.Group({ listening: false });
+    const vectors = [
+      { value: telemetry.velocity, label: "v", unit: "м/с", scale: 10, offset: -12, dash: [5, 5], opacity: .68 },
+      { value: telemetry.acceleration, label: "a", unit: "м/с²", scale: 4, offset: 0, dash: [2, 5], opacity: .78 },
+      { value: telemetry.resultantForce, label: "ΣF", unit: "Н", scale: 3, offset: 12, dash: [11, 4, 2, 4], opacity: .9 },
+    ];
+    for (const vector of vectors) {
+      const magnitude = Math.hypot(vector.value.x, vector.value.y);
+      if (magnitude < 1e-4) continue;
+      const direction = { x: vector.value.x / magnitude, y: vector.value.y / magnitude };
+      const perpendicular = { x: -direction.y, y: direction.x };
+      const start = { x: telemetry.origin.x + perpendicular.x * vector.offset, y: telemetry.origin.y + perpendicular.y * vector.offset };
+      const length = Math.min(115, 24 + magnitude * vector.scale);
+      const end = { x: start.x + direction.x * length, y: start.y + direction.y * length };
+      group.add(new Konva.Arrow({ points: [start.x, start.y, end.x, end.y], stroke: PALETTE.white, fill: PALETTE.white, strokeWidth: 3, dash: vector.dash, pointerLength: 11, pointerWidth: 9, opacity: vector.opacity, listening: false }));
+      group.add(new Konva.Text({ x: end.x - 70, y: end.y - 24, width: 140, align: "center", text: `${vector.label} = ${formatNumber(magnitude)} ${vector.unit}`, fill: PALETTE.white, fontFamily: "Georgia", fontStyle: "italic", fontSize: 15, opacity: vector.opacity, listening: false }));
+    }
+    return group;
+  }
+
   private cursorNode(point: Point, label: string, color: string) {
     const group = new Konva.Group({ x: point.x, y: point.y, listening: false });
     group.add(new Konva.Line({ points: [0, 0, 5, 26, 12, 17, 22, 16], closed: true, fill: color }));
@@ -442,4 +465,8 @@ function springPoints(x1: number, y1: number, x2: number, y2: number) {
 function formatForce(force?: number) {
   if (!force) return "";
   return ` · ${force >= 1_000_000 ? `${force / 1_000_000} МН` : force >= 1_000 ? `${force / 1_000} кН` : `${force} Н`}`;
+}
+
+function formatNumber(value: number) {
+  return value >= 100 ? value.toFixed(0) : value >= 10 ? value.toFixed(1) : value.toFixed(2);
 }

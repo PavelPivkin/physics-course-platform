@@ -655,6 +655,7 @@ function render() {
     remoteTrail: visiblePointerTrail(remotePointerTrail),
     simulatingFrameId: simulating ? simulatingFrameId : null,
     computedForces: matterEngine?.computedForces() || [],
+    motionTelemetry: matterEngine?.motionTelemetry() || [],
   });
   renderer.setTool(activeTool);
   updateInspector();

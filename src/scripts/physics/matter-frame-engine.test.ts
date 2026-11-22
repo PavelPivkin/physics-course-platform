@@ -79,13 +79,39 @@ test("применяет начальную скорость, упругость
   assert.ok(Math.hypot(body.velocity?.x || 0, body.velocity?.y || 0) < Math.hypot(3, -2));
 });
 
+test("калибрует гравитацию как 9,81 м/с²", () => {
+  const frame: BoardObject = { id: "frame", kind: "frame", color: "#fff", x: 300, y: 300, w: 1000, h: 1000 };
+  const body: BoardObject = { id: "body", kind: "ball", color: "#fff", x: 300, y: 300, r: 20, mass: 2, airResistance: 0, parentId: frame.id };
+  const engine = new MatterFrameEngine(frame, [frame, body], true);
+
+  engine.step(16);
+  const telemetry = engine.motionTelemetry()[0];
+
+  assert.ok(Math.abs(telemetry.acceleration.x) < 1e-9);
+  assert.ok(Math.abs(telemetry.acceleration.y - 9.81) < 0.02, String(telemetry.acceleration.y));
+  assert.ok(Math.abs(telemetry.resultantForce.y - 19.62) < 0.04, String(telemetry.resultantForce.y));
+});
+
+test("переводит пользовательскую силу из Ньютонов без демонстрационного коэффициента", () => {
+  const frame: BoardObject = { id: "frame", kind: "frame", color: "#fff", x: 300, y: 300, w: 1000, h: 1000 };
+  const body: BoardObject = { id: "body", kind: "block", color: "#fff", x: 300, y: 300, w: 60, h: 40, mass: 2, airResistance: 0, parentId: frame.id };
+  const force: BoardObject = { id: "force", kind: "vector", color: "#fff", x1: 300, y1: 300, x2: 400, y2: 300, force: 2, parentId: body.id };
+  const engine = new MatterFrameEngine(frame, [frame, body, force], false);
+
+  engine.step(16);
+  const telemetry = engine.motionTelemetry()[0];
+
+  assert.ok(Math.abs(telemetry.acceleration.x - 1) < 0.02, String(telemetry.acceleration.x));
+  assert.ok(Math.abs(telemetry.resultantForce.x - 2) < 0.04, String(telemetry.resultantForce.x));
+});
+
 test("возвращает вычисленные реакцию опоры и трение как временные векторы", () => {
   const frame: BoardObject = { id: "frame", kind: "frame", color: "#fff", x: 300, y: 300, w: 600, h: 600 };
   const objects: BoardObject[] = [
     frame,
     { id: "body", kind: "block", color: "#fff", x: 300, y: 250, w: 80, h: 60, mass: 1, parentId: frame.id },
     { id: "surface", kind: "surface", color: "#fff", x: 300, y: 300, w: 400, friction: 0.35, staticFriction: 0.5, parentId: frame.id },
-    { id: "push", kind: "vector", color: "#fff", x1: 300, y1: 250, x2: 400, y2: 250, force: 40, parentId: "body" },
+    { id: "push", kind: "vector", color: "#fff", x1: 300, y1: 250, x2: 400, y2: 250, force: 2, parentId: "body" },
   ];
   const engine = new MatterFrameEngine(frame, objects, true);
 
