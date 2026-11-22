@@ -33,3 +33,18 @@ test("валидация удаляет силы без физического �
   scene.validateForces();
   assert.equal(scene.get("force"), undefined);
 });
+
+test("перемещает поверхности, нити и схематические объекты", () => {
+  const objects: BoardObject[] = [
+    { id: "surface", kind: "surface", color: "#fff", x: 40, y: 50, w: 200 },
+    { id: "rope", kind: "rope", color: "#fff", x1: 10, y1: 20, x2: 30, y2: 40 },
+    { id: "atom", kind: "atom", color: "#fff", x: 70, y: 80 },
+  ];
+  const scene = new PhysicsScene(objects);
+
+  scene.translate(["surface", "rope", "atom"], 15, -5);
+
+  assert.deepEqual({ x: scene.get("surface")?.x, y: scene.get("surface")?.y }, { x: 55, y: 45 });
+  assert.deepEqual({ x1: scene.get("rope")?.x1, y1: scene.get("rope")?.y1, x2: scene.get("rope")?.x2, y2: scene.get("rope")?.y2 }, { x1: 25, y1: 15, x2: 45, y2: 35 });
+  assert.deepEqual({ x: scene.get("atom")?.x, y: scene.get("atom")?.y }, { x: 85, y: 75 });
+});

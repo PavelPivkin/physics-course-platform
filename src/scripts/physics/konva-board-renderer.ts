@@ -204,7 +204,7 @@ export class KonvaBoardRenderer {
       const w = finite(object.w, 720), h = finite(object.h, 460);
       group.add(new Konva.Rect({ x: x - w / 2, y: y - h / 2, width: w, height: h, cornerRadius: 18, fill: "rgba(33,68,133,.08)", stroke: PALETTE.blue, strokeWidth: 2, dash: [10, 7], listening: false }));
       group.add(new Konva.Rect({ x: x - w / 2, y: y - h / 2, width: w, height: h, cornerRadius: 18, stroke: "rgba(0,0,0,.001)", strokeWidth: 2, hitStrokeWidth: 18 }));
-      group.add(new Konva.Text({ x: x - w / 2 + 24, y: y - h / 2 + 20, text: object.label || "Физическая модель", fill: PALETTE.blue, fontFamily: "Rubik", fontSize: 18, letterSpacing: 1.4 }));
+      group.add(new Konva.Text({ x: x - w / 2 + 24, y: y - h / 2 + 20, text: object.label || "Физическая модель", fill: PALETTE.white, fontFamily: "Rubik", fontSize: 18, letterSpacing: 1.4 }));
       const running = simulatingFrameId === object.id;
       const button = new Konva.Group({ x: x + w / 2 - 54, y: y - h / 2 + 14, frameSimulate: object.id });
       button.add(new Konva.Rect({ width: 40, height: 30, cornerRadius: 7, fill: PALETTE.navy, stroke: running ? PALETTE.orange : PALETTE.blue, strokeWidth: 2 }));
@@ -245,24 +245,29 @@ export class KonvaBoardRenderer {
     if (object.kind === "vector" || object.kind === "rope") {
       const x1 = finite(object.x1), y1 = finite(object.y1), x2 = finite(object.x2), y2 = finite(object.y2);
       if (object.kind === "vector") {
-        group.add(new Konva.Arrow({ points: [x1, y1, x2, y2], stroke: color, fill: color, strokeWidth: 5, pointerLength: 15, pointerWidth: 13, hitStrokeWidth: 24 }));
-        group.add(new Konva.Text({ x: (x1 + x2) / 2 + 12, y: (y1 + y2) / 2 - 30, text: `${object.label || "F"}${formatForce(object.force)}`, fill: color, fontFamily: "Georgia", fontStyle: "italic", fontSize: 26, listening: false }));
+        group.add(new Konva.Arrow({ points: [x1, y1, x2, y2], stroke: PALETTE.white, fill: PALETTE.white, strokeWidth: 5, pointerLength: 15, pointerWidth: 13, hitStrokeWidth: 24 }));
+        group.add(new Konva.Text({ x: x2 - 110, y: y2 - 48, width: 220, align: "center", text: `${object.label || "F"}${formatForce(object.force)}`, fill: PALETTE.white, fontFamily: "Georgia", fontStyle: "italic", fontSize: 26, listening: false }));
         if (selected) group.add(this.handle(x2, y2, "end"));
-      } else group.add(new Konva.Line({ points: [x1, y1, x2, y2], stroke: color, strokeWidth: 4, lineCap: "round", dash: [3, 3], hitStrokeWidth: 20 }));
+      } else {
+        group.add(new Konva.Line({ points: [x1, y1, x2, y2], stroke: color, strokeWidth: 4, lineCap: "round", dash: [3, 3], hitStrokeWidth: 28 }));
+        if (selected) group.add(this.selectionRect(Math.min(x1, x2) - 10, Math.min(y1, y2) - 10, Math.max(Math.abs(x2 - x1), 4) + 20, Math.max(Math.abs(y2 - y1), 4) + 20, 5));
+      }
       return group;
     }
     if (object.kind === "surface") {
       const w = finite(object.w, 330), angle = finite(object.angle), rough = finite(object.friction) > 0;
       const surface = new Konva.Group({ x, y, rotation: angle });
+      surface.add(new Konva.Rect({ x: -w / 2, y: -18, width: w, height: 36, fill: "rgba(0,0,0,.001)" }));
       surface.add(new Konva.Line({ points: [-w / 2, 0, w / 2, 0], stroke: color, strokeWidth: 5, lineCap: "round", hitStrokeWidth: 20 }));
       if (rough) for (let i = 0; i < 14; i++) { const sx = -w / 2 + i * (w / 13); surface.add(new Konva.Line({ points: [sx, 0, sx - 10, 12], stroke: PALETTE.muted, strokeWidth: 2, listening: false })); }
-      group.add(surface, this.centeredText(x, y - 28, `μ = ${finite(object.friction).toFixed(2)}`, 16, PALETTE.muted));
+      if (selected) surface.add(this.selectionRect(-w / 2 - 10, -24, w + 20, 48, 5));
+      group.add(surface, this.centeredText(x, y - 28, `μ = ${finite(object.friction).toFixed(2)}`, 16, PALETTE.white));
       return group;
     }
     if (object.kind === "spring") {
       const points = springPoints(finite(object.x1), finite(object.y1), finite(object.x2), finite(object.y2));
       group.add(new Konva.Line({ points, stroke: color, strokeWidth: 4, lineJoin: "round", hitStrokeWidth: 20 }));
-      group.add(this.centeredText((finite(object.x1) + finite(object.x2)) / 2, (finite(object.y1) + finite(object.y2)) / 2 - 30, `k = ${finite(object.stiffness, 20)} Н/м`, 16, PALETTE.muted));
+      group.add(this.centeredText((finite(object.x1) + finite(object.x2)) / 2, (finite(object.y1) + finite(object.y2)) / 2 - 30, `k = ${finite(object.stiffness, 20)} Н/м`, 16, PALETTE.white));
       if (selected) {
         group.add(this.handle(finite(object.x1), finite(object.y1), "start"));
         group.add(this.handle(finite(object.x2), finite(object.y2), "end"));
@@ -270,37 +275,56 @@ export class KonvaBoardRenderer {
       return group;
     }
     if (object.kind === "path") {
-      group.add(new Konva.Line({ points: (object.points || []).flatMap((point) => [point.x, point.y]), stroke: color, strokeWidth: 4, lineCap: "round", lineJoin: "round", hitStrokeWidth: 20 }));
+      const points = object.points || [];
+      group.add(new Konva.Line({ points: points.flatMap((point) => [point.x, point.y]), stroke: color, strokeWidth: 4, lineCap: "round", lineJoin: "round", hitStrokeWidth: 28 }));
+      if (selected && points.length) {
+        const xs = points.map((point) => point.x), ys = points.map((point) => point.y);
+        group.add(this.selectionRect(Math.min(...xs) - 10, Math.min(...ys) - 10, Math.max(...xs) - Math.min(...xs) + 20, Math.max(...ys) - Math.min(...ys) + 20, 5));
+      }
       return group;
     }
     if (object.kind === "dipole") {
       group.add(new Konva.Circle({ x: x - 42, y, radius: 30, fill: "rgba(255,64,28,.2)", stroke: PALETTE.orange, strokeWidth: 3 }));
       group.add(new Konva.Circle({ x: x + 42, y, radius: 30, fill: "rgba(99,155,242,.2)", stroke: PALETTE.blue, strokeWidth: 3 }));
       group.add(this.centeredText(x - 42, y - 17, "+", 30), this.centeredText(x + 42, y - 17, "−", 30));
+      if (selected) group.add(this.selectionRect(x - 84, y - 42, 168, 84, 8));
       return group;
     }
-    if (object.kind === "atom") return this.atomNode(group, object);
-    if (object.kind === "orbit") return this.orbitNode(group, object);
-    if (object.kind === "container") return this.containerNode(group, object);
+    if (object.kind === "atom") {
+      this.atomNode(group, object);
+      if (selected) group.add(this.selectionRect(x - 72, y - 72, 144, 176, 8));
+      return group;
+    }
+    if (object.kind === "orbit") {
+      this.orbitNode(group, object);
+      if (selected) group.add(this.selectionRect(x - 112, y - 112, 224, 252, 8));
+      return group;
+    }
+    if (object.kind === "container") {
+      this.containerNode(group, object);
+      const w = finite(object.w, 280), h = finite(object.h, 170);
+      if (selected) group.add(this.selectionRect(x - w / 2 - 10, y - h / 2 - 10, w + 20, h + 52, 8));
+      return group;
+    }
     const text = object.text || "";
     const fontSize = object.kind === "formula" ? 40 : 25;
-    group.add(new Konva.Text({ x, y: y - fontSize, text, fill: color, fontFamily: object.kind === "formula" ? "Georgia" : "Rubik", fontStyle: object.kind === "formula" ? "italic" : "normal", fontSize, hitStrokeWidth: 12 }));
+    group.add(new Konva.Text({ x, y: y - fontSize, text, fill: PALETTE.white, fontFamily: object.kind === "formula" ? "Georgia" : "Rubik", fontStyle: object.kind === "formula" ? "italic" : "normal", fontSize, hitStrokeWidth: 18 }));
     if (selected) group.add(this.selectionRect(x - 12, y - fontSize - 10, Math.max(90, text.length * fontSize * .62), fontSize + 20, 5));
     return group;
   }
 
   private atomNode(group: Konva.Group, object: BoardObject) {
     const x = finite(object.x), y = finite(object.y), p = finite(object.protons, 1), n = finite(object.neutrons), e = finite(object.electrons, p);
-    group.add(new Konva.Circle({ x, y, radius: 58, stroke: PALETTE.blue, strokeWidth: 2, dash: [5, 5] }), new Konva.Circle({ x, y, radius: 24, fill: PALETTE.orange }));
+    group.add(new Konva.Circle({ x, y, radius: 70, fill: "rgba(0,0,0,.001)" }), new Konva.Circle({ x, y, radius: 58, stroke: PALETTE.blue, strokeWidth: 2, dash: [5, 5] }), new Konva.Circle({ x, y, radius: 24, fill: PALETTE.orange }));
     for (let i = 0; i < Math.min(e, 8); i++) group.add(new Konva.Circle({ x: x + 58 * Math.cos(i / Math.max(e, 1) * Math.PI * 2), y: y + 58 * Math.sin(i / Math.max(e, 1) * Math.PI * 2), radius: 5, fill: PALETTE.blue }));
-    group.add(this.centeredText(x, y + 88, `Z=${p}, A=${p + n}, q=${p - e}`, 16, PALETTE.muted));
+    group.add(this.centeredText(x, y + 88, `Z=${p}, A=${p + n}, q=${p - e}`, 16, PALETTE.white));
     return group;
   }
 
   private orbitNode(group: Konva.Group, object: BoardObject) {
     const x = finite(object.x), y = finite(object.y);
-    group.add(new Konva.Circle({ x, y, radius: 24, fill: PALETTE.orange }), new Konva.Circle({ x, y, radius: 96, stroke: PALETTE.blue, strokeWidth: 2, dash: [5, 5] }), new Konva.Circle({ x: x + 96, y, radius: 13, fill: PALETTE.blue }));
-    group.add(this.centeredText(x, y + 118, "движение по окружности", 16, PALETTE.muted));
+    group.add(new Konva.Circle({ x, y, radius: 108, fill: "rgba(0,0,0,.001)" }), new Konva.Circle({ x, y, radius: 24, fill: PALETTE.orange }), new Konva.Circle({ x, y, radius: 96, stroke: PALETTE.blue, strokeWidth: 2, dash: [5, 5] }), new Konva.Circle({ x: x + 96, y, radius: 13, fill: PALETTE.blue }));
+    group.add(this.centeredText(x, y + 118, "движение по окружности", 16, PALETTE.white));
     return group;
   }
 
@@ -310,7 +334,7 @@ export class KonvaBoardRenderer {
     const color = `rgb(${Math.round(70 + hot * 185)},${Math.round(145 - hot * 85)},${Math.round(242 - hot * 190)})`;
     group.add(new Konva.Rect({ x: x - w / 2, y: y - h / 2, width: w, height: h, cornerRadius: 14, fill: "rgba(99,155,242,.08)", stroke: PALETTE.blue, strokeWidth: 3 }));
     for (let i = 0; i < 18; i++) group.add(new Konva.Circle({ x: x - w / 2 + 22 + (i * 47) % (w - 40), y: y - h / 2 + 24 + (i * 31) % (h - 45), radius: 4 + i % 3, fill: color, opacity: .8, listening: false }));
-    group.add(this.centeredText(x, y + h / 2 + 14, `T = ${temp} °C · тепловая модель`, 16, PALETTE.muted));
+    group.add(this.centeredText(x, y + h / 2 + 14, `T = ${temp} °C · тепловая модель`, 16, PALETTE.white));
     return group;
   }
 

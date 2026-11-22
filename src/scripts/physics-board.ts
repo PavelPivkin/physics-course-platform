@@ -1,5 +1,6 @@
 import { KonvaBoardRenderer } from "./physics/konva-board-renderer";
 import { CollaborationController } from "./physics/collaboration-controller";
+import { BOARD_SETTINGS_KEY, normalizeBoardSettings, snapVectorEnd } from "./physics/board-settings";
 import { MatterFrameEngine } from "./physics/matter-frame-engine";
 import { PhysicsScene, type BoardObject, type Bounds, type ObjectKind, type Point } from "./physics/model";
 import { SceneHistory } from "./physics/scene-history";
@@ -33,6 +34,8 @@ const simulationState = document.querySelector<HTMLElement>("[data-simulation-st
 const gravityInput = document.querySelector<HTMLInputElement>("[data-gravity]");
 const objectTooltip = document.querySelector<HTMLElement>("[data-object-tooltip]");
 const tooltipTitle = document.querySelector<HTMLElement>("[data-tooltip-title]");
+const boardSettingsDialog = document.querySelector<HTMLDialogElement>("[data-board-settings-dialog]");
+const vectorAngleStepInput = document.querySelector<HTMLInputElement>("[data-vector-angle-step]");
 
 const COLORS = new Set(["#ff401c", "#639bf2", "#0b1e33", "#ffffff"]);
 const params = new URLSearchParams(window.location.search);
@@ -46,6 +49,7 @@ let activeTool = "select";
 let activeForce = "Fтяж";
 let pointerStart: Point | null = null;
 let draftObject: BoardObject | null = null;
+let placementPreview: BoardObject | null = null;
 let dragOriginal: BoardObject | null = null;
 let dragSceneOriginal: BoardObject[] | null = null;
 let dragMoved = false;
@@ -62,6 +66,7 @@ let remotePointerDrawing = false;
 let pointerTrailFrame = 0;
 let pendingAutoFrame: BoardObject | null = null;
 let simulating = false;
+let simulationPaused = false;
 let simulationFrame = 0;
 let simulationLast = 0;
 let simulationSnapshot = "";
@@ -69,6 +74,7 @@ let simulatingFrameId: string | null = null;
 let matterEngine: MatterFrameEngine | null = null;
 let selectedHandle: "start" | "end" | "resize" | null = null;
 let forceUnit = 1;
+let boardSettings = loadBoardSettings();
 let spacePressed = false;
 let cameraDrag: { pointerId: number; x: number; y: number } | null = null;
 const touchPoints = new Map<number, { x: number; y: number }>();
@@ -89,6 +95,7 @@ const savedSignal = params.get("signal");
 if (signalInput) {
   signalInput.value = savedSignal || (isLocalHost() ? `ws://${window.location.hostname}:8787` : "");
 }
+if (vectorAngleStepInput) vectorAngleStepInput.value = String(boardSettings.vectorAngleStep);
 
 const collaboration = new CollaborationController({
   schemaVersion: SCENE_SCHEMA_VERSION,
@@ -148,7 +155,7 @@ document.querySelectorAll<HTMLButtonElement>("[data-formula]").forEach((button, 
         kind: "formula",
         x: finite(frame.x) + (index % 2) * 80,
         y: finite(frame.y) - 120 + (index % 4) * 70,
-        color: index % 2 ? "#639bf2" : "#ff401c",
+        color: "#ffffff",
         text,
         parentId: frame.id,
       });
@@ -175,7 +182,9 @@ document.querySelectorAll<HTMLButtonElement>("[data-object-color]").forEach((but
     if (!selectedIds.size) return;
     const color = button.dataset.objectColor || "#ff401c";
     commit(() => {
-      objects.filter((item) => selectedIds.has(item.id)).forEach((object) => object.color = safeColor(color));
+      objects.filter((item) => selectedIds.has(item.id)).forEach((object) => {
+        object.color = ["vector", "formula", "text"].includes(object.kind) ? "#ffffff" : safeColor(color);
+      });
     });
   });
 });
@@ -217,6 +226,13 @@ document.querySelector("[data-open-tasks]")?.addEventListener("click", () => {
   renderTasks();
   tasksDialog?.showModal();
 });
+document.querySelector("[data-open-board-settings]")?.addEventListener("click", () => boardSettingsDialog?.showModal());
+vectorAngleStepInput?.addEventListener("change", () => {
+  boardSettings = normalizeBoardSettings({ vectorAngleStep: Number(vectorAngleStepInput.value) });
+  vectorAngleStepInput.value = String(boardSettings.vectorAngleStep);
+  try { localStorage.setItem(BOARD_SETTINGS_KEY, JSON.stringify(boardSettings)); } catch {}
+  showToast(`Шаг поворота вектора: ${boardSettings.vectorAngleStep}°`);
+});
 taskSearch?.addEventListener("input", renderTasks);
 taskResults?.addEventListener("click", (event) => {
   const task = (event.target as HTMLElement).closest<HTMLButtonElement>("[data-task-id]");
@@ -234,6 +250,12 @@ canvas.addEventListener("pointerdown", handlePointerDown);
 canvas.addEventListener("pointermove", handlePointerMove);
 canvas.addEventListener("pointerup", handlePointerUp);
 canvas.addEventListener("pointercancel", handlePointerUp);
+canvas.addEventListener("pointerleave", () => {
+  if (!pointerStart && placementPreview) {
+    placementPreview = null;
+    render();
+  }
+});
 canvas.addEventListener("wheel", (event) => {
   event.preventDefault();
   const unit = event.deltaMode === WheelEvent.DOM_DELTA_LINE ? 16 : event.deltaMode === WheelEvent.DOM_DELTA_PAGE ? canvas.clientHeight : 1;
@@ -319,6 +341,7 @@ function handlePointerDown(event: PointerEvent) {
   }
   if (event.button !== 0) return;
   const point = toBoardPoint(event);
+  placementPreview = null;
   pendingAutoFrame = null;
   pointerStart = point;
   canvas.setPointerCapture(event.pointerId);
@@ -406,7 +429,7 @@ function handlePointerDown(event: PointerEvent) {
     draftObject = {
       id: createId(),
       kind: activeTool,
-      color: activeTool === "rope" ? "#639bf2" : "#ff401c",
+      color: activeTool === "vector" ? "#ffffff" : activeTool === "rope" ? "#639bf2" : "#ff401c",
       label: activeTool === "vector" ? activeForce : undefined,
       x1: start.x,
       y1: start.y,
@@ -423,17 +446,8 @@ function handlePointerDown(event: PointerEvent) {
   if (["block", "ball", "pulley", "text", "surface"].includes(activeTool)) {
     commit(() => {
       if (autoFrame) objects.push(autoFrame);
-      if (activeTool === "block") {
-        objects.push({ id: createId(), kind: "block", color: "#639bf2", label: "m", x: point.x, y: point.y, w: 170, h: 105, parentId: frame.id, mass: 1, velocity: { x: 0, y: 0 } });
-      } else if (activeTool === "ball") {
-        objects.push({ id: createId(), kind: "ball", color: "#639bf2", label: "m", x: point.x, y: point.y, r: 58, parentId: frame.id, mass: 1, velocity: { x: 0, y: 0 } });
-      } else if (activeTool === "pulley") {
-        objects.push({ id: createId(), kind: "pulley", color: "#ff401c", label: "", x: point.x, y: point.y, r: 55, parentId: frame.id });
-      } else if (activeTool === "surface") {
-        objects.push({ id: createId(), kind: "surface", color: "#ffffff", x: point.x, y: point.y, w: 330, angle: 0, friction: 0, parentId: frame.id });
-      } else {
-        objects.push({ id: createId(), kind: "text", color: "#ffffff", text: "подпись", x: point.x, y: point.y, parentId: frame.id });
-      }
+      const object = createPlacementObject(activeTool, point, frame.id);
+      if (object) objects.push(object);
     });
     selectedId = objects.at(-1)?.id || null;
     selectedIds = new Set(selectedId ? [selectedId] : []);
@@ -473,6 +487,11 @@ function handlePointerMove(event: PointerEvent) {
     renderPointer();
     return;
   }
+  if (!pointerStart && isPlacementTool(activeTool)) {
+    placementPreview = createPlacementObject(activeTool, point, frameAt(point)?.id, "placement-preview");
+    render();
+    return;
+  }
   if (!pointerStart) return;
 
   if (activeTool === "select" && selectionBox && !selectedId) {
@@ -493,9 +512,14 @@ function handlePointerMove(event: PointerEvent) {
       scene = new PhysicsScene(objects);
       const object = objects.find((item) => item.id === selectedId);
       if (object && selectedHandle === "end" && ["vector", "spring"].includes(object.kind)) {
-        object.x2 = snap(point.x); object.y2 = snap(point.y);
-        if (object.kind === "vector") object.force = vectorForce({ x: finite(object.x1), y: finite(object.y1) }, { x: finite(object.x2), y: finite(object.y2) });
-        else object.targetId = undefined;
+        if (object.kind === "vector") {
+          const end = snapVectorEnd({ x: finite(object.x1), y: finite(object.y1) }, point, boardSettings.vectorAngleStep);
+          object.x2 = end.x; object.y2 = end.y;
+          object.force = vectorForce({ x: finite(object.x1), y: finite(object.y1) }, end);
+        } else {
+          object.x2 = snap(point.x); object.y2 = snap(point.y);
+          object.targetId = undefined;
+        }
       } else if (object && selectedHandle === "start" && object.kind === "spring") {
         object.x1 = snap(point.x); object.y1 = snap(point.y);
       } else if (object && selectedHandle === "resize" && ["block", "ball", "frame"].includes(object.kind)) {
@@ -520,9 +544,14 @@ function handlePointerMove(event: PointerEvent) {
   }
 
   if ((activeTool === "vector" || activeTool === "rope" || activeTool === "spring") && draftObject) {
-    draftObject.x2 = snap(point.x);
-    draftObject.y2 = snap(point.y);
-    draftObject.force = draftObject.kind === "vector" ? vectorForce({ x: finite(draftObject.x1), y: finite(draftObject.y1) }, { x: finite(draftObject.x2), y: finite(draftObject.y2) }) : undefined;
+    if (draftObject.kind === "vector") {
+      const end = snapVectorEnd({ x: finite(draftObject.x1), y: finite(draftObject.y1) }, point, boardSettings.vectorAngleStep);
+      draftObject.x2 = end.x; draftObject.y2 = end.y;
+      draftObject.force = vectorForce({ x: finite(draftObject.x1), y: finite(draftObject.y1) }, end);
+    } else {
+      draftObject.x2 = snap(point.x);
+      draftObject.y2 = snap(point.y);
+    }
     renderPreview();
   }
 }
@@ -546,8 +575,15 @@ function handlePointerUp(event: PointerEvent) {
     }
     selectionBox = null;
   } else if ((activeTool === "vector" || activeTool === "rope" || activeTool === "spring") && draftObject) {
-    draftObject.x2 = point.x;
-    draftObject.y2 = point.y;
+    if (draftObject.kind === "vector") {
+      const end = snapVectorEnd({ x: finite(draftObject.x1), y: finite(draftObject.y1) }, point, boardSettings.vectorAngleStep);
+      draftObject.x2 = end.x;
+      draftObject.y2 = end.y;
+      draftObject.force = vectorForce({ x: finite(draftObject.x1), y: finite(draftObject.y1) }, end);
+    } else {
+      draftObject.x2 = point.x;
+      draftObject.y2 = point.y;
+    }
     const length = Math.hypot((draftObject.x2 || 0) - (draftObject.x1 || 0), (draftObject.y2 || 0) - (draftObject.y1 || 0));
     if (length > 12) {
       if (draftObject.kind === "spring") attachSpringToNearestBody(draftObject, point);
@@ -589,7 +625,7 @@ function render() {
   renderer.render({
     objects,
     selectedIds,
-    draftObject,
+    draftObject: draftObject || placementPreview,
     selectionBox,
     localCursor: activeTool === "pointer" ? sharedPointer : null,
     remoteCursor,
@@ -691,8 +727,8 @@ function updateInspector() {
   }));
   const frame = selectedFrame();
   updateObjectTooltip(selected, multiple);
-  if (simulationState) simulationState.textContent = simulatingFrameId === frame?.id && simulating ? "идёт" : frame ? "готов" : "выберите фрейм";
-  setSimulationButtonText(simulatingFrameId === frame?.id && simulating ? "❚❚ Пауза" : "▷ Запустить выбранный");
+  if (simulationState) simulationState.textContent = simulatingFrameId === frame?.id && simulating ? "идёт" : simulatingFrameId === frame?.id && simulationPaused ? "пауза" : frame ? "готов" : "выберите фрейм";
+  setSimulationButtonText(simulatingFrameId === frame?.id && simulating ? "❚❚ Пауза" : simulatingFrameId === frame?.id && simulationPaused ? "▷ Продолжить" : "▷ Запустить выбранный");
 }
 
 function updateObjectTooltip(selected: BoardObject | undefined, multiple: boolean) {
@@ -723,8 +759,23 @@ function selectedFrame() {
 
 function setTool(tool: string) {
   activeTool = tool;
+  placementPreview = null;
   toolButtons.forEach((button) => button.classList.toggle("is-active", button.dataset.tool === tool));
   renderer.setTool(tool);
+}
+
+function isPlacementTool(tool: string) {
+  return ["block", "ball", "pulley", "surface", "text"].includes(tool);
+}
+
+function createPlacementObject(tool: string, point: Point, parentId?: string, id: string = createId()): BoardObject | null {
+  const common = { id, x: point.x, y: point.y, parentId };
+  if (tool === "block") return { ...common, kind: "block", color: "#639bf2", label: "m", w: 170, h: 105, mass: 1, velocity: { x: 0, y: 0 } };
+  if (tool === "ball") return { ...common, kind: "ball", color: "#639bf2", label: "m", r: 58, mass: 1, velocity: { x: 0, y: 0 } };
+  if (tool === "pulley") return { ...common, kind: "pulley", color: "#ff401c", label: "", r: 55 };
+  if (tool === "surface") return { ...common, kind: "surface", color: "#ffffff", w: 330, angle: 0, friction: 0 };
+  if (tool === "text") return { ...common, kind: "text", color: "#ffffff", text: "подпись" };
+  return null;
 }
 
 function commit(change: () => void) {
@@ -938,15 +989,30 @@ function toggleSimulation(frameId = selectedFrame()?.id) {
     return;
   }
   if (simulating && simulatingFrameId === frame.id) {
-    stopSimulation(false);
+    simulating = false;
+    simulationPaused = true;
+    cancelAnimationFrame(simulationFrame);
     setSimulationButtonText("▷ Продолжить");
+    if (simulationState) simulationState.textContent = "пауза";
+    render();
+    return;
+  }
+  if (simulationPaused && simulatingFrameId === frame.id && matterEngine) {
+    simulating = true;
+    simulationPaused = false;
+    simulationLast = performance.now();
+    setSimulationButtonText("❚❚ Пауза");
+    if (simulationState) simulationState.textContent = "идёт";
+    simulationFrame = requestAnimationFrame(stepSimulation);
     render();
     return;
   }
   if (simulating) stopSimulation(false);
+  if (simulationPaused) stopSimulation(false);
   selectedId = frame.id;
   selectedIds = new Set([frame.id]);
   simulating = true;
+  simulationPaused = false;
   simulatingFrameId = frame.id;
   simulationSnapshot = JSON.stringify(objects);
   simulationLast = performance.now();
@@ -959,6 +1025,7 @@ function toggleSimulation(frameId = selectedFrame()?.id) {
 
 function stopSimulation(reset: boolean) {
   simulating = false;
+  simulationPaused = false;
   cancelAnimationFrame(simulationFrame);
   matterEngine = null;
   if (reset && simulationSnapshot) {
@@ -1002,6 +1069,15 @@ function saveAndSync() {
   sendBoardState();
 }
 
+function loadBoardSettings() {
+  try {
+    const saved = localStorage.getItem(BOARD_SETTINGS_KEY);
+    return normalizeBoardSettings(saved ? JSON.parse(saved) : null);
+  } catch {
+    return normalizeBoardSettings(null);
+  }
+}
+
 function loadBoard() {
   try {
     const saved = localStorage.getItem(STORAGE_KEY);
@@ -1018,13 +1094,13 @@ function demoObjects(): BoardObject[] {
   return [
     { id: frameId, kind: "frame", color: "#639bf2", label: "Схема сил", x: 800, y: 470, w: 1220, h: 650 },
     { id: blockId, kind: "block", color: "#639bf2", label: "m", x: 470, y: 480, w: 190, h: 115, parentId: frameId, mass: 1, velocity: { x: 0, y: 0 } },
-    { id: createId(), kind: "vector", color: "#639bf2", label: "Fтяж", x1: 470, y1: 480, x2: 470, y2: 650, parentId: blockId, force: 5.3 },
-    { id: createId(), kind: "vector", color: "#639bf2", label: "N", x1: 470, y1: 480, x2: 470, y2: 320, parentId: blockId, force: 5 },
+    { id: createId(), kind: "vector", color: "#ffffff", label: "Fтяж", x1: 470, y1: 480, x2: 470, y2: 650, parentId: blockId, force: 5.3 },
+    { id: createId(), kind: "vector", color: "#ffffff", label: "N", x1: 470, y1: 480, x2: 470, y2: 320, parentId: blockId, force: 5 },
     { id: createId(), kind: "surface", color: "#ffffff", x: 470, y: 600, w: 350, friction: .2, parentId: frameId },
     { id: createId(), kind: "pulley", color: "#ff401c", x: 1030, y: 280, r: 58, parentId: frameId },
     { id: createId(), kind: "ball", color: "#639bf2", label: "m₂", x: 1030, y: 570, r: 52, parentId: frameId, mass: 1, velocity: { x: 0, y: 0 } },
     { id: createId(), kind: "rope", color: "#639bf2", x1: 1030, y1: 338, x2: 1030, y2: 518, parentId: frameId },
-    { id: createId(), kind: "formula", color: "#ff401c", text: "F = ma", x: 700, y: 210, parentId: frameId },
+    { id: createId(), kind: "formula", color: "#ffffff", text: "F = ma", x: 700, y: 210, parentId: frameId },
   ];
 }
 

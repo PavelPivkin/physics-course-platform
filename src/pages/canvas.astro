@@ -49,6 +49,7 @@ const homeUrl = import.meta.env.BASE_URL.replace(/\/?$/, "/");
             <path d="M20 15.2A8.4 8.4 0 0 1 8.8 4a8.4 8.4 0 1 0 11.2 11.2Z"></path>
           </svg>
         </button>
+        <button class="icon-button board-settings-button" type="button" data-open-board-settings title="Настройки доски" aria-label="Открыть настройки доски">⚙</button>
         <button class="icon-button mobile-clear-button" type="button" data-action="clear" title="Очистить всю доску" aria-label="Очистить всю доску">∅</button>
         <button class="share-button" type="button" data-open-collaboration>
           <span aria-hidden="true">↗</span> Поделиться
@@ -205,7 +206,7 @@ const homeUrl = import.meta.env.BASE_URL.replace(/\/?$/, "/");
       </div>
 
       <div class="canvas-tip" data-canvas-tip>
-        <span>V</span> выберите объект · <span>F</span> нарисуйте силу · колесо — масштаб
+        <span>V</span> выберите объект · <span>F</span> нарисуйте силу · два пальца — перемещение · pinch — масштаб
       </div>
 
       <div class="zoom-controls" aria-label="Масштаб">
@@ -255,6 +256,21 @@ const homeUrl = import.meta.env.BASE_URL.replace(/\/?$/, "/");
         <p class="dialog-status" data-dialog-status>
           Для локального урока запустите <code>npm run signal</code>. Для соединения через интернет сервер понадобится опубликовать с HTTPS/WSS.
         </p>
+      </form>
+    </dialog>
+
+    <dialog class="board-settings-dialog" data-board-settings-dialog>
+      <form method="dialog" class="board-settings-card">
+        <div class="dialog-heading">
+          <div><p>Canvas</p><h2>Настройки доски</h2></div>
+          <button class="dialog-close" value="cancel" aria-label="Закрыть">×</button>
+        </div>
+        <label class="board-setting-field">
+          <span>Шаг поворота вектора</span>
+          <div><input type="number" min="1" max="90" step="1" value="5" inputmode="numeric" data-vector-angle-step /><span>°</span></div>
+          <small>При создании и повороте сила привязывается к ближайшему кратному углу. Допустимо от 1° до 90°.</small>
+        </label>
+        <button class="dialog-primary board-settings-done" value="default">Готово</button>
       </form>
     </dialog>
 

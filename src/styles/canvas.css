@@ -506,7 +506,8 @@
   opacity: 0.45;
 }
 
-.collaboration-dialog {
+.collaboration-dialog,
+.board-settings-dialog {
   width: min(34rem, calc(100vw - 2rem));
   padding: 0;
   border: 1px solid var(--board-line);
@@ -526,13 +527,60 @@
 .task-results span { color: var(--blue-text); font-size: .65rem; text-transform: uppercase; letter-spacing: .08em; }
 .task-results strong { font-size: .9rem; font-weight: 400; }.task-results small { color: var(--board-muted); }
 
-.collaboration-dialog::backdrop {
+.collaboration-dialog::backdrop,
+.board-settings-dialog::backdrop {
   background: rgb(3 12 22 / 76%);
   backdrop-filter: blur(4px);
 }
 
-.collaboration-card {
+.collaboration-card,
+.board-settings-card {
   padding: 1.5rem;
+}
+
+.board-setting-field {
+  display: grid;
+  gap: .65rem;
+  padding: 1rem;
+  border: 1px solid var(--board-line);
+  border-radius: .3rem;
+  background: var(--board-surface);
+}
+
+.board-setting-field > span {
+  color: var(--white);
+  font-size: .82rem;
+}
+
+.board-setting-field > div {
+  display: grid;
+  grid-template-columns: minmax(0, 8rem) auto;
+  align-items: center;
+  gap: .55rem;
+  width: max-content;
+}
+
+.board-setting-field input {
+  width: 8rem;
+  min-height: 2.6rem;
+  border: 1px solid var(--board-line);
+  border-radius: .25rem;
+  background: var(--navy);
+  color: var(--white);
+  padding: .45rem .65rem;
+  font: inherit;
+}
+
+.board-setting-field small {
+  max-width: 30rem;
+  color: var(--board-muted);
+  font-size: .7rem;
+  line-height: 1.5;
+}
+
+.board-settings-done {
+  width: 100%;
+  margin-top: 1rem;
 }
 
 .dialog-heading {
