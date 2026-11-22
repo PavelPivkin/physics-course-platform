@@ -1,5 +1,6 @@
 export type Point = { x: number; y: number };
 export type Bounds = { left: number; top: number; right: number; bottom: number };
+export type ComputedForceVector = { bodyId: string; kind: "normal" | "friction"; origin: Point; direction: Point; magnitude: number };
 export type ObjectKind = "frame" | "block" | "ball" | "pulley" | "vector" | "rope" | "path" | "formula" | "text" | "surface" | "spring" | "dipole" | "atom" | "orbit" | "container";
 
 export type BoardObject = {

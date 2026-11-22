@@ -51,6 +51,25 @@ test("передаёт контакту коэффициенты трения п
   assert.ok(Math.abs(friction.static - 0.6) < 1e-12);
 });
 
+test("возвращает вычисленные реакцию опоры и трение как временные векторы", () => {
+  const frame: BoardObject = { id: "frame", kind: "frame", color: "#fff", x: 300, y: 300, w: 600, h: 600 };
+  const objects: BoardObject[] = [
+    frame,
+    { id: "body", kind: "block", color: "#fff", x: 300, y: 250, w: 80, h: 60, mass: 1, parentId: frame.id },
+    { id: "surface", kind: "surface", color: "#fff", x: 300, y: 300, w: 400, friction: 0.35, staticFriction: 0.5, parentId: frame.id },
+    { id: "push", kind: "vector", color: "#fff", x1: 300, y1: 250, x2: 400, y2: 250, force: 40, parentId: "body" },
+  ];
+  const engine = new MatterFrameEngine(frame, objects, true);
+
+  for (let index = 0; index < 90; index += 1) engine.step(16);
+  const forces = engine.computedForces();
+  const normal = forces.find((force) => force.kind === "normal");
+  const friction = forces.find((force) => force.kind === "friction");
+
+  assert.ok(normal && normal.direction.y < -0.9 && normal.magnitude > 0);
+  assert.ok(friction && friction.direction.x < -0.9 && friction.magnitude > 0);
+});
+
 test("сохраняет общую длину нити, проведённой через неподвижный блок", () => {
   const frame: BoardObject = { id: "frame", kind: "frame", color: "#fff", x: 300, y: 300, w: 600, h: 600 };
   const restLength = Math.hypot(100, 120) * 2;

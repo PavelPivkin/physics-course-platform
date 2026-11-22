@@ -1,5 +1,5 @@
 import Matter from "matter-js";
-import type { BoardObject } from "./model";
+import type { BoardObject, ComputedForceVector } from "./model";
 
 const value = (input: number | undefined, fallback = 0) => Number.isFinite(input) ? input as number : fallback;
 const coefficient = (input: number | undefined, fallback = 0) => Math.min(3, Math.max(0, value(input, fallback)));
@@ -20,6 +20,7 @@ export class MatterFrameEngine {
   private readonly frame: BoardObject;
   private readonly objects: BoardObject[];
   private epsilon: number;
+  private contactForces: Array<Omit<ComputedForceVector, "origin">> = [];
 
   constructor(frame: BoardObject, objects: BoardObject[], gravity: boolean, epsilon = 1e-6) {
     this.frame = frame;
@@ -56,6 +57,13 @@ export class MatterFrameEngine {
     if (!first || !second) return undefined;
     const kinetic = Math.min(first.friction, second.friction);
     return { kinetic, static: kinetic * Math.max(first.frictionStatic, second.frictionStatic) };
+  }
+
+  computedForces(): ComputedForceVector[] {
+    return this.contactForces.flatMap((force) => {
+      const body = this.bodies.get(force.bodyId);
+      return body ? [{ ...force, origin: { x: body.position.x, y: body.position.y } }] : [];
+    });
   }
 
   private buildWorld() {
@@ -154,7 +162,35 @@ export class MatterFrameEngine {
       }
     }
     Matter.Engine.update(this.engine, Math.min(deltaMs, 34));
+    this.captureContactForces();
     this.enforceRoutedRopes();
+  }
+
+  private captureContactForces() {
+    const pairs = (this.engine.pairs as { list?: Array<Matter.Pair & { contactCount?: number }> }).list || [];
+    const next: Array<Omit<ComputedForceVector, "origin">> = [];
+    for (const pair of pairs) {
+      if (!pair.isActive || pair.isSensor) continue;
+      const first = this.objectForBody(pair.collision.parentA), second = this.objectForBody(pair.collision.parentB);
+      const firstIsSurface = first?.kind === "surface", secondIsSurface = second?.kind === "surface";
+      if (firstIsSurface === secondIsSurface) continue;
+      const bodyObject = firstIsSurface ? second : first;
+      const body = firstIsSurface ? pair.collision.parentB : pair.collision.parentA;
+      if (!bodyObject || !this.bodies.has(bodyObject.id)) continue;
+      const contacts = pair.contacts.slice(0, pair.contactCount ?? pair.contacts.length);
+      const normalMagnitude = contacts.reduce((sum, contact) => sum + Math.abs(contact.normalImpulse), 0);
+      const tangentImpulse = contacts.reduce((sum, contact) => sum + contact.tangentImpulse, 0);
+      const bodyIsFirst = body === pair.collision.parentA;
+      if (normalMagnitude > this.epsilon) {
+        const sign = bodyIsFirst ? 1 : -1;
+        next.push({ bodyId: bodyObject.id, kind: "normal", direction: { x: pair.collision.normal.x * sign, y: pair.collision.normal.y * sign }, magnitude: normalMagnitude });
+      }
+      if (Math.abs(tangentImpulse) > this.epsilon) {
+        const sign = bodyIsFirst ? -Math.sign(tangentImpulse) : Math.sign(tangentImpulse);
+        next.push({ bodyId: bodyObject.id, kind: "friction", direction: { x: pair.collision.tangent.x * sign, y: pair.collision.tangent.y * sign }, magnitude: Math.abs(tangentImpulse) });
+      }
+    }
+    this.contactForces = next;
   }
 
   private enforceRoutedRopes() {
@@ -204,6 +240,11 @@ export class MatterFrameEngine {
 
   private bodyForObject(objectId: string) {
     return Matter.Composite.allBodies(this.engine.world).find((candidate) => candidate.label === `board:${objectId}`);
+  }
+
+  private objectForBody(body: Matter.Body) {
+    const id = body.label.startsWith("board:") ? body.label.slice(6) : "";
+    return id ? this.objects.find((object) => object.id === id) : undefined;
   }
 
   sync() {

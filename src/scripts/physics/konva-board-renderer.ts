@@ -1,5 +1,5 @@
 import Konva from "konva";
-import type { BoardObject, Bounds, Point } from "./model";
+import type { BoardObject, Bounds, ComputedForceVector, Point } from "./model";
 
 export type BoardRenderState = {
   objects: BoardObject[];
@@ -11,6 +11,7 @@ export type BoardRenderState = {
   localTrail: Array<Point & { opacity: number; breakBefore: boolean }>;
   remoteTrail: Array<Point & { opacity: number; breakBefore: boolean }>;
   simulatingFrameId: string | null;
+  computedForces: ComputedForceVector[];
 };
 
 export type BoardHit = {
@@ -75,6 +76,7 @@ export class KonvaBoardRenderer {
     const ordered = [...state.objects].sort((a, b) => priority(a) - priority(b));
     for (const object of ordered) this.content.add(this.objectNode(object, state.selectedIds.has(object.id), state.simulatingFrameId));
     if (state.draftObject) this.content.add(this.objectNode(state.draftObject, false, null, true));
+    for (const force of state.computedForces) this.overlay.add(this.computedForceNode(force));
     if (state.selectionBox) this.overlay.add(this.marqueeNode(state.selectionBox));
     this.drawTrail(state.localTrail, PALETTE.blue);
     this.drawTrail(state.remoteTrail, PALETTE.orange);
@@ -369,6 +371,39 @@ export class KonvaBoardRenderer {
   private marqueeNode(box: { start: Point; end: Point }) {
     const bounds = normalizeBounds(box.start, box.end);
     return new Konva.Rect({ x: bounds.left, y: bounds.top, width: bounds.right - bounds.left, height: bounds.bottom - bounds.top, fill: "rgba(99,155,242,.12)", stroke: PALETTE.blue, strokeWidth: 2 / this.camera.scale, dash: [7 / this.camera.scale, 5 / this.camera.scale], listening: false });
+  }
+
+  private computedForceNode(force: ComputedForceVector) {
+    const length = Math.min(120, 30 + Math.log1p(force.magnitude * 50) * 25);
+    const directionLength = Math.hypot(force.direction.x, force.direction.y) || 1;
+    const end = {
+      x: force.origin.x + force.direction.x / directionLength * length,
+      y: force.origin.y + force.direction.y / directionLength * length,
+    };
+    const group = new Konva.Group({ listening: false, opacity: .82 });
+    group.add(new Konva.Arrow({
+      points: [force.origin.x, force.origin.y, end.x, end.y],
+      stroke: PALETTE.white,
+      fill: PALETTE.white,
+      strokeWidth: 4,
+      dash: [9, 7],
+      pointerLength: 13,
+      pointerWidth: 11,
+      listening: false,
+    }));
+    group.add(new Konva.Text({
+      x: end.x - 70,
+      y: end.y - 30,
+      width: 140,
+      align: "center",
+      text: force.kind === "normal" ? "N · расч." : "Fтр · расч.",
+      fill: PALETTE.white,
+      fontFamily: "Georgia",
+      fontStyle: "italic",
+      fontSize: 17,
+      listening: false,
+    }));
+    return group;
   }
 
   private cursorNode(point: Point, label: string, color: string) {
