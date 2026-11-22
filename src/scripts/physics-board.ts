@@ -589,7 +589,10 @@ function handlePointerUp(event: PointerEvent) {
     const length = Math.hypot((draftObject.x2 || 0) - (draftObject.x1 || 0), (draftObject.y2 || 0) - (draftObject.y1 || 0));
     if (length > 12) {
       if (draftObject.kind === "spring") attachSpringToNearestBody(draftObject, point);
-      if (draftObject.kind === "rope") attachRopeEndpoint(draftObject, point, "end");
+      if (draftObject.kind === "rope") {
+        attachRopeEndpoint(draftObject, point, "end");
+        routeRopeThroughNearestPulley(draftObject);
+      }
       pushHistory();
       if (pendingAutoFrame) objects.push(pendingAutoFrame);
       objects.push(draftObject);
@@ -608,7 +611,10 @@ function handlePointerUp(event: PointerEvent) {
   } else if (activeTool === "select" && dragMoved) {
     const selected = scene.get(selectedId);
     if (selected?.kind === "spring" && selectedHandle === "end") attachSpringToNearestBody(selected, point);
-    if (selected?.kind === "rope" && (selectedHandle === "start" || selectedHandle === "end")) attachRopeEndpoint(selected, point, selectedHandle);
+    if (selected?.kind === "rope" && (selectedHandle === "start" || selectedHandle === "end")) {
+      attachRopeEndpoint(selected, point, selectedHandle);
+      routeRopeThroughNearestPulley(selected);
+    }
     saveAndSync();
   } else if (activeTool === "pointer") {
     sharedPointer = point;
@@ -661,6 +667,7 @@ function anchorForces() {
     else if (scene.isBody(source)) { rope.x1 = finite(source.x); rope.y1 = finite(source.y); }
     if (rope.targetId && !scene.isBody(target)) rope.targetId = undefined;
     else if (scene.isBody(target)) { rope.x2 = finite(target.x); rope.y2 = finite(target.y); }
+    if (rope.pulleyId && scene.get(rope.pulleyId)?.kind !== "pulley") rope.pulleyId = undefined;
   }
 }
 
@@ -1011,6 +1018,25 @@ function attachRopeEndpoint(rope: BoardObject, point: Point, endpoint: "start" |
   rope.restLength = Math.max(1, Math.hypot(finite(rope.x2) - finite(rope.x1), finite(rope.y2) - finite(rope.y1)));
 }
 
+function routeRopeThroughNearestPulley(rope: BoardObject) {
+  const start = { x: finite(rope.x1), y: finite(rope.y1) };
+  const end = { x: finite(rope.x2), y: finite(rope.y2) };
+  const directLength = Math.hypot(end.x - start.x, end.y - start.y);
+  const midpoint = { x: (start.x + end.x) / 2, y: (start.y + end.y) / 2 };
+  const candidates = objects
+    .filter((object) => object.kind === "pulley" && object.parentId === rope.parentId)
+    .map((pulley) => {
+      const center = { x: finite(pulley.x), y: finite(pulley.y) };
+      const routedLength = Math.hypot(center.x - start.x, center.y - start.y) + Math.hypot(end.x - center.x, end.y - center.y);
+      return { pulley, routedLength, detour: routedLength - directLength, midpointDistance: Math.hypot(center.x - midpoint.x, center.y - midpoint.y) };
+    })
+    .filter((candidate) => candidate.detour <= 260 && candidate.midpointDistance <= 360)
+    .sort((a, b) => a.detour - b.detour || a.midpointDistance - b.midpointDistance);
+  const route = candidates[0];
+  rope.pulleyId = route?.pulley.id;
+  rope.restLength = Math.max(1, route?.routedLength ?? directLength);
+}
+
 function toggleSimulation(frameId = selectedFrame()?.id) {
   const frame = scene.get(frameId);
   if (!frame || frame.kind !== "frame") {
@@ -1152,6 +1178,7 @@ function normalizeObjects(value: unknown): BoardObject[] {
       force: numberOrUndefined(source.force), mass: numberOrUndefined(source.mass), friction: numberOrUndefined(source.friction), angle: numberOrUndefined(source.angle), stiffness: numberOrUndefined(source.stiffness), restLength: numberOrUndefined(source.restLength), temperature: numberOrUndefined(source.temperature), protons: numberOrUndefined(source.protons), neutrons: numberOrUndefined(source.neutrons), electrons: numberOrUndefined(source.electrons),
       sourceId: typeof source.sourceId === "string" ? source.sourceId.slice(0, 64) : undefined,
       targetId: typeof source.targetId === "string" ? source.targetId.slice(0, 64) : undefined,
+      pulleyId: typeof source.pulleyId === "string" ? source.pulleyId.slice(0, 64) : undefined,
     };
     if (source.velocity && typeof source.velocity === "object") {
       const velocity = source.velocity as Record<string, unknown>;

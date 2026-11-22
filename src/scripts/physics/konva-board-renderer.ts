@@ -41,6 +41,7 @@ export class KonvaBoardRenderer {
   private readonly grid: Konva.Shape;
   private readonly observer: ResizeObserver;
   private camera = { x: 0, y: 0, scale: 1 };
+  private objectLookup = new Map<string, BoardObject>();
 
   constructor(private readonly container: HTMLDivElement) {
     this.stage = new Konva.Stage({ container, width: container.clientWidth || 1, height: container.clientHeight || 1 });
@@ -67,9 +68,11 @@ export class KonvaBoardRenderer {
 
   render(state: BoardRenderState) {
     this.refreshPalette();
+    this.objectLookup = new Map(state.objects.map((object) => [object.id, object]));
     this.content.destroyChildren();
     this.overlay.destroyChildren();
-    const ordered = [...state.objects].sort((a, b) => Number(a.kind !== "frame") - Number(b.kind !== "frame"));
+    const priority = (object: BoardObject) => object.kind === "frame" ? 0 : object.kind === "rope" ? 1 : object.kind === "pulley" ? 3 : 2;
+    const ordered = [...state.objects].sort((a, b) => priority(a) - priority(b));
     for (const object of ordered) this.content.add(this.objectNode(object, state.selectedIds.has(object.id), state.simulatingFrameId));
     if (state.draftObject) this.content.add(this.objectNode(state.draftObject, false, null, true));
     if (state.selectionBox) this.overlay.add(this.marqueeNode(state.selectionBox));
@@ -249,9 +252,13 @@ export class KonvaBoardRenderer {
         group.add(new Konva.Text({ x: x2 - 110, y: y2 - 48, width: 220, align: "center", text: `${object.label || "F"}${formatForce(object.force)}`, fill: PALETTE.white, fontFamily: "Georgia", fontStyle: "italic", fontSize: 26, listening: false }));
         if (selected) group.add(this.handle(x2, y2, "end"));
       } else {
-        group.add(new Konva.Line({ points: [x1, y1, x2, y2], stroke: color, strokeWidth: 4, lineCap: "round", dash: [3, 3], hitStrokeWidth: 28 }));
+        const pulley = this.objectLookup.get(object.pulleyId || "");
+        const points = pulley?.kind === "pulley" ? [x1, y1, finite(pulley.x), finite(pulley.y), x2, y2] : [x1, y1, x2, y2];
+        group.add(new Konva.Line({ points, stroke: color, strokeWidth: 4, lineCap: "round", lineJoin: "round", dash: [3, 3], hitStrokeWidth: 28 }));
         if (selected) {
-          group.add(this.selectionRect(Math.min(x1, x2) - 10, Math.min(y1, y2) - 10, Math.max(Math.abs(x2 - x1), 4) + 20, Math.max(Math.abs(y2 - y1), 4) + 20, 5));
+          const xs = points.filter((_, index) => index % 2 === 0), ys = points.filter((_, index) => index % 2 === 1);
+          const left = Math.min(...xs), top = Math.min(...ys), right = Math.max(...xs), bottom = Math.max(...ys);
+          group.add(this.selectionRect(left - 10, top - 10, Math.max(right - left, 4) + 20, Math.max(bottom - top, 4) + 20, 5));
           group.add(this.handle(x1, y1, "start"), this.handle(x2, y2, "end"));
         }
       }

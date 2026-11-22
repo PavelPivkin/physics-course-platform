@@ -74,3 +74,17 @@ test("удаление тела удаляет связанную с ним ни
 
   assert.equal(scene.get("rope"), undefined);
 });
+
+test("удаление блока снимает с нити маршрут, но сохраняет её", () => {
+  const objects: BoardObject[] = [
+    { id: "frame", kind: "frame", color: "#fff", x: 200, y: 200 },
+    { id: "pulley", kind: "pulley", color: "#fff", x: 200, y: 100, r: 40, parentId: "frame" },
+    { id: "rope", kind: "rope", color: "#fff", x1: 100, y1: 200, x2: 300, y2: 200, pulleyId: "pulley", parentId: "frame" },
+  ];
+  const scene = new PhysicsScene(objects);
+
+  scene.remove(new Set(["pulley"]));
+
+  assert.equal(scene.get("pulley"), undefined);
+  assert.equal(scene.get("rope")?.pulleyId, undefined);
+});

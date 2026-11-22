@@ -25,3 +25,26 @@ test("не создаёт физическую связь для незакре�
 
   assert.equal(engine.constraintCount, 0);
 });
+
+test("сохраняет общую длину нити, проведённой через неподвижный блок", () => {
+  const frame: BoardObject = { id: "frame", kind: "frame", color: "#fff", x: 300, y: 300, w: 600, h: 600 };
+  const restLength = Math.hypot(100, 120) * 2;
+  const objects: BoardObject[] = [
+    frame,
+    { id: "pulley", kind: "pulley", color: "#fff", x: 300, y: 160, r: 40, parentId: frame.id },
+    { id: "a", kind: "ball", color: "#fff", x: 200, y: 280, r: 20, mass: 1, parentId: frame.id },
+    { id: "b", kind: "ball", color: "#fff", x: 400, y: 280, r: 20, mass: 1, parentId: frame.id },
+    { id: "rope", kind: "rope", color: "#fff", x1: 200, y1: 280, x2: 400, y2: 280, restLength, sourceId: "a", targetId: "b", pulleyId: "pulley", parentId: frame.id },
+  ];
+  const engine = new MatterFrameEngine(frame, objects, true);
+
+  for (let index = 0; index < 90; index += 1) engine.step(16);
+  engine.sync();
+  const a = objects.find((object) => object.id === "a")!;
+  const b = objects.find((object) => object.id === "b")!;
+  const routedLength = Math.hypot((a.x || 0) - 300, (a.y || 0) - 160) + Math.hypot((b.x || 0) - 300, (b.y || 0) - 160);
+
+  assert.equal(engine.routedRopeCount, 1);
+  assert.equal(engine.constraintCount, 0);
+  assert.ok(routedLength <= restLength + 0.5, `${routedLength} > ${restLength}`);
+});

@@ -27,6 +27,7 @@ export type BoardObject = {
   restLength?: number;
   sourceId?: string;
   targetId?: string;
+  pulleyId?: string;
   temperature?: number;
   velocity?: Point;
   protons?: number;
@@ -163,6 +164,7 @@ export class PhysicsScene {
       if ([...ids].some((id) => object.parentId === id || this.belongsToFrame(object, id))) expanded.add(object.id);
       if (object.kind === "spring" && object.targetId && ids.has(object.targetId)) expanded.add(object.id);
       if (object.kind === "rope" && ((object.sourceId && ids.has(object.sourceId)) || (object.targetId && ids.has(object.targetId)))) expanded.add(object.id);
+      if (object.kind === "rope" && object.pulleyId && ids.has(object.pulleyId)) object.pulleyId = undefined;
     }
     this.objects = this.objects.filter((object) => !expanded.has(object.id));
     return this.objects;
