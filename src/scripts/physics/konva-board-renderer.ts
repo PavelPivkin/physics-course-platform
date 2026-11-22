@@ -411,22 +411,38 @@ export class KonvaBoardRenderer {
   private telemetryNode(telemetry: BodyTelemetry) {
     const group = new Konva.Group({ listening: false });
     const vectors = [
-      { value: telemetry.velocity, label: "v", unit: "м/с", scale: 10, offset: -12, dash: [5, 5], opacity: .68 },
-      { value: telemetry.acceleration, label: "a", unit: "м/с²", scale: 4, offset: 0, dash: [2, 5], opacity: .78 },
-      { value: telemetry.resultantForce, label: "ΣF", unit: "Н", scale: 3, offset: 12, dash: [11, 4, 2, 4], opacity: .9 },
+      { value: telemetry.velocity, label: "v", unit: "м/с", scale: 10, offsetY: -12, dash: [5, 5], opacity: .68 },
+      { value: telemetry.acceleration, label: "a", unit: "м/с²", scale: 4, offsetY: 0, dash: [2, 5], opacity: .78 },
+      { value: telemetry.resultantForce, label: "ΣF", unit: "Н", scale: 3, offsetY: 12, dash: [11, 4, 2, 4], opacity: .9 },
     ];
     for (const vector of vectors) {
       const magnitude = Math.hypot(vector.value.x, vector.value.y);
-      if (magnitude < 1e-4) continue;
+      if (magnitude === 0) continue;
       const direction = { x: vector.value.x / magnitude, y: vector.value.y / magnitude };
-      const perpendicular = { x: -direction.y, y: direction.x };
-      const start = { x: telemetry.origin.x + perpendicular.x * vector.offset, y: telemetry.origin.y + perpendicular.y * vector.offset };
+      const start = { x: telemetry.origin.x, y: telemetry.origin.y + vector.offsetY };
       const length = Math.min(115, 24 + magnitude * vector.scale);
       const end = { x: start.x + direction.x * length, y: start.y + direction.y * length };
       group.add(new Konva.Arrow({ points: [start.x, start.y, end.x, end.y], stroke: PALETTE.white, fill: PALETTE.white, strokeWidth: 3, dash: vector.dash, pointerLength: 11, pointerWidth: 9, opacity: vector.opacity, listening: false }));
-      group.add(new Konva.Text({ x: end.x - 70, y: end.y - 24, width: 140, align: "center", text: `${vector.label} = ${formatNumber(magnitude)} ${vector.unit}`, fill: PALETTE.white, fontFamily: "Georgia", fontStyle: "italic", fontSize: 15, opacity: vector.opacity, listening: false }));
+      group.add(new Konva.Text({ x: end.x - 18, y: end.y - 20, width: 36, align: "center", text: vector.label, fill: PALETTE.white, fontFamily: "Georgia", fontStyle: "italic", fontSize: 15, opacity: vector.opacity, listening: false }));
     }
+    const body = this.objectLookup.get(telemetry.bodyId);
+    const panelY = telemetry.origin.y - this.telemetryHalfHeight(body) - 72;
+    const panel = new Konva.Group({ x: telemetry.origin.x - 92, y: panelY, opacity: .92, listening: false });
+    panel.add(new Konva.Rect({ width: 184, height: 62, cornerRadius: 7, fill: "rgba(11,30,51,.82)", stroke: PALETTE.white, strokeWidth: 1 }));
+    vectors.forEach((vector, index) => {
+      const magnitude = Math.hypot(vector.value.x, vector.value.y);
+      panel.add(new Konva.Text({ x: 8, y: 6 + index * 18, width: 168, align: "left", text: `${vector.label} = ${formatNumber(magnitude)} ${vector.unit}`, fill: PALETTE.white, fontFamily: "Georgia", fontStyle: "italic", fontSize: 14, listening: false }));
+    });
+    group.add(panel);
     return group;
+  }
+
+  private telemetryHalfHeight(body: BoardObject | undefined) {
+    if (!body) return 50;
+    if (body.kind === "ball" || body.kind === "pulley") return finite(body.r, 58);
+    const width = finite(body.w, 170), height = finite(body.h, 105);
+    const angle = finite(body.angle) * Math.PI / 180;
+    return Math.abs(Math.sin(angle)) * width / 2 + Math.abs(Math.cos(angle)) * height / 2;
   }
 
   private cursorNode(point: Point, label: string, color: string) {

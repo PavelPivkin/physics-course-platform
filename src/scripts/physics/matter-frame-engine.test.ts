@@ -105,6 +105,33 @@ test("переводит пользовательскую силу из Ньют
   assert.ok(Math.abs(telemetry.resultantForce.x - 2) < 0.04, String(telemetry.resultantForce.x));
 });
 
+test("подавляет околонулевой шум телеметрии", () => {
+  const frame: BoardObject = { id: "frame", kind: "frame", color: "#fff", x: 300, y: 300, w: 1000, h: 1000 };
+  const body: BoardObject = { id: "body", kind: "block", color: "#fff", x: 300, y: 300, w: 60, h: 40, mass: 1, airResistance: 0, parentId: frame.id };
+  const force: BoardObject = { id: "force", kind: "vector", color: "#fff", x1: 300, y1: 300, x2: 400, y2: 300, force: 0.01, parentId: body.id };
+  const engine = new MatterFrameEngine(frame, [frame, body, force], false);
+
+  engine.step(16);
+  const telemetry = engine.motionTelemetry()[0];
+
+  assert.deepEqual(telemetry.acceleration, { x: 0, y: 0 });
+  assert.deepEqual(telemetry.resultantForce, { x: 0, y: 0 });
+});
+
+test("сглаживает резкую смену направления отображаемого ускорения", () => {
+  const frame: BoardObject = { id: "frame", kind: "frame", color: "#fff", x: 300, y: 300, w: 1000, h: 1000 };
+  const body: BoardObject = { id: "body", kind: "block", color: "#fff", x: 300, y: 300, w: 60, h: 40, mass: 1, airResistance: 0, parentId: frame.id };
+  const force: BoardObject = { id: "force", kind: "vector", color: "#fff", x1: 300, y1: 300, x2: 400, y2: 300, force: 10, parentId: body.id };
+  const engine = new MatterFrameEngine(frame, [frame, body, force], false);
+
+  engine.step(16);
+  assert.ok(engine.motionTelemetry()[0].acceleration.x > 9.9);
+  force.x2 = 200;
+  engine.step(16);
+
+  assert.ok(engine.motionTelemetry()[0].acceleration.x > 0, "направление не должно мгновенно переворачиваться из-за одиночного импульса");
+});
+
 test("возвращает вычисленные реакцию опоры и трение как временные векторы", () => {
   const frame: BoardObject = { id: "frame", kind: "frame", color: "#fff", x: 300, y: 300, w: 600, h: 600 };
   const objects: BoardObject[] = [

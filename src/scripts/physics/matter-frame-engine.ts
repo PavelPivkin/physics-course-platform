@@ -8,6 +8,11 @@ export const PHYSICS_PIXELS_PER_METER = 32;
 const MATTER_STEPS_PER_SECOND = 60;
 export const EARTH_GRAVITY = 9.81;
 export const MATTER_FORCE_PER_NEWTON = PHYSICS_PIXELS_PER_METER / 1_000_000;
+const TELEMETRY_SMOOTHING_SECONDS = 0.18;
+const VELOCITY_SHOW_THRESHOLD = 0.03;
+const VELOCITY_HIDE_THRESHOLD = 0.015;
+const ACCELERATION_SHOW_THRESHOLD = 0.15;
+const ACCELERATION_HIDE_THRESHOLD = 0.07;
 
 export class MatterFrameEngine {
   private readonly engine = Matter.Engine.create();
@@ -28,6 +33,8 @@ export class MatterFrameEngine {
   private epsilon: number;
   private contactForces: Array<Omit<ComputedForceVector, "origin">> = [];
   private bodyTelemetry: BodyTelemetry[] = [];
+  private readonly filteredTelemetry = new Map<string, BodyTelemetry>();
+  private readonly smoothedMotion = new Map<string, { velocity: Point; acceleration: Point }>();
 
   constructor(frame: BoardObject, objects: BoardObject[], gravity: boolean, epsilon = 1e-6) {
     this.frame = frame;
@@ -198,15 +205,51 @@ export class MatterFrameEngine {
       const previous = this.lastVelocities.get(id) || velocity;
       const acceleration = { x: (velocity.x - previous.x) / deltaSeconds, y: (velocity.y - previous.y) / deltaSeconds };
       const mass = Number.isFinite(body.mass) ? body.mass : 0;
-      this.bodyTelemetry.push({
+      const filtered = this.filteredTelemetry.get(id);
+      const smoothed = this.smoothedMotion.get(id);
+      const alpha = smoothed ? 1 - Math.exp(-deltaSeconds / TELEMETRY_SMOOTHING_SECONDS) : 1;
+      const nextSmoothed = {
+        velocity: this.smoothPoint(smoothed?.velocity, velocity, alpha),
+        acceleration: this.smoothPoint(smoothed?.acceleration, acceleration, alpha),
+      };
+      this.smoothedMotion.set(id, nextSmoothed);
+      const smoothVelocity = this.stabilizeVector(
+        nextSmoothed.velocity,
+        filtered?.velocity,
+        VELOCITY_SHOW_THRESHOLD,
+        VELOCITY_HIDE_THRESHOLD,
+      );
+      const smoothAcceleration = this.stabilizeVector(
+        nextSmoothed.acceleration,
+        filtered?.acceleration,
+        ACCELERATION_SHOW_THRESHOLD,
+        ACCELERATION_HIDE_THRESHOLD,
+      );
+      const telemetry = {
         bodyId: id,
         origin: { x: body.position.x, y: body.position.y },
-        velocity,
-        acceleration,
-        resultantForce: { x: acceleration.x * mass, y: acceleration.y * mass },
-      });
+        velocity: smoothVelocity,
+        acceleration: smoothAcceleration,
+        resultantForce: { x: smoothAcceleration.x * mass, y: smoothAcceleration.y * mass },
+      };
+      this.filteredTelemetry.set(id, telemetry);
+      this.bodyTelemetry.push(telemetry);
       this.lastVelocities.set(id, velocity);
     }
+  }
+
+  private smoothPoint(previous: Point | undefined, current: Point, alpha: number): Point {
+    if (!previous) return current;
+    return {
+      x: previous.x + (current.x - previous.x) * alpha,
+      y: previous.y + (current.y - previous.y) * alpha,
+    };
+  }
+
+  private stabilizeVector(current: Point, previous: Point | undefined, showThreshold: number, hideThreshold: number): Point {
+    const wasVisible = previous ? Math.hypot(previous.x, previous.y) > 0 : false;
+    const threshold = wasVisible ? hideThreshold : showThreshold;
+    return Math.hypot(current.x, current.y) < threshold ? { x: 0, y: 0 } : current;
   }
 
   private captureContactForces() {
