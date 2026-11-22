@@ -2,6 +2,7 @@ import Matter from "matter-js";
 import type { BoardObject } from "./model";
 
 const value = (input: number | undefined, fallback = 0) => Number.isFinite(input) ? input as number : fallback;
+const coefficient = (input: number | undefined, fallback = 0) => Math.min(3, Math.max(0, value(input, fallback)));
 
 export class MatterFrameEngine {
   private readonly engine = Matter.Engine.create();
@@ -45,8 +46,22 @@ export class MatterFrameEngine {
     this.epsilon = this.normalizeEpsilon(epsilon);
   }
 
+  materialFor(objectId: string) {
+    const body = this.bodyForObject(objectId);
+    return body ? { friction: body.friction, frictionStatic: body.frictionStatic } : undefined;
+  }
+
+  contactFrictionFor(firstId: string, secondId: string) {
+    const first = this.bodyForObject(firstId), second = this.bodyForObject(secondId);
+    if (!first || !second) return undefined;
+    const kinetic = Math.min(first.friction, second.friction);
+    return { kinetic, static: kinetic * Math.max(first.frictionStatic, second.frictionStatic) };
+  }
+
   private buildWorld() {
     const frameX = value(this.frame.x), frameY = value(this.frame.y), width = value(this.frame.w, 720), height = value(this.frame.h, 460);
+    const surfaces = this.objects.filter((object) => object.kind === "surface" && object.parentId === this.frame.id);
+    const dynamicFrictionCeiling = Math.max(0.25, ...surfaces.map((surface) => coefficient(surface.friction)));
     const walls = [
       Matter.Bodies.rectangle(frameX, frameY - height / 2, width, 20, { isStatic: true }),
       Matter.Bodies.rectangle(frameX, frameY + height / 2, width, 20, { isStatic: true }),
@@ -58,7 +73,7 @@ export class MatterFrameEngine {
     for (const object of this.objects) {
       if (object.parentId !== this.frame.id) continue;
       if (object.kind === "block" || object.kind === "ball" || (object.kind === "pulley" && object.movable)) {
-        const options = { friction: 0.25, restitution: 0.15 };
+        const options = { label: `board:${object.id}`, friction: dynamicFrictionCeiling, frictionStatic: 0.5, restitution: 0.15 };
         const body = object.kind === "ball" || object.kind === "pulley"
           ? Matter.Bodies.circle(value(object.x), value(object.y), value(object.r, 58), options)
           : Matter.Bodies.rectangle(value(object.x), value(object.y), value(object.w, 170), value(object.h, 105), options);
@@ -69,10 +84,14 @@ export class MatterFrameEngine {
         Matter.Composite.add(this.engine.world, body);
       }
       if (object.kind === "surface") {
+        const kineticFriction = coefficient(object.friction);
+        const staticFriction = Math.max(kineticFriction, coefficient(object.staticFriction, kineticFriction * 1.25));
         const surface = Matter.Bodies.rectangle(value(object.x), value(object.y), value(object.w, 330), 16, {
+          label: `board:${object.id}`,
           isStatic: true,
           angle: value(object.angle) * Math.PI / 180,
-          friction: Math.max(value(object.friction), 0),
+          friction: kineticFriction,
+          frictionStatic: kineticFriction > this.epsilon ? staticFriction / kineticFriction : 0,
         });
         Matter.Composite.add(this.engine.world, surface);
       }
@@ -181,6 +200,10 @@ export class MatterFrameEngine {
 
   private normalizeEpsilon(epsilon: number) {
     return Number.isFinite(epsilon) && epsilon > 0 ? epsilon : 1e-6;
+  }
+
+  private bodyForObject(objectId: string) {
+    return Matter.Composite.allBodies(this.engine.world).find((candidate) => candidate.label === `board:${objectId}`);
   }
 
   sync() {

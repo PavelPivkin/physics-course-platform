@@ -755,7 +755,13 @@ function updateInspector() {
       if (!object) return;
       const property = input.dataset.property as keyof BoardObject;
       const number = Number(input.value);
-      if (Number.isFinite(number)) (object as Record<string, unknown>)[property] = number;
+      if (Number.isFinite(number)) {
+        (object as Record<string, unknown>)[property] = number;
+        if (object.kind === "surface") {
+          const kinetic = Math.max(0, finite(object.friction));
+          object.staticFriction = Math.max(kinetic, finite(object.staticFriction, kinetic));
+        }
+      }
     });
   }));
   const frame = selectedFrame();
@@ -806,7 +812,7 @@ function createPlacementObject(tool: string, point: Point, parentId?: string, id
   if (tool === "block") return { ...common, kind: "block", color: "#639bf2", label: "m", w: 170, h: 105, mass: 1, velocity: { x: 0, y: 0 } };
   if (tool === "ball") return { ...common, kind: "ball", color: "#639bf2", label: "m", r: 58, mass: 1, velocity: { x: 0, y: 0 } };
   if (tool === "pulley") return { ...common, kind: "pulley", color: "#ff401c", label: "", r: 55, movable: false };
-  if (tool === "surface") return { ...common, kind: "surface", color: "#ffffff", w: 330, angle: 0, friction: 0 };
+  if (tool === "surface") return { ...common, kind: "surface", color: "#ffffff", w: 330, angle: 0, friction: 0, staticFriction: 0 };
   if (tool === "text") return { ...common, kind: "text", color: "#ffffff", text: "подпись" };
   return null;
 }
@@ -869,12 +875,16 @@ function inspectorFields(object: BoardObject) {
   const fields: [string, string, number, number, number][] = [];
   if (["block", "ball"].includes(object.kind)) fields.push(["Масса, кг", "mass", finite(object.mass, 1), 0.1, 100]);
   if (object.kind === "pulley" && object.movable) fields.push(["Масса блока, кг", "mass", finite(object.mass, 1), 0.1, 100]);
-  if (object.kind === "surface") fields.push(["Трение μ", "friction", finite(object.friction), 0, 2], ["Угол, °", "angle", finite(object.angle), -75, 75]);
+  if (object.kind === "surface") fields.push(
+    ["Трение скольжения μₖ", "friction", finite(object.friction), 0, 2],
+    ["Трение покоя μₛ", "staticFriction", finite(object.staticFriction, finite(object.friction) * 1.25), 0, 3],
+    ["Угол, °", "angle", finite(object.angle), -75, 75],
+  );
   if (object.kind === "spring") fields.push(["Жёсткость k, Н/м", "stiffness", finite(object.stiffness, 20), 1, 300], ["Длина покоя, px", "restLength", finite(object.restLength, Math.hypot(finite(object.x2) - finite(object.x1), finite(object.y2) - finite(object.y1))), 1, 1000]);
   if (object.kind === "rope") fields.push(["Длина нити, px", "restLength", finite(object.restLength, Math.hypot(finite(object.x2) - finite(object.x1), finite(object.y2) - finite(object.y1))), 1, 3000]);
   if (object.kind === "container") fields.push(["Температура, °C", "temperature", finite(object.temperature, 20), -50, 200]);
   if (object.kind === "atom") fields.push(["Протоны", "protons", finite(object.protons, 1), 1, 118], ["Нейтроны", "neutrons", finite(object.neutrons, 0), 0, 180], ["Электроны", "electrons", finite(object.electrons, 1), 0, 118]);
-  return fields.map(([label, property, value, min, max]) => `<label class="property-field"><span>${label}</span><input data-property="${property}" type="number" step="${property === "friction" ? "0.05" : "1"}" min="${min}" max="${max}" value="${value}" /></label>`).join("");
+  return fields.map(([label, property, value, min, max]) => `<label class="property-field"><span>${label}</span><input data-property="${property}" type="number" step="${property === "friction" || property === "staticFriction" ? "0.05" : "1"}" min="${min}" max="${max}" value="${value}" /></label>`).join("");
 }
 
 function resizeObject(object: BoardObject, original: BoardObject, point: Point, proportion: boolean) {
@@ -960,8 +970,8 @@ function insertTemplate(template: string) {
   const movablePulleyId = createId();
   const movableRopeLength = Math.hypot(120, 120) * 2;
   const presets: Record<string, Partial<BoardObject>[]> = {
-    "rough-surface": [{ kind: "surface", color: "#ffffff", x, y: y + 120, w: 380, friction: .3, angle: 0 }],
-    incline: [{ kind: "surface", color: "#ffffff", x, y: y + 120, w: 380, friction: 0, angle: -25 }],
+    "rough-surface": [{ kind: "surface", color: "#ffffff", x, y: y + 120, w: 380, friction: .3, staticFriction: .4, angle: 0 }],
+    incline: [{ kind: "surface", color: "#ffffff", x, y: y + 120, w: 380, friction: 0, staticFriction: 0, angle: -25 }],
     "movable-pulley": [
       { id: movablePulleyId, kind: "pulley", color: "#ff401c", label: "m", x, y, r: 48, movable: true, mass: 1, velocity: { x: 0, y: 0 } },
       { kind: "rope", color: "#639bf2", x1: x - 120, y1: y - 120, x2: x + 120, y2: y - 120, pulleyId: movablePulleyId, restLength: movableRopeLength },
@@ -1182,7 +1192,7 @@ function demoObjects(): BoardObject[] {
     { id: blockId, kind: "block", color: "#639bf2", label: "m", x: 470, y: 480, w: 190, h: 115, parentId: frameId, mass: 1, velocity: { x: 0, y: 0 } },
     { id: createId(), kind: "vector", color: "#ffffff", label: "Fтяж", x1: 470, y1: 480, x2: 470, y2: 650, parentId: blockId, force: 5.3 },
     { id: createId(), kind: "vector", color: "#ffffff", label: "N", x1: 470, y1: 480, x2: 470, y2: 320, parentId: blockId, force: 5 },
-    { id: createId(), kind: "surface", color: "#ffffff", x: 470, y: 600, w: 350, friction: .2, parentId: frameId },
+    { id: createId(), kind: "surface", color: "#ffffff", x: 470, y: 600, w: 350, friction: .2, staticFriction: .3, parentId: frameId },
     { id: createId(), kind: "pulley", color: "#ff401c", x: 1030, y: 280, r: 58, parentId: frameId },
     { id: createId(), kind: "ball", color: "#639bf2", label: "m₂", x: 1030, y: 570, r: 52, parentId: frameId, mass: 1, velocity: { x: 0, y: 0 } },
     { id: createId(), kind: "rope", color: "#639bf2", x1: 1030, y1: 338, x2: 1030, y2: 518, parentId: frameId },
@@ -1206,7 +1216,7 @@ function normalizeObjects(value: unknown): BoardObject[] {
       x: numberOrUndefined(source.x), y: numberOrUndefined(source.y), w: numberOrUndefined(source.w), h: numberOrUndefined(source.h), r: numberOrUndefined(source.r),
       x1: numberOrUndefined(source.x1), y1: numberOrUndefined(source.y1), x2: numberOrUndefined(source.x2), y2: numberOrUndefined(source.y2),
       parentId: typeof source.parentId === "string" ? source.parentId.slice(0, 64) : undefined,
-      force: numberOrUndefined(source.force), mass: numberOrUndefined(source.mass), friction: numberOrUndefined(source.friction), angle: numberOrUndefined(source.angle), stiffness: numberOrUndefined(source.stiffness), restLength: numberOrUndefined(source.restLength), temperature: numberOrUndefined(source.temperature), protons: numberOrUndefined(source.protons), neutrons: numberOrUndefined(source.neutrons), electrons: numberOrUndefined(source.electrons),
+      force: numberOrUndefined(source.force), mass: numberOrUndefined(source.mass), friction: numberOrUndefined(source.friction), staticFriction: numberOrUndefined(source.staticFriction), angle: numberOrUndefined(source.angle), stiffness: numberOrUndefined(source.stiffness), restLength: numberOrUndefined(source.restLength), temperature: numberOrUndefined(source.temperature), protons: numberOrUndefined(source.protons), neutrons: numberOrUndefined(source.neutrons), electrons: numberOrUndefined(source.electrons),
       sourceId: typeof source.sourceId === "string" ? source.sourceId.slice(0, 64) : undefined,
       targetId: typeof source.targetId === "string" ? source.targetId.slice(0, 64) : undefined,
       pulleyId: typeof source.pulleyId === "string" ? source.pulleyId.slice(0, 64) : undefined,

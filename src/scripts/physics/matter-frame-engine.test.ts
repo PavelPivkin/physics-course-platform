@@ -37,6 +37,20 @@ test("принимает физическую погрешность и позв
   assert.equal(engine.physicalEpsilon, 1e-6);
 });
 
+test("передаёт контакту коэффициенты трения поверхности", () => {
+  const frame: BoardObject = { id: "frame", kind: "frame", color: "#fff", x: 300, y: 250, w: 600, h: 500 };
+  const objects: BoardObject[] = [
+    frame,
+    { id: "body", kind: "block", color: "#fff", x: 300, y: 220, w: 80, h: 50, mass: 1, parentId: frame.id },
+    { id: "surface", kind: "surface", color: "#fff", x: 300, y: 250, w: 300, friction: 0.4, staticFriction: 0.6, parentId: frame.id },
+  ];
+  const engine = new MatterFrameEngine(frame, objects, true);
+
+  const friction = engine.contactFrictionFor("body", "surface")!;
+  assert.equal(friction.kinetic, 0.4);
+  assert.ok(Math.abs(friction.static - 0.6) < 1e-12);
+});
+
 test("сохраняет общую длину нити, проведённой через неподвижный блок", () => {
   const frame: BoardObject = { id: "frame", kind: "frame", color: "#fff", x: 300, y: 300, w: 600, h: 600 };
   const restLength = Math.hypot(100, 120) * 2;

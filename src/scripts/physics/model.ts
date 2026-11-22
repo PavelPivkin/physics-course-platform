@@ -22,6 +22,7 @@ export type BoardObject = {
   force?: number;
   mass?: number;
   friction?: number;
+  staticFriction?: number;
   angle?: number;
   stiffness?: number;
   restLength?: number;
