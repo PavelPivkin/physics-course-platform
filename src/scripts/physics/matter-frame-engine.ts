@@ -12,7 +12,8 @@ export class MatterFrameEngine {
     target?: Matter.Body;
     sourcePoint: Matter.Vector;
     targetPoint: Matter.Vector;
-    pulley: Matter.Vector;
+    pulleyPoint: Matter.Vector;
+    pulleyBody?: Matter.Body;
     length: number;
   }> = [];
   private readonly frame: BoardObject;
@@ -56,9 +57,9 @@ export class MatterFrameEngine {
 
     for (const object of this.objects) {
       if (object.parentId !== this.frame.id) continue;
-      if (object.kind === "block" || object.kind === "ball") {
+      if (object.kind === "block" || object.kind === "ball" || (object.kind === "pulley" && object.movable)) {
         const options = { friction: 0.25, restitution: 0.15 };
-        const body = object.kind === "ball"
+        const body = object.kind === "ball" || object.kind === "pulley"
           ? Matter.Bodies.circle(value(object.x), value(object.y), value(object.r, 58), options)
           : Matter.Bodies.rectangle(value(object.x), value(object.y), value(object.w, 170), value(object.h, 105), options);
         if (object.kind === "block") Matter.Body.setAngle(body, value(object.angle) * Math.PI / 180);
@@ -95,19 +96,22 @@ export class MatterFrameEngine {
     for (const rope of this.objects.filter((object) => object.kind === "rope" && object.parentId === this.frame.id)) {
       const source = rope.sourceId ? this.bodies.get(rope.sourceId) : undefined;
       const target = rope.targetId ? this.bodies.get(rope.targetId) : undefined;
-      if (!source && !target) continue;
       const pulley = rope.pulleyId ? this.objects.find((object) => object.id === rope.pulleyId && object.kind === "pulley" && object.parentId === this.frame.id) : undefined;
+      const pulleyBody = pulley?.movable ? this.bodies.get(pulley.id) : undefined;
       if (pulley) {
+        if (!source && !target && !pulleyBody) continue;
         this.routedRopes.push({
           source,
           target,
           sourcePoint: { x: value(rope.x1), y: value(rope.y1) },
           targetPoint: { x: value(rope.x2), y: value(rope.y2) },
-          pulley: { x: value(pulley.x), y: value(pulley.y) },
+          pulleyPoint: { x: value(pulley.x), y: value(pulley.y) },
+          pulleyBody,
           length: Math.max(value(rope.restLength, Math.hypot(value(rope.x1) - value(pulley.x), value(rope.y1) - value(pulley.y)) + Math.hypot(value(rope.x2) - value(pulley.x), value(rope.y2) - value(pulley.y))), 1),
         });
         continue;
       }
+      if (!source && !target) continue;
       const constraint = Matter.Constraint.create({
         bodyA: source,
         pointA: source ? { x: 0, y: 0 } : { x: value(rope.x1), y: value(rope.y1) },
@@ -138,8 +142,9 @@ export class MatterFrameEngine {
     for (const rope of this.routedRopes) {
       const sourcePosition = rope.source?.position || rope.sourcePoint;
       const targetPosition = rope.target?.position || rope.targetPoint;
-      const sourceDelta = Matter.Vector.sub(sourcePosition, rope.pulley);
-      const targetDelta = Matter.Vector.sub(targetPosition, rope.pulley);
+      const pulleyPosition = rope.pulleyBody?.position || rope.pulleyPoint;
+      const sourceDelta = Matter.Vector.sub(sourcePosition, pulleyPosition);
+      const targetDelta = Matter.Vector.sub(targetPosition, pulleyPosition);
       const sourceDistance = Matter.Vector.magnitude(sourceDelta);
       const targetDistance = Matter.Vector.magnitude(targetDelta);
       const totalDistance = sourceDistance + targetDistance;
@@ -147,20 +152,30 @@ export class MatterFrameEngine {
       const targetDirection = targetDistance > this.epsilon ? Matter.Vector.mult(targetDelta, 1 / targetDistance) : { x: 0, y: 0 };
       const sourceWeight = rope.source?.inverseMass || 0;
       const targetWeight = rope.target?.inverseMass || 0;
-      const totalWeight = sourceWeight + targetWeight;
-      if (totalWeight <= this.epsilon) continue;
+      const pulleyWeight = rope.pulleyBody?.inverseMass || 0;
+      const pulleyGradient = Matter.Vector.mult(Matter.Vector.add(sourceDirection, targetDirection), -1);
+      const denominator = sourceWeight * Matter.Vector.magnitudeSquared(sourceDirection)
+        + targetWeight * Matter.Vector.magnitudeSquared(targetDirection)
+        + pulleyWeight * Matter.Vector.magnitudeSquared(pulleyGradient);
+      if (denominator <= this.epsilon) continue;
 
       const excess = totalDistance - rope.length;
       if (excess > this.epsilon) {
-        if (rope.source) Matter.Body.setPosition(rope.source, Matter.Vector.sub(rope.source.position, Matter.Vector.mult(sourceDirection, excess * sourceWeight / totalWeight)));
-        if (rope.target) Matter.Body.setPosition(rope.target, Matter.Vector.sub(rope.target.position, Matter.Vector.mult(targetDirection, excess * targetWeight / totalWeight)));
+        const correction = excess / denominator;
+        if (rope.source) Matter.Body.setPosition(rope.source, Matter.Vector.sub(rope.source.position, Matter.Vector.mult(sourceDirection, correction * sourceWeight)));
+        if (rope.target) Matter.Body.setPosition(rope.target, Matter.Vector.sub(rope.target.position, Matter.Vector.mult(targetDirection, correction * targetWeight)));
+        if (rope.pulleyBody) Matter.Body.setPosition(rope.pulleyBody, Matter.Vector.sub(rope.pulleyBody.position, Matter.Vector.mult(pulleyGradient, correction * pulleyWeight)));
       }
 
       if (totalDistance < rope.length - this.epsilon) continue;
-      const outwardSpeed = (rope.source ? Matter.Vector.dot(rope.source.velocity, sourceDirection) : 0) + (rope.target ? Matter.Vector.dot(rope.target.velocity, targetDirection) : 0);
+      const outwardSpeed = (rope.source ? Matter.Vector.dot(rope.source.velocity, sourceDirection) : 0)
+        + (rope.target ? Matter.Vector.dot(rope.target.velocity, targetDirection) : 0)
+        + (rope.pulleyBody ? Matter.Vector.dot(rope.pulleyBody.velocity, pulleyGradient) : 0);
       if (outwardSpeed <= this.epsilon) continue;
-      if (rope.source) Matter.Body.setVelocity(rope.source, Matter.Vector.sub(rope.source.velocity, Matter.Vector.mult(sourceDirection, outwardSpeed * sourceWeight / totalWeight)));
-      if (rope.target) Matter.Body.setVelocity(rope.target, Matter.Vector.sub(rope.target.velocity, Matter.Vector.mult(targetDirection, outwardSpeed * targetWeight / totalWeight)));
+      const velocityCorrection = outwardSpeed / denominator;
+      if (rope.source) Matter.Body.setVelocity(rope.source, Matter.Vector.sub(rope.source.velocity, Matter.Vector.mult(sourceDirection, velocityCorrection * sourceWeight)));
+      if (rope.target) Matter.Body.setVelocity(rope.target, Matter.Vector.sub(rope.target.velocity, Matter.Vector.mult(targetDirection, velocityCorrection * targetWeight)));
+      if (rope.pulleyBody) Matter.Body.setVelocity(rope.pulleyBody, Matter.Vector.sub(rope.pulleyBody.velocity, Matter.Vector.mult(pulleyGradient, velocityCorrection * pulleyWeight)));
     }
   }
 

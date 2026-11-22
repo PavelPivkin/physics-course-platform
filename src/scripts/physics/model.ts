@@ -28,6 +28,7 @@ export type BoardObject = {
   sourceId?: string;
   targetId?: string;
   pulleyId?: string;
+  movable?: boolean;
   temperature?: number;
   velocity?: Point;
   protons?: number;

@@ -59,3 +59,23 @@ test("сохраняет общую длину нити, проведённой 
   assert.equal(engine.constraintCount, 0);
   assert.ok(routedLength <= restLength + 0.5, `${routedLength} > ${restLength}`);
 });
+
+test("удерживает подвижный блок двумя плечами одной нити", () => {
+  const frame: BoardObject = { id: "frame", kind: "frame", color: "#fff", x: 300, y: 300, w: 700, h: 700 };
+  const restLength = Math.hypot(120, 120) * 2;
+  const objects: BoardObject[] = [
+    frame,
+    { id: "pulley", kind: "pulley", color: "#fff", x: 300, y: 260, r: 40, movable: true, mass: 1, parentId: frame.id },
+    { id: "rope", kind: "rope", color: "#fff", x1: 180, y1: 140, x2: 420, y2: 140, restLength, pulleyId: "pulley", parentId: frame.id },
+  ];
+  const engine = new MatterFrameEngine(frame, objects, true);
+
+  for (let index = 0; index < 90; index += 1) engine.step(16);
+  engine.sync();
+  const pulley = objects.find((object) => object.id === "pulley")!;
+  const routedLength = Math.hypot((pulley.x || 0) - 180, (pulley.y || 0) - 140) + Math.hypot((pulley.x || 0) - 420, (pulley.y || 0) - 140);
+
+  assert.equal(engine.routedRopeCount, 1);
+  assert.ok(routedLength <= restLength + 0.5, `${routedLength} > ${restLength}`);
+  assert.ok(Math.abs((pulley.x || 0) - 300) < 0.5);
+});

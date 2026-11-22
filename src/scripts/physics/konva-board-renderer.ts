@@ -239,9 +239,14 @@ export class KonvaBoardRenderer {
     }
     if (object.kind === "pulley") {
       const r = finite(object.r, 55);
-      group.add(new Konva.Line({ points: [x, y - r, x, y - r - 45, x - 24, y - r - 45, x + 24, y - r - 45], stroke: PALETTE.white, strokeWidth: 3 }));
+      if (object.movable) {
+        group.add(new Konva.Line({ points: [x, y + r, x, y + r + 34, x - 14, y + r + 46, x + 14, y + r + 46, x, y + r + 34], closed: true, stroke: PALETTE.white, strokeWidth: 3 }));
+      } else {
+        group.add(new Konva.Line({ points: [x, y - r, x, y - r - 45, x - 24, y - r - 45, x + 24, y - r - 45], stroke: PALETTE.white, strokeWidth: 3 }));
+      }
       group.add(new Konva.Circle({ x, y, radius: r, fill: PALETTE.surface, stroke: color, strokeWidth: 4 }));
       group.add(new Konva.Circle({ x, y, radius: r * .38, stroke: color, strokeWidth: 4 }));
+      if (object.movable) group.add(this.centeredText(x, y - 12, `${object.label || "m"} · ${finite(object.mass, 1)} кг`, 16, PALETTE.white));
       if (selected) group.add(new Konva.Circle({ x, y, radius: r + 12, stroke: PALETTE.orange, strokeWidth: 2, dash: [8, 6], listening: false }));
       return group;
     }
