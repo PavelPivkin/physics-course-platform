@@ -25,6 +25,7 @@ export type BoardObject = {
   angle?: number;
   stiffness?: number;
   restLength?: number;
+  sourceId?: string;
   targetId?: string;
   temperature?: number;
   velocity?: Point;
@@ -154,12 +155,14 @@ export class PhysicsScene {
   descendants(frameId: string) { return this.objects.filter((object) => this.belongsToFrame(object, frameId)); }
   forcesFor(bodyId: string) { return this.objects.filter((object) => object.kind === "vector" && object.parentId === bodyId); }
   springsFor(bodyId: string) { return this.objects.filter((object) => object.kind === "spring" && object.targetId === bodyId); }
+  ropesFor(bodyId: string) { return this.objects.filter((object) => object.kind === "rope" && (object.sourceId === bodyId || object.targetId === bodyId)); }
 
   remove(ids: Set<string>) {
     const expanded = new Set(ids);
     for (const object of this.objects) {
       if ([...ids].some((id) => object.parentId === id || this.belongsToFrame(object, id))) expanded.add(object.id);
       if (object.kind === "spring" && object.targetId && ids.has(object.targetId)) expanded.add(object.id);
+      if (object.kind === "rope" && ((object.sourceId && ids.has(object.sourceId)) || (object.targetId && ids.has(object.targetId)))) expanded.add(object.id);
     }
     this.objects = this.objects.filter((object) => !expanded.has(object.id));
     return this.objects;
@@ -178,6 +181,14 @@ export class PhysicsScene {
       } else if (["block", "ball"].includes(object.kind)) {
         for (const force of this.forcesFor(object.id)) this.entity(force).translate(dx, dy);
         for (const spring of this.springsFor(object.id)) (this.entity(spring) as ForceEntity).translateEnd(dx, dy);
+        for (const rope of this.ropesFor(object.id)) {
+          const ropeEntity = this.entity(rope) as ForceEntity;
+          if (rope.sourceId === object.id) {
+            rope.x1 = number(rope.x1) + dx;
+            rope.y1 = number(rope.y1) + dy;
+          }
+          if (rope.targetId === object.id) ropeEntity.translateEnd(dx, dy);
+        }
       }
     }
   }

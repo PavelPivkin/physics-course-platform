@@ -48,3 +48,29 @@ test("перемещает поверхности, нити и схематич�
   assert.deepEqual({ x1: scene.get("rope")?.x1, y1: scene.get("rope")?.y1, x2: scene.get("rope")?.x2, y2: scene.get("rope")?.y2 }, { x1: 25, y1: 15, x2: 45, y2: 35 });
   assert.deepEqual({ x: scene.get("atom")?.x, y: scene.get("atom")?.y }, { x: 85, y: 75 });
 });
+
+test("перемещение тела переносит закреплённый конец нити", () => {
+  const objects: BoardObject[] = [
+    { id: "frame", kind: "frame", color: "#fff", x: 200, y: 200 },
+    { id: "body", kind: "ball", color: "#fff", x: 100, y: 100, r: 20, parentId: "frame" },
+    { id: "rope", kind: "rope", color: "#fff", x1: 100, y1: 100, x2: 200, y2: 100, sourceId: "body", parentId: "frame" },
+  ];
+  const scene = new PhysicsScene(objects);
+
+  scene.translate(["body"], 20, 30);
+
+  assert.deepEqual({ x1: scene.get("rope")?.x1, y1: scene.get("rope")?.y1, x2: scene.get("rope")?.x2, y2: scene.get("rope")?.y2 }, { x1: 120, y1: 130, x2: 200, y2: 100 });
+});
+
+test("удаление тела удаляет связанную с ним нить", () => {
+  const objects: BoardObject[] = [
+    { id: "frame", kind: "frame", color: "#fff", x: 200, y: 200 },
+    { id: "body", kind: "ball", color: "#fff", x: 100, y: 100, r: 20, parentId: "frame" },
+    { id: "rope", kind: "rope", color: "#fff", x1: 100, y1: 100, x2: 200, y2: 100, sourceId: "body", parentId: "frame" },
+  ];
+  const scene = new PhysicsScene(objects);
+
+  scene.remove(new Set(["body"]));
+
+  assert.equal(scene.get("rope"), undefined);
+});

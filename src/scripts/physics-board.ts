@@ -418,7 +418,7 @@ function handlePointerDown(event: PointerEvent) {
   }
 
   if (activeTool === "vector" || activeTool === "rope" || activeTool === "spring") {
-    const body = activeTool === "vector" ? nearestBody(point, frame.id) : undefined;
+    const body = activeTool === "vector" || activeTool === "rope" ? nearestBody(point, frame.id) : undefined;
     if (activeTool === "vector" && !body) {
       pointerStart = null;
       showToast("Сила должна начинаться на теле внутри фрейма");
@@ -435,7 +435,8 @@ function handlePointerDown(event: PointerEvent) {
       y1: start.y,
       x2: point.x,
       y2: point.y,
-      parentId: body?.id || frame.id,
+      parentId: activeTool === "vector" ? body?.id || frame.id : frame.id,
+      sourceId: activeTool === "rope" ? body?.id : undefined,
       force: activeTool === "vector" ? vectorForce(start, point) : undefined,
       stiffness: activeTool === "spring" ? 20 : undefined,
     };
@@ -511,17 +512,18 @@ function handlePointerMove(event: PointerEvent) {
       objects = structuredClone(dragSceneOriginal);
       scene = new PhysicsScene(objects);
       const object = objects.find((item) => item.id === selectedId);
-      if (object && selectedHandle === "end" && ["vector", "spring"].includes(object.kind)) {
+      if (object && selectedHandle === "end" && ["vector", "spring", "rope"].includes(object.kind)) {
         if (object.kind === "vector") {
           const end = snapVectorEnd({ x: finite(object.x1), y: finite(object.y1) }, point, boardSettings.vectorAngleStep);
           object.x2 = end.x; object.y2 = end.y;
           object.force = vectorForce({ x: finite(object.x1), y: finite(object.y1) }, end);
         } else {
           object.x2 = snap(point.x); object.y2 = snap(point.y);
-          object.targetId = undefined;
+          if (object.kind === "spring" || object.kind === "rope") object.targetId = undefined;
         }
-      } else if (object && selectedHandle === "start" && object.kind === "spring") {
+      } else if (object && selectedHandle === "start" && ["spring", "rope"].includes(object.kind)) {
         object.x1 = snap(point.x); object.y1 = snap(point.y);
+        if (object.kind === "rope") object.sourceId = undefined;
       } else if (object && selectedHandle === "resize" && ["block", "ball", "frame"].includes(object.kind)) {
         resizeObject(object, dragOriginal, point, event.shiftKey);
       } else if (object) {
@@ -587,6 +589,7 @@ function handlePointerUp(event: PointerEvent) {
     const length = Math.hypot((draftObject.x2 || 0) - (draftObject.x1 || 0), (draftObject.y2 || 0) - (draftObject.y1 || 0));
     if (length > 12) {
       if (draftObject.kind === "spring") attachSpringToNearestBody(draftObject, point);
+      if (draftObject.kind === "rope") attachRopeEndpoint(draftObject, point, "end");
       pushHistory();
       if (pendingAutoFrame) objects.push(pendingAutoFrame);
       objects.push(draftObject);
@@ -605,6 +608,7 @@ function handlePointerUp(event: PointerEvent) {
   } else if (activeTool === "select" && dragMoved) {
     const selected = scene.get(selectedId);
     if (selected?.kind === "spring" && selectedHandle === "end") attachSpringToNearestBody(selected, point);
+    if (selected?.kind === "rope" && (selectedHandle === "start" || selectedHandle === "end")) attachRopeEndpoint(selected, point, selectedHandle);
     saveAndSync();
   } else if (activeTool === "pointer") {
     sharedPointer = point;
@@ -650,6 +654,14 @@ function anchorForces() {
     spring.x2 = finite(body.x);
     spring.y2 = finite(body.y);
   }
+  for (const rope of objects.filter((object) => object.kind === "rope")) {
+    const source = scene.get(rope.sourceId);
+    const target = scene.get(rope.targetId);
+    if (rope.sourceId && !scene.isBody(source)) rope.sourceId = undefined;
+    else if (scene.isBody(source)) { rope.x1 = finite(source.x); rope.y1 = finite(source.y); }
+    if (rope.targetId && !scene.isBody(target)) rope.targetId = undefined;
+    else if (scene.isBody(target)) { rope.x2 = finite(target.x); rope.y2 = finite(target.y); }
+  }
 }
 
 function renderSelectionBox() {
@@ -664,6 +676,8 @@ function topLevelSelection() {
   return [...selectedIds].filter((id) => {
     const object = scene.get(id);
     if (!object?.parentId) return true;
+    if (object.kind === "rope" && ((object.sourceId && selectedIds.has(object.sourceId)) || (object.targetId && selectedIds.has(object.targetId)))) return false;
+    if (object.kind === "spring" && object.targetId && selectedIds.has(object.targetId)) return false;
     return !selectedIds.has(object.parentId) && ![...selectedIds].some((selected) => scene.get(selected)?.kind === "frame" && scene.belongsToFrame(object, selected));
   });
 }
@@ -837,6 +851,7 @@ function inspectorFields(object: BoardObject) {
   if (["block", "ball"].includes(object.kind)) fields.push(["Масса, кг", "mass", finite(object.mass, 1), 0.1, 100]);
   if (object.kind === "surface") fields.push(["Трение μ", "friction", finite(object.friction), 0, 2], ["Угол, °", "angle", finite(object.angle), -75, 75]);
   if (object.kind === "spring") fields.push(["Жёсткость k, Н/м", "stiffness", finite(object.stiffness, 20), 1, 300], ["Длина покоя, px", "restLength", finite(object.restLength, Math.hypot(finite(object.x2) - finite(object.x1), finite(object.y2) - finite(object.y1))), 1, 1000]);
+  if (object.kind === "rope") fields.push(["Длина нити, px", "restLength", finite(object.restLength, Math.hypot(finite(object.x2) - finite(object.x1), finite(object.y2) - finite(object.y1))), 1, 3000]);
   if (object.kind === "container") fields.push(["Температура, °C", "temperature", finite(object.temperature, 20), -50, 200]);
   if (object.kind === "atom") fields.push(["Протоны", "protons", finite(object.protons, 1), 1, 118], ["Нейтроны", "neutrons", finite(object.neutrons, 0), 0, 180], ["Электроны", "electrons", finite(object.electrons, 1), 0, 118]);
   return fields.map(([label, property, value, min, max]) => `<label class="property-field"><span>${label}</span><input data-property="${property}" type="number" step="${property === "friction" ? "0.05" : "1"}" min="${min}" max="${max}" value="${value}" /></label>`).join("");
@@ -982,6 +997,20 @@ function attachSpringToNearestBody(spring: BoardObject, point: Point) {
   spring.restLength = Math.max(1, Math.hypot(finite(spring.x2) - finite(spring.x1), finite(spring.y2) - finite(spring.y1)));
 }
 
+function attachRopeEndpoint(rope: BoardObject, point: Point, endpoint: "start" | "end") {
+  const body = nearestBody(point, rope.parentId || "", 120);
+  const otherId = endpoint === "start" ? rope.targetId : rope.sourceId;
+  const attached = body?.id === otherId ? undefined : body;
+  if (endpoint === "start") {
+    rope.sourceId = attached?.id;
+    if (attached) { rope.x1 = finite(attached.x); rope.y1 = finite(attached.y); }
+  } else {
+    rope.targetId = attached?.id;
+    if (attached) { rope.x2 = finite(attached.x); rope.y2 = finite(attached.y); }
+  }
+  rope.restLength = Math.max(1, Math.hypot(finite(rope.x2) - finite(rope.x1), finite(rope.y2) - finite(rope.y1)));
+}
+
 function toggleSimulation(frameId = selectedFrame()?.id) {
   const frame = scene.get(frameId);
   if (!frame || frame.kind !== "frame") {
@@ -1121,6 +1150,7 @@ function normalizeObjects(value: unknown): BoardObject[] {
       x1: numberOrUndefined(source.x1), y1: numberOrUndefined(source.y1), x2: numberOrUndefined(source.x2), y2: numberOrUndefined(source.y2),
       parentId: typeof source.parentId === "string" ? source.parentId.slice(0, 64) : undefined,
       force: numberOrUndefined(source.force), mass: numberOrUndefined(source.mass), friction: numberOrUndefined(source.friction), angle: numberOrUndefined(source.angle), stiffness: numberOrUndefined(source.stiffness), restLength: numberOrUndefined(source.restLength), temperature: numberOrUndefined(source.temperature), protons: numberOrUndefined(source.protons), neutrons: numberOrUndefined(source.neutrons), electrons: numberOrUndefined(source.electrons),
+      sourceId: typeof source.sourceId === "string" ? source.sourceId.slice(0, 64) : undefined,
       targetId: typeof source.targetId === "string" ? source.targetId.slice(0, 64) : undefined,
     };
     if (source.velocity && typeof source.velocity === "object") {

@@ -7,11 +7,19 @@ export class MatterFrameEngine {
   private readonly engine = Matter.Engine.create();
   private readonly bodies = new Map<string, Matter.Body>();
   private readonly lastPositions = new Map<string, { x: number; y: number }>();
+  private readonly frame: BoardObject;
+  private readonly objects: BoardObject[];
 
-  constructor(private readonly frame: BoardObject, private readonly objects: BoardObject[], gravity: boolean) {
+  constructor(frame: BoardObject, objects: BoardObject[], gravity: boolean) {
+    this.frame = frame;
+    this.objects = objects;
     this.engine.gravity.y = gravity ? 1 : 0;
     this.engine.gravity.scale = 0.001;
     this.buildWorld();
+  }
+
+  get constraintCount() {
+    return Matter.Composite.allConstraints(this.engine.world).length;
   }
 
   private buildWorld() {
@@ -58,6 +66,22 @@ export class MatterFrameEngine {
         length: Math.max(value(spring.restLength, Math.hypot(end.x - anchor.x, end.y - anchor.y)), 1),
         stiffness: Math.min(Math.max(value(spring.stiffness, 20) / 100, 0.02), 1),
         damping: 0.05,
+      });
+      Matter.Composite.add(this.engine.world, constraint);
+    }
+
+    for (const rope of this.objects.filter((object) => object.kind === "rope" && object.parentId === this.frame.id)) {
+      const source = rope.sourceId ? this.bodies.get(rope.sourceId) : undefined;
+      const target = rope.targetId ? this.bodies.get(rope.targetId) : undefined;
+      if (!source && !target) continue;
+      const constraint = Matter.Constraint.create({
+        bodyA: source,
+        pointA: source ? { x: 0, y: 0 } : { x: value(rope.x1), y: value(rope.y1) },
+        bodyB: target,
+        pointB: target ? { x: 0, y: 0 } : { x: value(rope.x2), y: value(rope.y2) },
+        length: Math.max(value(rope.restLength, Math.hypot(value(rope.x2) - value(rope.x1), value(rope.y2) - value(rope.y1))), 1),
+        stiffness: 0.98,
+        damping: 0.08,
       });
       Matter.Composite.add(this.engine.world, constraint);
     }

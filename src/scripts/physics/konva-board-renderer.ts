@@ -250,7 +250,10 @@ export class KonvaBoardRenderer {
         if (selected) group.add(this.handle(x2, y2, "end"));
       } else {
         group.add(new Konva.Line({ points: [x1, y1, x2, y2], stroke: color, strokeWidth: 4, lineCap: "round", dash: [3, 3], hitStrokeWidth: 28 }));
-        if (selected) group.add(this.selectionRect(Math.min(x1, x2) - 10, Math.min(y1, y2) - 10, Math.max(Math.abs(x2 - x1), 4) + 20, Math.max(Math.abs(y2 - y1), 4) + 20, 5));
+        if (selected) {
+          group.add(this.selectionRect(Math.min(x1, x2) - 10, Math.min(y1, y2) - 10, Math.max(Math.abs(x2 - x1), 4) + 20, Math.max(Math.abs(y2 - y1), 4) + 20, 5));
+          group.add(this.handle(x1, y1, "start"), this.handle(x2, y2, "end"));
+        }
       }
       return group;
     }
