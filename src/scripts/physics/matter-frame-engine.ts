@@ -3,6 +3,9 @@ import type { BoardObject, ComputedForceVector } from "./model";
 
 const value = (input: number | undefined, fallback = 0) => Number.isFinite(input) ? input as number : fallback;
 const coefficient = (input: number | undefined, fallback = 0) => Math.min(3, Math.max(0, value(input, fallback)));
+const unitInterval = (input: number | undefined, fallback = 0) => Math.min(1, Math.max(0, value(input, fallback)));
+export const PHYSICS_PIXELS_PER_METER = 32;
+const MATTER_STEPS_PER_SECOND = 60;
 
 export class MatterFrameEngine {
   private readonly engine = Matter.Engine.create();
@@ -49,7 +52,7 @@ export class MatterFrameEngine {
 
   materialFor(objectId: string) {
     const body = this.bodyForObject(objectId);
-    return body ? { friction: body.friction, frictionStatic: body.frictionStatic } : undefined;
+    return body ? { friction: body.friction, frictionStatic: body.frictionStatic, restitution: body.restitution, airResistance: body.frictionAir } : undefined;
   }
 
   contactFrictionFor(firstId: string, secondId: string) {
@@ -81,12 +84,22 @@ export class MatterFrameEngine {
     for (const object of this.objects) {
       if (object.parentId !== this.frame.id) continue;
       if (object.kind === "block" || object.kind === "ball" || (object.kind === "pulley" && object.movable)) {
-        const options = { label: `board:${object.id}`, friction: dynamicFrictionCeiling, frictionStatic: 0.5, restitution: 0.15 };
+        const options = {
+          label: `board:${object.id}`,
+          friction: dynamicFrictionCeiling,
+          frictionStatic: 0.5,
+          restitution: unitInterval(object.restitution, 0.15),
+          frictionAir: unitInterval(object.airResistance, 0.01),
+        };
         const body = object.kind === "ball" || object.kind === "pulley"
           ? Matter.Bodies.circle(value(object.x), value(object.y), value(object.r, 58), options)
           : Matter.Bodies.rectangle(value(object.x), value(object.y), value(object.w, 170), value(object.h, 105), options);
         if (object.kind === "block") Matter.Body.setAngle(body, value(object.angle) * Math.PI / 180);
         Matter.Body.setMass(body, Math.max(value(object.mass, 1), 0.1));
+        Matter.Body.setVelocity(body, {
+          x: value(object.velocity?.x) * PHYSICS_PIXELS_PER_METER / MATTER_STEPS_PER_SECOND,
+          y: value(object.velocity?.y) * PHYSICS_PIXELS_PER_METER / MATTER_STEPS_PER_SECOND,
+        });
         this.bodies.set(object.id, body);
         this.lastPositions.set(object.id, { x: body.position.x, y: body.position.y });
         Matter.Composite.add(this.engine.world, body);
@@ -257,7 +270,10 @@ export class MatterFrameEngine {
       object.x = body.position.x;
       object.y = body.position.y;
       if (object.kind === "block") object.angle = body.angle * 180 / Math.PI;
-      object.velocity = { x: body.velocity.x, y: body.velocity.y };
+      object.velocity = {
+        x: body.velocity.x * MATTER_STEPS_PER_SECOND / PHYSICS_PIXELS_PER_METER,
+        y: body.velocity.y * MATTER_STEPS_PER_SECOND / PHYSICS_PIXELS_PER_METER,
+      };
       this.lastPositions.set(object.id, { x: body.position.x, y: body.position.y });
       moved.push({ object, dx, dy });
     }

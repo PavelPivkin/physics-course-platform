@@ -51,6 +51,34 @@ test("передаёт контакту коэффициенты трения п
   assert.ok(Math.abs(friction.static - 0.6) < 1e-12);
 });
 
+test("применяет начальную скорость, упругость и сопротивление среды", () => {
+  const frame: BoardObject = { id: "frame", kind: "frame", color: "#fff", x: 300, y: 250, w: 1000, h: 800 };
+  const body: BoardObject = {
+    id: "body",
+    kind: "ball",
+    color: "#fff",
+    x: 300,
+    y: 250,
+    r: 20,
+    mass: 1,
+    restitution: 0.75,
+    airResistance: 0.04,
+    velocity: { x: 3, y: -2 },
+    parentId: frame.id,
+  };
+  const engine = new MatterFrameEngine(frame, [frame, body], false);
+
+  engine.sync();
+  assert.ok(Math.abs((body.velocity?.x || 0) - 3) < 1e-9);
+  assert.ok(Math.abs((body.velocity?.y || 0) + 2) < 1e-9);
+  assert.equal(engine.materialFor("body")?.restitution, 0.75);
+  assert.equal(engine.materialFor("body")?.airResistance, 0.04);
+
+  engine.step(16);
+  engine.sync();
+  assert.ok(Math.hypot(body.velocity?.x || 0, body.velocity?.y || 0) < Math.hypot(3, -2));
+});
+
 test("возвращает вычисленные реакцию опоры и трение как временные векторы", () => {
   const frame: BoardObject = { id: "frame", kind: "frame", color: "#fff", x: 300, y: 300, w: 600, h: 600 };
   const objects: BoardObject[] = [
