@@ -164,6 +164,14 @@ export class PhysicsScene {
   springsFor(bodyId: string) { return this.objects.filter((object) => object.kind === "spring" && object.targetId === bodyId); }
   ropesFor(bodyId: string) { return this.objects.filter((object) => object.kind === "rope" && (object.sourceId === bodyId || object.targetId === bodyId)); }
 
+  setColor(ids: Iterable<string>, color: string) {
+    const selected = new Set(ids);
+    for (const object of this.objects) {
+      if (!selected.has(object.id)) continue;
+      object.color = ["vector", "formula", "text"].includes(object.kind) ? "#ffffff" : color;
+    }
+  }
+
   remove(ids: Set<string>) {
     const expanded = new Set(ids);
     for (const object of this.objects) {

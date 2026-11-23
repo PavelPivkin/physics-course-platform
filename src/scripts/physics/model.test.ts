@@ -21,6 +21,16 @@ test("перемещение фрейма переносит все дочерн
   assert.deepEqual({ x1: scene.get("spring")?.x1, y1: scene.get("spring")?.y1, x2: scene.get("spring")?.x2, y2: scene.get("spring")?.y2 }, { x1: 25, y1: 90, x2: 105, y2: 90 });
 });
 
+test("меняет цвет группы, сохраняя векторы и надписи белыми", () => {
+  const scene = new PhysicsScene(fixture());
+
+  scene.setColor(["body", "force", "spring"], "#ff401c");
+
+  assert.equal(scene.get("body")?.color, "#ff401c");
+  assert.equal(scene.get("spring")?.color, "#ff401c");
+  assert.equal(scene.get("force")?.color, "#ffffff");
+});
+
 test("удаление тела удаляет приложенные силы и закреплённые пружины", () => {
   const scene = new PhysicsScene(fixture());
   scene.remove(new Set(["body"]));

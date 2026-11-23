@@ -350,6 +350,15 @@
   cursor: pointer;
 }
 
+.selection-summary {
+  margin: 0 0 .75rem;
+  color: var(--board-muted);
+  font-size: .72rem;
+  line-height: 1.5;
+}
+
+.selection-fields [hidden] { display: none; }
+
 .object-properties { display: grid; gap: .55rem; margin-top: .9rem; }
 .property-field { display: grid; gap: .35rem; }
 .property-field span, .scale-field span, .toggle-field { color: var(--board-muted); font-size: .67rem; text-transform: uppercase; letter-spacing: .06em; }

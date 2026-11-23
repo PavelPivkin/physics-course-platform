@@ -113,7 +113,8 @@ const homeUrl = import.meta.env.BASE_URL.replace(/\/?$/, "/");
           Выберите объект, чтобы изменить подпись и цвет.
         </div>
         <div class="selection-fields" data-selection-fields hidden>
-          <label>
+          <p class="selection-summary" data-selection-summary hidden></p>
+          <label data-single-selection>
             <span>Подпись</span>
             <input type="text" maxlength="24" data-object-label placeholder="Например, Fтяж" />
           </label>
@@ -123,7 +124,7 @@ const homeUrl = import.meta.env.BASE_URL.replace(/\/?$/, "/");
             <button type="button" data-object-color="#0b1e33" style="--swatch:#0b1e33" aria-label="Тёмно-синий"></button>
             <button type="button" data-object-color="#ffffff" style="--swatch:#ffffff" aria-label="Белый"></button>
           </div>
-          <div class="object-properties" data-object-properties></div>
+          <div class="object-properties" data-object-properties data-single-selection></div>
           <button class="object-delete" type="button" data-action="delete">Удалить объект</button>
         </div>
       </section>

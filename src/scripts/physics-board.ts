@@ -17,6 +17,8 @@ if (!app || !canvas) {
 const toolButtons = [...document.querySelectorAll<HTMLButtonElement>("[data-tool]")];
 const selectionEmpty = document.querySelector<HTMLElement>("[data-selection-empty]");
 const selectionFields = document.querySelector<HTMLElement>("[data-selection-fields]");
+const selectionSummary = document.querySelector<HTMLElement>("[data-selection-summary]");
+const selectionDelete = document.querySelector<HTMLButtonElement>("[data-selection-fields] [data-action='delete']");
 const labelInput = document.querySelector<HTMLInputElement>("[data-object-label]");
 const toast = document.querySelector<HTMLElement>("[data-board-toast]");
 const zoomOutput = document.querySelector<HTMLOutputElement>("[data-zoom-value]");
@@ -189,9 +191,8 @@ document.querySelectorAll<HTMLButtonElement>("[data-object-color]").forEach((but
     if (!selectedIds.size) return;
     const color = button.dataset.objectColor || "#ff401c";
     commit(() => {
-      objects.filter((item) => selectedIds.has(item.id)).forEach((object) => {
-        object.color = ["vector", "formula", "text"].includes(object.kind) ? "#ffffff" : safeColor(color);
-      });
+      scene.setColor(selectedIds, safeColor(color));
+      objects = scene.objects;
     });
   });
 });
@@ -754,10 +755,16 @@ function updateInspector() {
   const selected = objects.find((item) => item.id === selectedId);
   const multiple = selectedIds.size > 1;
   if (selectionEmpty) {
-    selectionEmpty.hidden = Boolean(selected) && !multiple;
-    selectionEmpty.textContent = multiple ? `Выбрано объектов: ${selectedIds.size}. Перетащите любой из них, чтобы переместить группу.` : "Выберите объект, чтобы изменить подпись и цвет.";
+    selectionEmpty.hidden = Boolean(selected);
+    selectionEmpty.textContent = "Выберите объект, чтобы изменить подпись и цвет.";
   }
-  if (selectionFields) selectionFields.hidden = !selected || multiple;
+  if (selectionFields) selectionFields.hidden = !selected;
+  document.querySelectorAll<HTMLElement>("[data-single-selection]").forEach((element) => { element.hidden = multiple; });
+  if (selectionSummary) {
+    selectionSummary.hidden = !multiple;
+    selectionSummary.textContent = multiple ? `Выбрано объектов: ${selectedIds.size}. Можно переместить группу, изменить общий цвет или удалить её.` : "";
+  }
+  if (selectionDelete) selectionDelete.textContent = multiple ? `Удалить выбранные (${selectedIds.size})` : "Удалить объект";
   if (labelInput && selected) labelInput.value = selected.kind === "formula" || selected.kind === "text" ? selected.text || "" : selected.label || "";
   if (properties) properties.innerHTML = selected && !multiple ? inspectorFields(selected) : "";
   properties?.querySelectorAll<HTMLInputElement>("[data-property]").forEach((input) => input.addEventListener("change", () => {
