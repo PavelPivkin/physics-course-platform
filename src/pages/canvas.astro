@@ -1,6 +1,7 @@
 ---
 import BaseLayout from "../layouts/BaseLayout.astro";
 import "../styles/canvas.css";
+import "katex/dist/katex.min.css";
 
 const homeUrl = import.meta.env.BASE_URL.replace(/\/?$/, "/");
 ---
@@ -115,9 +116,10 @@ const homeUrl = import.meta.env.BASE_URL.replace(/\/?$/, "/");
         <div class="selection-fields" data-selection-fields hidden>
           <p class="selection-summary" data-selection-summary hidden></p>
           <label data-single-selection>
-            <span>Подпись</span>
-            <input type="text" maxlength="24" data-object-label placeholder="Например, Fтяж" />
+            <span data-object-label-caption>Подпись</span>
+            <input type="text" maxlength="80" data-object-label placeholder="Например, Fтяж" />
           </label>
+          <button class="formula-edit-button" type="button" data-edit-formula data-single-selection hidden>Редактировать формулу</button>
           <div class="color-row" role="group" aria-label="Цвет объекта">
             <button type="button" data-object-color="#ff401c" style="--swatch:#ff401c" aria-label="Оранжевый"></button>
             <button type="button" data-object-color="#639bf2" style="--swatch:#639bf2" aria-label="Светло-синий"></button>
@@ -169,13 +171,14 @@ const homeUrl = import.meta.env.BASE_URL.replace(/\/?$/, "/");
         <div class="panel-heading"><p>Формулы</p><span>вставить</span></div>
         <div class="formula-list">
           <button type="button" data-formula="F = ma"><i>F</i> = <i>ma</i></button>
-          <button type="button" data-formula="Fтяж = mg"><i>F</i><sub>тяж</sub> = <i>mg</i></button>
-          <button type="button" data-formula="Fупр = kΔℓ"><i>F</i><sub>упр</sub> = <i>kΔℓ</i></button>
-          <button type="button" data-formula="Fₐ = ρgV"><i>F</i><sub>A</sub> = <i>ρgV</i></button>
-          <button type="button" data-formula="Eₖ = mv²/2"><i>E</i><sub>к</sub> = <i>mv²</i>/2</button>
-          <button type="button" data-formula="Eₚ = mgh"><i>E</i><sub>п</sub> = <i>mgh</i></button>
+          <button type="button" data-formula="F_{\text{тяж}} = mg"><i>F</i><sub>тяж</sub> = <i>mg</i></button>
+          <button type="button" data-formula="F_{\text{упр}} = k\Delta \ell"><i>F</i><sub>упр</sub> = <i>kΔℓ</i></button>
+          <button type="button" data-formula="F_A = \rho gV"><i>F</i><sub>A</sub> = <i>ρgV</i></button>
+          <button type="button" data-formula="E_k = \frac{mv^2}{2}"><i>E</i><sub>к</sub> = <i>mv²</i>/2</button>
+          <button type="button" data-formula="E_p = mgh"><i>E</i><sub>п</sub> = <i>mgh</i></button>
           <button type="button" data-formula="p = mv"><i>p</i> = <i>mv</i></button>
           <button type="button" data-formula="P = UI"><i>P</i> = <i>UI</i></button>
+          <button class="formula-custom" type="button" data-formula="x = \frac{-b \pm \sqrt{b^2 - 4ac}}{2a}" data-formula-custom>Своя LaTeX-формула</button>
         </div>
       </section>
     </aside>
@@ -188,24 +191,7 @@ const homeUrl = import.meta.env.BASE_URL.replace(/\/?$/, "/");
         role="application"
         aria-label="Интерактивная физическая доска"
       ></div>
-
-      <div class="object-tooltip" data-object-tooltip hidden>
-        <div class="object-tooltip-heading">
-          <strong data-tooltip-title>Тело</strong>
-          <button type="button" data-action="delete" aria-label="Удалить выбранный объект" title="Удалить">×</button>
-        </div>
-        <div class="object-tooltip-sizes">
-          <label data-tooltip-field="w"><span>Ш</span><input type="number" min="20" max="1300" step="5" data-tooltip-property="w" /></label>
-          <label data-tooltip-field="h"><span>В</span><input type="number" min="20" max="900" step="5" data-tooltip-property="h" /></label>
-          <label data-tooltip-field="r"><span>R</span><input type="number" min="18" max="180" step="2" data-tooltip-property="r" /></label>
-        </div>
-        <div class="object-tooltip-colors" role="group" aria-label="Цвет границы">
-          <button type="button" data-object-color="#ff401c" style="--swatch:#ff401c" aria-label="Оранжевый"></button>
-          <button type="button" data-object-color="#639bf2" style="--swatch:#639bf2" aria-label="Светло-синий"></button>
-          <button type="button" data-object-color="#0b1e33" style="--swatch:#0b1e33" aria-label="Тёмно-синий"></button>
-          <button type="button" data-object-color="#ffffff" style="--swatch:#ffffff" aria-label="Белый"></button>
-        </div>
-      </div>
+      <div class="formula-overlay" data-formula-overlay aria-label="Формулы на доске"></div>
 
       <div class="canvas-tip" data-canvas-tip>
         <span>V</span> выберите объект · <span>F</span> нарисуйте силу · два пальца — перемещение · pinch — масштаб
@@ -223,7 +209,7 @@ const homeUrl = import.meta.env.BASE_URL.replace(/\/?$/, "/");
       </div>
     </section>
 
-    <dialog class="collaboration-dialog" data-collaboration-dialog>
+    <dialog class="board-modal collaboration-dialog" data-collaboration-dialog>
       <form method="dialog" class="collaboration-card">
         <div class="dialog-heading">
           <div>
@@ -264,7 +250,7 @@ const homeUrl = import.meta.env.BASE_URL.replace(/\/?$/, "/");
       </form>
     </dialog>
 
-    <dialog class="board-settings-dialog" data-board-settings-dialog>
+    <dialog class="board-modal board-settings-dialog" data-board-settings-dialog>
       <form method="dialog" class="board-settings-card">
         <div class="dialog-heading">
           <div><p>Canvas</p><h2>Настройки доски</h2></div>
@@ -288,11 +274,48 @@ const homeUrl = import.meta.env.BASE_URL.replace(/\/?$/, "/");
       </form>
     </dialog>
 
-    <dialog class="tasks-dialog" data-tasks-dialog>
+    <dialog class="board-modal tasks-dialog" data-tasks-dialog>
       <form method="dialog" class="tasks-card">
         <div class="dialog-heading"><div><p>Банк заданий</p><h2>Прикрепить задачу</h2></div><button class="dialog-close" value="cancel" aria-label="Закрыть">×</button></div>
         <input class="task-search" type="search" data-task-search placeholder="Поиск: сила, механика, ОГЭ…" />
         <div class="task-results" data-task-results></div>
+      </form>
+    </dialog>
+
+    <dialog class="board-modal formula-dialog" data-formula-dialog>
+      <form method="dialog" class="formula-card">
+        <div class="dialog-heading">
+          <div><p>KaTeX</p><h2>Редактор формулы</h2></div>
+          <button class="dialog-close" value="cancel" aria-label="Закрыть">×</button>
+        </div>
+        <div class="formula-result">
+          <span>Результат</span>
+          <div class="formula-preview" data-formula-preview aria-live="polite"></div>
+        </div>
+        <div class="formula-templates">
+          <span>Быстрые шаблоны</span>
+          <div class="formula-template-grid">
+            <button type="button" data-formula-snippet="x_{i}" data-formula-placeholder="i"><span>x<sub>i</sub></span><small>Индекс</small></button>
+            <button type="button" data-formula-snippet="x^{2}" data-formula-placeholder="2"><span>x²</span><small>Степень</small></button>
+            <button type="button" data-formula-snippet="\vec{F}" data-formula-placeholder="F"><span>F⃗</span><small>Вектор</small></button>
+            <button type="button" data-formula-snippet="a \cdot b" data-formula-placeholder="a"><span>a · b</span><small>Умножение</small></button>
+            <button type="button" data-formula-snippet="\frac{a}{b}" data-formula-placeholder="a"><span>a⁄b</span><small>Дробь</small></button>
+            <button type="button" data-formula-snippet="\sqrt{x}" data-formula-placeholder="x"><span>√x</span><small>Корень</small></button>
+            <button type="button" data-formula-snippet="F_{\text{тяж}}" data-formula-placeholder="тяж"><span>F<sub>тяж</sub></span><small>Текст</small></button>
+            <button type="button" data-formula-snippet="\alpha" data-formula-placeholder="alpha"><span>α</span><small>Греческая</small></button>
+            <button type="button" data-formula-snippet="\left( x \right)" data-formula-placeholder="x"><span>(x)</span><small>Скобки</small></button>
+            <button type="button" data-formula-snippet="\sum_{i=1}^{n}" data-formula-placeholder="i=1"><span>Σ</span><small>Сумма</small></button>
+          </div>
+        </div>
+        <label class="formula-source-field">
+          <span>Формула в LaTeX</span>
+          <textarea maxlength="400" rows="4" data-formula-source spellcheck="false" placeholder="E_k = \frac{mv^2}{2}"></textarea>
+        </label>
+        <p class="formula-help">Нажмите на шаблон, чтобы вставить его в позицию курсора. Фигурные скобки группируют содержимое: <code>x_&#123;12&#125;</code>, <code>v^&#123;2&#125;</code>, <code>\vec&#123;F&#125;</code>.</p>
+        <div class="dialog-actions">
+          <button class="dialog-secondary" value="cancel">Отмена</button>
+          <button class="dialog-primary" type="button" data-save-formula>Сохранить формулу</button>
+        </div>
       </form>
     </dialog>
 

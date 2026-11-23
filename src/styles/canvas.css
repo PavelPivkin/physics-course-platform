@@ -424,6 +424,9 @@
   font-size: 0.95rem;
 }
 
+.formula-list .formula-custom { grid-column: 1 / -1; font-family: inherit; font-size: .72rem; }
+.formula-edit-button { width: 100%; margin-top: .75rem; border: 1px solid var(--light-blue); border-radius: .25rem; background: transparent; color: var(--blue-text); padding: .55rem; font: inherit; cursor: pointer; }
+
 .board-workspace {
   position: relative;
   grid-column: 2;
@@ -443,33 +446,35 @@
   user-select: none;
 }
 
+.formula-overlay {
+  position: absolute;
+  z-index: 1;
+  inset: 0;
+  overflow: hidden;
+  pointer-events: none;
+}
+
+.formula-overlay-world { position: absolute; inset: 0; transform-origin: 0 0; }
+.canvas-formula {
+  position: absolute;
+  min-width: 1.5rem;
+  padding: .18rem .28rem;
+  transform: translateY(-100%);
+  border: 1px solid transparent;
+  border-radius: .2rem;
+  color: #f8fbff;
+  font-size: 2.35rem;
+  line-height: 1.15;
+  white-space: nowrap;
+}
+.canvas-formula.is-selected { border-color: var(--orange); background: rgb(255 64 28 / 8%); }
+
 .physics-canvas[data-tool="select"] {
   cursor: default;
 }
 
 .physics-canvas[data-tool="pan"] { cursor: grab; }
 .physics-canvas[data-tool="pan"]:active { cursor: grabbing; }
-
-.object-tooltip {
-  position: absolute;
-  z-index: 7;
-  width: 12.5rem;
-  padding: .65rem;
-  border: 1px solid var(--board-line);
-  border-radius: .4rem;
-  background: color-mix(in srgb, var(--navy) 94%, transparent);
-  box-shadow: 0 .7rem 2rem rgb(0 0 0 / 24%);
-  backdrop-filter: blur(10px);
-}
-
-.object-tooltip-heading { display: flex; align-items: center; justify-content: space-between; margin-bottom: .55rem; }
-.object-tooltip-heading strong { color: var(--white); font-size: .7rem; letter-spacing: .08em; text-transform: uppercase; }
-.object-tooltip-heading button { width: 1.65rem; height: 1.65rem; border: 0; background: transparent; color: var(--orange-text); cursor: pointer; font-size: 1.1rem; }
-.object-tooltip-sizes { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: .4rem; }
-.object-tooltip-sizes label { display: grid; grid-template-columns: auto minmax(0, 1fr); align-items: center; gap: .3rem; color: var(--board-muted); font-size: .65rem; }
-.object-tooltip-sizes input { width: 100%; min-width: 0; height: 1.9rem; border: 1px solid var(--board-line); border-radius: .2rem; background: var(--board-surface); color: var(--white); padding: .25rem .35rem; font: inherit; }
-.object-tooltip-colors { display: flex; gap: .45rem; margin-top: .55rem; }
-.object-tooltip-colors button { width: 1.25rem; height: 1.25rem; border: 2px solid var(--navy); border-radius: 50%; outline: 1px solid var(--board-line); background: var(--swatch); cursor: pointer; }
 
 .canvas-tip {
   position: absolute;
@@ -525,19 +530,24 @@
   opacity: 0.45;
 }
 
-.collaboration-dialog,
-.board-settings-dialog {
+.board-modal {
+  position: fixed;
+  inset: 50% auto auto 50%;
   width: min(34rem, calc(100vw - 2rem));
+  max-height: calc(100svh - 2rem);
+  margin: 0;
   padding: 0;
   border: 1px solid var(--board-line);
   border-radius: 0.35rem;
   background: var(--navy);
   color: var(--white);
   box-shadow: 0 2rem 6rem rgb(0 0 0 / 40%);
+  transform: translate(-50%, -50%);
 }
 
-.tasks-dialog { width: min(42rem, calc(100vw - 2rem)); padding: 0; border: 1px solid var(--board-line); border-radius: .35rem; background: var(--navy); color: var(--white); box-shadow: 0 2rem 6rem rgb(0 0 0 / 40%); }
-.tasks-dialog::backdrop { background: rgb(3 12 22 / 76%); backdrop-filter: blur(4px); }
+.board-modal > form { max-height: calc(100svh - 2rem); overflow-y: auto; }
+
+.tasks-dialog { width: min(42rem, calc(100vw - 2rem)); }
 .tasks-card { padding: 1.5rem; }
 .task-search { width: 100%; min-height: 2.7rem; border: 1px solid var(--board-line); border-radius: .25rem; background: var(--board-surface); color: var(--white); padding: .55rem .7rem; font: inherit; }
 .task-results { display: grid; gap: .5rem; margin-top: 1rem; max-height: 52svh; overflow: auto; }
@@ -546,16 +556,31 @@
 .task-results span { color: var(--blue-text); font-size: .65rem; text-transform: uppercase; letter-spacing: .08em; }
 .task-results strong { font-size: .9rem; font-weight: 400; }.task-results small { color: var(--board-muted); }
 
-.collaboration-dialog::backdrop,
-.board-settings-dialog::backdrop {
+.board-modal::backdrop {
   background: rgb(3 12 22 / 76%);
   backdrop-filter: blur(4px);
 }
 
 .collaboration-card,
-.board-settings-card {
+.board-settings-card,
+.formula-card {
   padding: 1.5rem;
 }
+
+.formula-source-field { display: grid; gap: .5rem; }
+.formula-source-field > span, .formula-result > span, .formula-templates > span { color: var(--board-muted); font-size: .67rem; text-transform: uppercase; letter-spacing: .08em; }
+.formula-source-field textarea { width: 100%; resize: vertical; border: 1px solid var(--board-line); border-radius: .25rem; outline: none; background: var(--board-surface); color: var(--white); padding: .7rem; font: .9rem/1.45 ui-monospace, SFMono-Regular, Menlo, monospace; }
+.formula-source-field textarea:focus { border-color: var(--light-blue); }
+.formula-result { display: grid; gap: .5rem; }
+.formula-preview { display: grid; place-items: center; min-height: 7rem; overflow-x: auto; border: 1px solid var(--board-line); border-radius: .3rem; background: var(--board-surface); color: var(--white); padding: 1rem; font-size: 1.7rem; }
+.formula-templates { display: grid; gap: .5rem; margin: 1rem 0; }
+.formula-template-grid { display: grid; grid-template-columns: repeat(5, minmax(0, 1fr)); gap: .4rem; }
+.formula-template-grid button { display: grid; place-items: center; gap: .2rem; min-width: 0; min-height: 3.4rem; border: 1px solid var(--board-line); border-radius: .25rem; background: var(--board-surface); color: var(--white); padding: .35rem .2rem; cursor: pointer; }
+.formula-template-grid button:hover, .formula-template-grid button:focus-visible { border-color: var(--light-blue); color: var(--blue-text); }
+.formula-template-grid button span { font: italic 1rem Georgia, "Times New Roman", serif; }
+.formula-template-grid button small { overflow: hidden; max-width: 100%; color: var(--board-muted); font: .58rem Rubik, sans-serif; text-overflow: ellipsis; white-space: nowrap; }
+.formula-help { color: var(--board-muted); font-size: .7rem; line-height: 1.55; }
+.formula-help code { color: var(--blue-text); }
 
 .board-setting-field {
   display: grid;
@@ -784,6 +809,9 @@
 }
 
 @media (max-width: 720px) {
+  .formula-template-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .formula-card { padding: 1rem; }
+
   .board-app {
     grid-template-columns: 1fr;
     grid-template-rows: 4rem 5.4rem minmax(0, 1fr);

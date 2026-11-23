@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { forceRoleForLabel, PhysicsScene, type BoardObject } from "./model.ts";
+import { AtomEntity, BlockEntity, createPhysicsEntity, forceRoleForLabel, PhysicsScene, SurfaceEntity, type BoardObject } from "./model.ts";
 
 test("определяет роль силы тяжести по подписи на границе ввода", () => {
   assert.equal(forceRoleForLabel("Fтяж"), "gravity");
@@ -62,6 +62,62 @@ test("перемещает поверхности, нити и схематич�
   assert.deepEqual({ x: scene.get("surface")?.x, y: scene.get("surface")?.y }, { x: 55, y: 45 });
   assert.deepEqual({ x1: scene.get("rope")?.x1, y1: scene.get("rope")?.y1, x2: scene.get("rope")?.x2, y2: scene.get("rope")?.y2 }, { x1: 25, y1: 15, x2: 45, y2: 35 });
   assert.deepEqual({ x: scene.get("atom")?.x, y: scene.get("atom")?.y }, { x: 85, y: 75 });
+});
+
+test("учитывает масштаб схем и подпись тепловой ёмкости в границах", () => {
+  const objects: BoardObject[] = [
+    { id: "atom", kind: "atom", color: "#fff", x: 100, y: 100, scale: 2 },
+    { id: "container", kind: "container", color: "#fff", x: 300, y: 200, w: 240, h: 120 },
+  ];
+  const scene = new PhysicsScene(objects);
+
+  assert.deepEqual(scene.entity(objects[0]).bounds(), { left: -44, top: -44, right: 244, bottom: 308 });
+  assert.deepEqual(scene.entity(objects[1]).bounds(), { left: 180, top: 140, right: 420, bottom: 302 });
+});
+
+test("фабрика создаёт специализированные сущности с capabilities", () => {
+  const block = createPhysicsEntity({ id: "block", kind: "block", color: "#fff" });
+  const surface = createPhysicsEntity({ id: "surface", kind: "surface", color: "#fff" });
+  const atom = createPhysicsEntity({ id: "atom", kind: "atom", color: "#fff" });
+
+  assert.ok(block instanceof BlockEntity);
+  assert.ok(surface instanceof SurfaceEntity);
+  assert.ok(atom instanceof AtomEntity);
+  assert.deepEqual(block.capabilities, { movable: true, resizable: true, rotatable: true, scalable: false });
+  assert.equal(surface.capabilities.resizable, true);
+  assert.equal(atom.capabilities.scalable, true);
+});
+
+test("сущность сама описывает и ограничивает поля inspector", () => {
+  const surface: BoardObject = { id: "surface", kind: "surface", color: "#fff", friction: .2, staticFriction: .3 };
+  const entity = createPhysicsEntity(surface);
+
+  assert.deepEqual(entity.inspectorFields().map((item) => item.property), ["w", "friction", "staticFriction", "angle"]);
+  assert.equal(entity.applyNumericProperty("friction", 9), true);
+  assert.equal(surface.friction, 2);
+  assert.equal(surface.staticFriction, 2);
+  assert.equal(entity.applyNumericProperty("unknown", 1), false);
+});
+
+test("повёрнутый прямоугольный объект изменяет размер в локальных осях", () => {
+  const block: BoardObject = { id: "block", kind: "block", color: "#fff", x: 0, y: 0, w: 100, h: 50, angle: 90 };
+  const entity = createPhysicsEntity(block);
+
+  entity.resize({ point: { x: -50, y: 100 }, original: structuredClone(block), proportional: false });
+
+  assert.equal(block.w, 200);
+  assert.equal(block.h, 100);
+  assert.deepEqual(entity.resizeHandle(), { x: -50, y: 100 });
+});
+
+test("масштабируемая схема инкапсулирует пропорциональный resize", () => {
+  const atom: BoardObject = { id: "atom", kind: "atom", color: "#fff", x: 10, y: 20, scale: 1 };
+  const entity = createPhysicsEntity(atom);
+
+  entity.resize({ point: { x: 10 + 72 * 2, y: 20 + 104 * 2 }, original: structuredClone(atom), proportional: false });
+
+  assert.equal(atom.scale, 2);
+  assert.deepEqual(entity.resizeHandle(), { x: 154, y: 228 });
 });
 
 test("перемещение тела переносит закреплённый конец нити", () => {

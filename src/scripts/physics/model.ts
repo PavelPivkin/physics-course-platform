@@ -1,3 +1,5 @@
+import { estimateFormulaSize } from "./formula-model.ts";
+
 export type Point = { x: number; y: number };
 export type Bounds = { left: number; top: number; right: number; bottom: number };
 export type ComputedForceVector = { bodyId: string; kind: "normal" | "friction"; origin: Point; direction: Point; magnitude: number };
@@ -20,6 +22,7 @@ export type BoardObject = {
   w?: number;
   h?: number;
   r?: number;
+  scale?: number;
   x1?: number;
   y1?: number;
   x2?: number;
@@ -49,6 +52,43 @@ export type BoardObject = {
 };
 
 const number = (value: number | undefined, fallback = 0) => Number.isFinite(value) ? value as number : fallback;
+const cleanNumber = (value: number) => Math.round(value * 1e6) / 1e6;
+const cleanPoint = (x: number, y: number): Point => ({ x: cleanNumber(x), y: cleanNumber(y) });
+const clampNumber = (value: number, min: number, max: number) => cleanNumber(Math.min(max, Math.max(min, value)));
+const assertNever = (value: never): never => { throw new Error(`Unsupported board object: ${value}`); };
+
+export type InspectorField = {
+  label: string;
+  property: InspectorProperty;
+  value: number;
+  min: number;
+  max: number;
+  step: number;
+};
+
+export type InspectorProperty = "w" | "h" | "r" | "scale" | "mass" | "velocityX" | "velocityY" | "restitution" | "airResistance" | "friction" | "staticFriction" | "angle" | "stiffness" | "restLength" | "temperature" | "protons" | "neutrons" | "electrons";
+
+export type ResizeContext = {
+  point: Point;
+  original: BoardObject;
+  proportional: boolean;
+};
+
+export type EntityCapabilities = {
+  movable: boolean;
+  resizable: boolean;
+  rotatable: boolean;
+  scalable: boolean;
+};
+
+const field = (label: string, property: InspectorProperty, value: number, min: number, max: number, step = 1): InspectorField => ({ label, property, value, min, max, step });
+const dynamicBodyFields = (data: BoardObject, massLabel = "Масса, кг") => [
+  field(massLabel, "mass", number(data.mass, 1), .1, 100, .1),
+  field("Скорость vₓ, м/с", "velocityX", number(data.velocity?.x), -100, 100, .05),
+  field("Скорость vᵧ, м/с", "velocityY", number(data.velocity?.y), -100, 100, .05),
+  field("Упругость e", "restitution", number(data.restitution, .15), 0, 1, .05),
+  field("Сопротивление среды", "airResistance", number(data.airResistance, .01), 0, 1, .05),
+];
 
 export abstract class PhysicsEntity {
   public readonly data: BoardObject;
@@ -59,7 +99,30 @@ export abstract class PhysicsEntity {
 
   get id() { return this.data.id; }
   get parentId() { return this.data.parentId; }
+  get capabilities(): EntityCapabilities { return { movable: true, resizable: false, rotatable: false, scalable: false }; }
   abstract bounds(): Bounds;
+
+  inspectorFields(): InspectorField[] { return []; }
+
+  resize(_context: ResizeContext) { return false; }
+
+  resizeHandle(): Point | null { return null; }
+
+  applyNumericProperty(property: string, value: number) {
+    const descriptor = this.inspectorFields().find((item) => item.property === property);
+    if (!descriptor || !Number.isFinite(value)) return false;
+    const next = clampNumber(value, descriptor.min, descriptor.max);
+    if (property === "velocityX" || property === "velocityY") {
+      this.data.velocity ||= { x: 0, y: 0 };
+      this.data.velocity[property === "velocityX" ? "x" : "y"] = next;
+    } else {
+      (this.data as unknown as Record<string, unknown>)[property] = next;
+    }
+    this.normalizeAfterPropertyChange(property);
+    return true;
+  }
+
+  protected normalizeAfterPropertyChange(_property: string) {}
 
   translate(dx: number, dy: number) {
     this.data.x = number(this.data.x) + dx;
@@ -67,29 +130,103 @@ export abstract class PhysicsEntity {
   }
 }
 
-export class FrameEntity extends PhysicsEntity {
-  bounds(): Bounds {
-    const x = number(this.data.x), y = number(this.data.y), w = number(this.data.w, 720), h = number(this.data.h, 460);
-    return { left: x - w / 2, top: y - h / 2, right: x + w / 2, bottom: y + h / 2 };
+export abstract class RectangularEntity extends PhysicsEntity {
+  protected sizeConfig() {
+    return { width: { fallback: 120, min: 20, max: 1600 }, height: { fallback: 80, min: 20, max: 1200 } };
   }
-}
 
-export class BodyEntity extends PhysicsEntity {
+  get capabilities(): EntityCapabilities { return { movable: true, resizable: true, rotatable: false, scalable: false }; }
+
   bounds(): Bounds {
-    const x = number(this.data.x), y = number(this.data.y);
-    if (this.data.kind === "ball" || this.data.kind === "pulley") {
-      const r = number(this.data.r, 58);
-      return { left: x - r, top: y - r, right: x + r, bottom: y + r };
-    }
-    const w = number(this.data.w, 170), h = number(this.data.h, 105);
+    const x = number(this.data.x), y = number(this.data.y), config = this.sizeConfig();
+    const w = number(this.data.w, config.width.fallback), h = number(this.data.h, config.height.fallback);
     const angle = number(this.data.angle) * Math.PI / 180;
     const halfWidth = Math.abs(Math.cos(angle)) * w / 2 + Math.abs(Math.sin(angle)) * h / 2;
     const halfHeight = Math.abs(Math.sin(angle)) * w / 2 + Math.abs(Math.cos(angle)) * h / 2;
     return { left: x - halfWidth, top: y - halfHeight, right: x + halfWidth, bottom: y + halfHeight };
   }
+
+  inspectorFields() {
+    const config = this.sizeConfig();
+    return [
+      field("Ширина, px", "w", number(this.data.w, config.width.fallback), config.width.min, config.width.max),
+      field("Высота, px", "h", number(this.data.h, config.height.fallback), config.height.min, config.height.max),
+    ];
+  }
+
+  resizeHandle() {
+    const config = this.sizeConfig(), w = number(this.data.w, config.width.fallback), h = number(this.data.h, config.height.fallback);
+    const angle = number(this.data.angle) * Math.PI / 180;
+    return cleanPoint(
+      number(this.data.x) + Math.cos(angle) * w / 2 - Math.sin(angle) * h / 2,
+      number(this.data.y) + Math.sin(angle) * w / 2 + Math.cos(angle) * h / 2,
+    );
+  }
+
+  resize({ point, original, proportional }: ResizeContext) {
+    const config = this.sizeConfig(), angle = number(original.angle) * Math.PI / 180;
+    const dx = point.x - number(original.x), dy = point.y - number(original.y);
+    const localX = Math.cos(angle) * dx + Math.sin(angle) * dy;
+    const localY = -Math.sin(angle) * dx + Math.cos(angle) * dy;
+    let width = Math.abs(localX) * 2, height = Math.abs(localY) * 2;
+    if (proportional) {
+      const originalWidth = number(original.w, config.width.fallback), originalHeight = number(original.h, config.height.fallback);
+      const factor = Math.max(width / originalWidth, height / originalHeight);
+      width = originalWidth * factor;
+      height = originalHeight * factor;
+    }
+    this.data.w = clampNumber(width, config.width.min, config.width.max);
+    this.data.h = clampNumber(height, config.height.min, config.height.max);
+    return true;
+  }
 }
 
-export class ForceEntity extends PhysicsEntity {
+export class FrameEntity extends RectangularEntity {
+  protected sizeConfig() { return { width: { fallback: 720, min: 240, max: 2400 }, height: { fallback: 460, min: 180, max: 1600 } }; }
+}
+
+export class BlockEntity extends RectangularEntity {
+  protected sizeConfig() { return { width: { fallback: 170, min: 20, max: 1300 }, height: { fallback: 105, min: 20, max: 900 } }; }
+  get capabilities(): EntityCapabilities { return { ...super.capabilities, rotatable: true }; }
+  inspectorFields() { return [...super.inspectorFields(), ...dynamicBodyFields(this.data)]; }
+}
+
+export abstract class RadialEntity extends PhysicsEntity {
+  protected radiusConfig() { return { fallback: 58, min: 18, max: 180 }; }
+  get capabilities(): EntityCapabilities { return { movable: true, resizable: true, rotatable: false, scalable: false }; }
+
+  bounds(): Bounds {
+    const x = number(this.data.x), y = number(this.data.y), r = number(this.data.r, this.radiusConfig().fallback);
+    return { left: x - r, top: y - r, right: x + r, bottom: y + r };
+  }
+
+  inspectorFields() {
+    const config = this.radiusConfig();
+    return [field("Радиус, px", "r", number(this.data.r, config.fallback), config.min, config.max)];
+  }
+
+  resizeHandle() {
+    const r = number(this.data.r, this.radiusConfig().fallback) / Math.SQRT2;
+    return cleanPoint(number(this.data.x) + r, number(this.data.y) + r);
+  }
+
+  resize({ point }: ResizeContext) {
+    const config = this.radiusConfig();
+    this.data.r = clampNumber(Math.hypot(point.x - number(this.data.x), point.y - number(this.data.y)), config.min, config.max);
+    return true;
+  }
+}
+
+export class BallEntity extends RadialEntity {
+  inspectorFields() { return [...super.inspectorFields(), ...dynamicBodyFields(this.data)]; }
+}
+
+export class PulleyEntity extends RadialEntity {
+  protected radiusConfig() { return { fallback: 55, min: 18, max: 180 }; }
+  inspectorFields() { return [...super.inspectorFields(), ...(this.data.movable ? dynamicBodyFields(this.data, "Масса блока, кг") : [])]; }
+}
+
+export class SegmentEntity extends PhysicsEntity {
   bounds(): Bounds {
     const x1 = number(this.data.x1), y1 = number(this.data.y1), x2 = number(this.data.x2), y2 = number(this.data.y2);
     return { left: Math.min(x1, x2), top: Math.min(y1, y2), right: Math.max(x1, x2), bottom: Math.max(y1, y2) };
@@ -104,6 +241,20 @@ export class ForceEntity extends PhysicsEntity {
     this.data.x1 = number(this.data.x1) + dx;
     this.data.y1 = number(this.data.y1) + dy;
     this.translateEnd(dx, dy);
+  }
+}
+
+export class ForceEntity extends SegmentEntity {}
+
+export class RopeEntity extends SegmentEntity {
+  inspectorFields() { return [field("Длина нити, px", "restLength", number(this.data.restLength, this.length()), 1, 3000)]; }
+  private length() { return Math.hypot(number(this.data.x2) - number(this.data.x1), number(this.data.y2) - number(this.data.y1)); }
+}
+
+export class SpringEntity extends SegmentEntity {
+  inspectorFields() {
+    const length = Math.hypot(number(this.data.x2) - number(this.data.x1), number(this.data.y2) - number(this.data.y1));
+    return [field("Жёсткость k, Н/м", "stiffness", number(this.data.stiffness, 20), 1, 300), field("Длина покоя, px", "restLength", number(this.data.restLength, length), 1, 1000)];
   }
 }
 
@@ -124,10 +275,127 @@ export class PathEntity extends PhysicsEntity {
   }
 }
 
-export class GenericEntity extends PhysicsEntity {
+export class SurfaceEntity extends PhysicsEntity {
+  get capabilities(): EntityCapabilities { return { movable: true, resizable: true, rotatable: true, scalable: false }; }
+
   bounds(): Bounds {
-    const x = number(this.data.x), y = number(this.data.y), w = number(this.data.w, 120), h = number(this.data.h, 80);
-    return { left: x - w / 2, top: y - h / 2, right: x + w / 2, bottom: y + h / 2 };
+    const x = number(this.data.x), y = number(this.data.y), w = number(this.data.w, 330), angle = number(this.data.angle) * Math.PI / 180;
+    const dx = Math.cos(angle) * w / 2, dy = Math.sin(angle) * w / 2;
+    return { left: Math.min(x - dx, x + dx), top: Math.min(y - dy, y + dy) - 18, right: Math.max(x - dx, x + dx), bottom: Math.max(y - dy, y + dy) + 18 };
+  }
+
+  inspectorFields() {
+    return [
+      field("Длина, px", "w", number(this.data.w, 330), 60, 1600),
+      field("Трение скольжения μₖ", "friction", number(this.data.friction), 0, 2, .05),
+      field("Трение покоя μₛ", "staticFriction", number(this.data.staticFriction, number(this.data.friction) * 1.25), 0, 3, .05),
+      field("Угол, °", "angle", number(this.data.angle), -75, 75),
+    ];
+  }
+
+  resizeHandle() {
+    const angle = number(this.data.angle) * Math.PI / 180, half = number(this.data.w, 330) / 2;
+    return cleanPoint(number(this.data.x) + Math.cos(angle) * half, number(this.data.y) + Math.sin(angle) * half);
+  }
+
+  resize({ point, original }: ResizeContext) {
+    const angle = number(original.angle) * Math.PI / 180;
+    const projected = Math.abs((point.x - number(original.x)) * Math.cos(angle) + (point.y - number(original.y)) * Math.sin(angle));
+    this.data.w = clampNumber(projected * 2, 60, 1600);
+    return true;
+  }
+
+  protected normalizeAfterPropertyChange() {
+    const kinetic = Math.max(0, number(this.data.friction));
+    this.data.staticFriction = Math.max(kinetic, number(this.data.staticFriction, kinetic));
+  }
+}
+
+export class ContainerEntity extends RectangularEntity {
+  protected sizeConfig() { return { width: { fallback: 280, min: 120, max: 1200 }, height: { fallback: 170, min: 90, max: 800 } }; }
+  bounds(): Bounds {
+    const bounds = super.bounds();
+    return { ...bounds, bottom: bounds.bottom + 42 };
+  }
+  inspectorFields() { return [...super.inspectorFields(), field("Температура, °C", "temperature", number(this.data.temperature, 20), -50, 200)]; }
+}
+
+export abstract class ScaledSymbolEntity extends PhysicsEntity {
+  protected abstract intrinsicBounds(): Bounds;
+  get capabilities(): EntityCapabilities { return { movable: true, resizable: true, rotatable: false, scalable: true }; }
+
+  bounds(): Bounds {
+    const x = number(this.data.x), y = number(this.data.y), scale = number(this.data.scale, 1), bounds = this.intrinsicBounds();
+    return { left: x + bounds.left * scale, top: y + bounds.top * scale, right: x + bounds.right * scale, bottom: y + bounds.bottom * scale };
+  }
+
+  inspectorFields() { return [field("Масштаб", "scale", number(this.data.scale, 1), .5, 3, .05)]; }
+
+  resizeHandle() {
+    const bounds = this.bounds();
+    return cleanPoint(bounds.right, bounds.bottom);
+  }
+
+  resize({ point }: ResizeContext) {
+    const intrinsic = this.intrinsicBounds();
+    const baseDistance = Math.hypot(intrinsic.right, intrinsic.bottom) || 1;
+    this.data.scale = clampNumber(Math.hypot(point.x - number(this.data.x), point.y - number(this.data.y)) / baseDistance, .5, 3);
+    return true;
+  }
+}
+
+export class DipoleEntity extends ScaledSymbolEntity {
+  protected intrinsicBounds(): Bounds { return { left: -84, top: -42, right: 84, bottom: 42 }; }
+}
+
+export class AtomEntity extends ScaledSymbolEntity {
+  protected intrinsicBounds(): Bounds { return { left: -72, top: -72, right: 72, bottom: 104 }; }
+  inspectorFields() {
+    return [...super.inspectorFields(), field("Протоны", "protons", number(this.data.protons, 1), 1, 118), field("Нейтроны", "neutrons", number(this.data.neutrons), 0, 180), field("Электроны", "electrons", number(this.data.electrons, 1), 0, 118)];
+  }
+}
+
+export class OrbitEntity extends ScaledSymbolEntity {
+  protected intrinsicBounds(): Bounds { return { left: -112, top: -112, right: 112, bottom: 140 }; }
+}
+
+export class FormulaEntity extends PhysicsEntity {
+  bounds(): Bounds {
+    const x = number(this.data.x), y = number(this.data.y);
+    const fallback = estimateFormulaSize(this.data.text);
+    const measuredWidth = number(this.data.w);
+    const measuredHeight = number(this.data.h);
+    const width = measuredWidth > 0 ? measuredWidth : fallback.width;
+    const height = measuredHeight > 0 ? measuredHeight : fallback.height;
+    return { left: x, top: y - height, right: x + width, bottom: y };
+  }
+}
+
+export class TextEntity extends PhysicsEntity {
+  bounds(): Bounds {
+    const x = number(this.data.x), y = number(this.data.y), fontSize = 25, text = this.data.text || "";
+    return { left: x - 12, top: y - fontSize - 10, right: x - 12 + Math.max(90, text.length * fontSize * .62), bottom: y + 10 };
+  }
+}
+
+export function createPhysicsEntity(object: BoardObject): PhysicsEntity {
+  switch (object.kind) {
+    case "frame": return new FrameEntity(object);
+    case "block": return new BlockEntity(object);
+    case "ball": return new BallEntity(object);
+    case "pulley": return new PulleyEntity(object);
+    case "vector": return new ForceEntity(object);
+    case "rope": return new RopeEntity(object);
+    case "spring": return new SpringEntity(object);
+    case "path": return new PathEntity(object);
+    case "surface": return new SurfaceEntity(object);
+    case "container": return new ContainerEntity(object);
+    case "dipole": return new DipoleEntity(object);
+    case "atom": return new AtomEntity(object);
+    case "orbit": return new OrbitEntity(object);
+    case "formula": return new FormulaEntity(object);
+    case "text": return new TextEntity(object);
+    default: return assertNever(object.kind);
   }
 }
 
@@ -139,11 +407,7 @@ export class PhysicsScene {
   }
 
   entity(object: BoardObject) {
-    if (object.kind === "frame") return new FrameEntity(object);
-    if (["block", "ball", "pulley"].includes(object.kind)) return new BodyEntity(object);
-    if (["vector", "rope", "spring"].includes(object.kind)) return new ForceEntity(object);
-    if (object.kind === "path") return new PathEntity(object);
-    return new GenericEntity(object);
+    return createPhysicsEntity(object);
   }
 
   get(id: string | null | undefined) { return this.objects.find((object) => object.id === id); }
@@ -197,15 +461,15 @@ export class PhysicsScene {
       const object = this.get(id);
       if (!object) continue;
       const entity = this.entity(object);
-      if (object.kind === "vector" && this.isBody(this.get(object.parentId))) (entity as ForceEntity).translateEnd(dx, dy);
+      if (object.kind === "vector" && this.isBody(this.get(object.parentId))) (entity as SegmentEntity).translateEnd(dx, dy);
       else entity.translate(dx, dy);
       if (object.kind === "frame") {
         for (const child of this.descendants(object.id)) this.entity(child).translate(dx, dy);
       } else if (["block", "ball"].includes(object.kind)) {
         for (const force of this.forcesFor(object.id)) this.entity(force).translate(dx, dy);
-        for (const spring of this.springsFor(object.id)) (this.entity(spring) as ForceEntity).translateEnd(dx, dy);
+        for (const spring of this.springsFor(object.id)) (this.entity(spring) as SegmentEntity).translateEnd(dx, dy);
         for (const rope of this.ropesFor(object.id)) {
-          const ropeEntity = this.entity(rope) as ForceEntity;
+          const ropeEntity = this.entity(rope) as SegmentEntity;
           if (rope.sourceId === object.id) {
             rope.x1 = number(rope.x1) + dx;
             rope.y1 = number(rope.y1) + dy;

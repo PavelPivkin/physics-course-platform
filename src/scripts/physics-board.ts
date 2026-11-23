@@ -2,15 +2,21 @@ import { KonvaBoardRenderer } from "./physics/konva-board-renderer";
 import { CollaborationController } from "./physics/collaboration-controller";
 import { BOARD_SETTINGS_KEY, normalizeBoardSettings, physicsEpsilonForLevel, physicsEpsilonLevel, snapVectorEnd } from "./physics/board-settings";
 import { FixedStepClock, PHYSICS_STEP_MS } from "./physics/fixed-step-clock";
+import { MAX_FORMULA_SOURCE_LENGTH, normalizeFormulaSource } from "./physics/formula-model";
+import { FormulaOverlay, renderFormula } from "./physics/formula-overlay";
 import { MatterFrameEngine } from "./physics/matter-frame-engine";
 import { forceRoleForLabel, PhysicsScene, type BoardObject, type Bounds, type ObjectKind, type Point } from "./physics/model";
+import { createDefaultFrame, createPlacementObject, isPlacementTool } from "./physics/object-factory";
 import { SceneHistory } from "./physics/scene-history";
+import { SelectionController } from "./physics/selection-controller";
+import { SnapController, type SnapGuide } from "./physics/snap-controller";
 import { createBoardDocument, readBoardPayload, SCENE_SCHEMA_VERSION, STORAGE_KEY } from "./physics/scene-storage";
 
 const app = document.querySelector<HTMLElement>("[data-board-app]")!;
 const canvas = document.querySelector<HTMLDivElement>("[data-physics-canvas]")!;
+const formulaOverlayRoot = document.querySelector<HTMLElement>("[data-formula-overlay]")!;
 
-if (!app || !canvas) {
+if (!app || !canvas || !formulaOverlayRoot) {
   throw new Error("Physics board root is missing");
 }
 
@@ -20,6 +26,13 @@ const selectionFields = document.querySelector<HTMLElement>("[data-selection-fie
 const selectionSummary = document.querySelector<HTMLElement>("[data-selection-summary]");
 const selectionDelete = document.querySelector<HTMLButtonElement>("[data-selection-fields] [data-action='delete']");
 const labelInput = document.querySelector<HTMLInputElement>("[data-object-label]");
+const labelCaption = document.querySelector<HTMLElement>("[data-object-label-caption]");
+const editFormulaButton = document.querySelector<HTMLButtonElement>("[data-edit-formula]");
+const formulaDialog = document.querySelector<HTMLDialogElement>("[data-formula-dialog]");
+const formulaSourceInput = document.querySelector<HTMLTextAreaElement>("[data-formula-source]");
+const formulaPreview = document.querySelector<HTMLElement>("[data-formula-preview]");
+const saveFormulaButton = document.querySelector<HTMLButtonElement>("[data-save-formula]");
+const formulaSnippetButtons = [...document.querySelectorAll<HTMLButtonElement>("[data-formula-snippet]")];
 const toast = document.querySelector<HTMLElement>("[data-board-toast]");
 const zoomOutput = document.querySelector<HTMLOutputElement>("[data-zoom-value]");
 const statusPill = document.querySelector<HTMLElement>("[data-connection-status]");
@@ -36,8 +49,6 @@ const forceScale = document.querySelector<HTMLSelectElement>("[data-force-scale]
 const simulationState = document.querySelector<HTMLElement>("[data-simulation-state]");
 const gravityInput = document.querySelector<HTMLInputElement>("[data-gravity]");
 const simulationSpeedInput = document.querySelector<HTMLSelectElement>("[data-simulation-speed]");
-const objectTooltip = document.querySelector<HTMLElement>("[data-object-tooltip]");
-const tooltipTitle = document.querySelector<HTMLElement>("[data-tooltip-title]");
 const boardSettingsDialog = document.querySelector<HTMLDialogElement>("[data-board-settings-dialog]");
 const vectorAngleStepInput = document.querySelector<HTMLInputElement>("[data-vector-angle-step]");
 const physicsEpsilonInput = document.querySelector<HTMLInputElement>("[data-physics-epsilon]");
@@ -49,18 +60,16 @@ type TimedPointerPoint = Point & { createdAt: number; strokeId: number };
 
 let objects: BoardObject[] = loadBoard();
 let scene = new PhysicsScene(objects);
-let selectedId: string | null = null;
-let selectedIds = new Set<string>();
+const selection = new SelectionController();
 let activeTool = "select";
 let activeForce = "Fтяж";
 let pointerStart: Point | null = null;
 let draftObject: BoardObject | null = null;
 let placementPreview: BoardObject | null = null;
-let dragOriginal: BoardObject | null = null;
-let dragSceneOriginal: BoardObject[] | null = null;
-let dragMoved = false;
 let selectionBox: { start: Point; end: Point } | null = null;
 const history = new SceneHistory();
+const snapController = new SnapController();
+let snapGuides: SnapGuide[] = [];
 let toastTimer = 0;
 let remoteCursor: Point | null = null;
 let sharedPointer: Point | null = null;
@@ -78,7 +87,6 @@ let simulationSnapshot = "";
 let simulatingFrameId: string | null = null;
 let matterEngine: MatterFrameEngine | null = null;
 const simulationClock = new FixedStepClock();
-let selectedHandle: "start" | "end" | "resize" | null = null;
 let forceUnit = 1;
 let boardSettings = loadBoardSettings();
 let spacePressed = false;
@@ -87,6 +95,8 @@ const touchPoints = new Map<number, { x: number; y: number }>();
 let pinchDistance = 0;
 let pinchCenter: Point | null = null;
 const renderer = new KonvaBoardRenderer(canvas);
+const formulaOverlay = new FormulaOverlay(formulaOverlayRoot);
+let formulaEditingId: string | null = null;
 
 const TASKS = [
   { id: "oge-03", title: "ОГЭ №3 · Невесомость", topic: "Механика", text: "Пакет с водой падает: какие силы действуют на воду?" },
@@ -112,8 +122,8 @@ const collaboration = new CollaborationController({
   onState: (incoming) => {
     objects = new PhysicsScene(normalizeObjects(incoming)).validateForces();
     scene = new PhysicsScene(objects);
-    selectedId = null;
-    selectedIds.clear();
+    selection.clear();
+    snapGuides = [];
     try { localStorage.setItem(STORAGE_KEY, JSON.stringify(createBoardDocument(objects))); } catch {}
     render();
   },
@@ -155,13 +165,14 @@ document.querySelectorAll<HTMLButtonElement>("[data-force]").forEach((button) =>
 document.querySelectorAll<HTMLButtonElement>("[data-formula]").forEach((button, index) => {
   button.addEventListener("click", () => {
     if (!requireEditable()) return;
-    const frame = selectedFrame() || objects.find((object) => object.kind === "frame") || createDefaultFrame();
+    const frame = selectedFrame() || objects.find((object) => object.kind === "frame") || createDefaultFrame(boardCenter(), createId());
     const frameIsNew = !objects.some((object) => object.id === frame.id);
-    const text = button.dataset.formula || "F = ma";
+    const text = normalizeFormulaSource(button.dataset.formula || "F = ma");
+    const formulaId = createId();
     commit(() => {
       if (frameIsNew) objects.push(frame);
       objects.push({
-        id: createId(),
+        id: formulaId,
         kind: "formula",
         x: finite(frame.x) + (index % 2) * 80,
         y: finite(frame.y) - 120 + (index % 4) * 70,
@@ -170,10 +181,10 @@ document.querySelectorAll<HTMLButtonElement>("[data-formula]").forEach((button, 
         parentId: frame.id,
       });
     });
-    selectedId = objects.at(-1)?.id || null;
-    selectedIds = new Set(selectedId ? [selectedId] : []);
+    selection.replace([formulaId]);
     setTool("select");
     render();
+    if (button.hasAttribute("data-formula-custom")) openFormulaEditor(formulaId);
   });
 });
 
@@ -189,21 +200,22 @@ document.querySelectorAll<HTMLButtonElement>("[data-action]").forEach((button) =
 
 document.querySelectorAll<HTMLButtonElement>("[data-object-color]").forEach((button) => {
   button.addEventListener("click", () => {
-    if (!selectedIds.size) return;
+    if (!selection.ids.size) return;
     const color = button.dataset.objectColor || "#ff401c";
     commit(() => {
-      scene.setColor(selectedIds, safeColor(color));
+      scene.setColor(selection.ids, safeColor(color));
       objects = scene.objects;
     });
   });
 });
 
 labelInput?.addEventListener("change", () => {
-  if (!selectedId) return;
+  if (!selection.primaryId) return;
   commit(() => {
-    const object = objects.find((item) => item.id === selectedId);
+    const object = objects.find((item) => item.id === selection.primaryId);
     if (!object) return;
-    if (object.kind === "formula" || object.kind === "text") object.text = labelInput.value.slice(0, 80);
+    if (object.kind === "formula") object.text = normalizeFormulaSource(labelInput.value);
+    else if (object.kind === "text") object.text = labelInput.value.slice(0, 80);
     else {
       object.label = labelInput.value.slice(0, 24);
       if (object.kind === "vector") object.forceRole = forceRoleForLabel(object.label);
@@ -211,19 +223,24 @@ labelInput?.addEventListener("change", () => {
   });
 });
 
-document.querySelectorAll<HTMLInputElement>("[data-tooltip-property]").forEach((input) => {
-  input.addEventListener("change", () => {
-    const object = scene.get(selectedId);
-    const property = input.dataset.tooltipProperty as "w" | "h" | "r";
-    const value = Number(input.value);
-    if (!object || !["block", "ball"].includes(object.kind) || !Number.isFinite(value)) return;
-    commit(() => {
-      if (property === "r" && object.kind === "ball") object.r = clamp(value, 18, 180);
-      if (property === "w" && object.kind === "block") object.w = clamp(value, 20, 1300);
-      if (property === "h" && object.kind === "block") object.h = clamp(value, 20, 900);
-    });
-  });
+editFormulaButton?.addEventListener("click", () => openFormulaEditor(selection.primaryId));
+formulaSourceInput?.addEventListener("input", () => {
+  if (formulaPreview) renderFormula(formulaPreview, formulaSourceInput.value, true);
 });
+formulaSnippetButtons.forEach((button) => button.addEventListener("click", () => {
+  if (!formulaSourceInput) return;
+  insertFormulaSnippet(formulaSourceInput, button.dataset.formulaSnippet || "", button.dataset.formulaPlaceholder || "");
+  if (formulaPreview) renderFormula(formulaPreview, formulaSourceInput.value, true);
+}));
+saveFormulaButton?.addEventListener("click", () => {
+  if (!formulaEditingId || !formulaSourceInput) return;
+  const id = formulaEditingId;
+  if (commit(() => {
+    const formula = objects.find((object) => object.id === id && object.kind === "formula");
+    if (formula) formula.text = normalizeFormulaSource(formulaSourceInput.value);
+  })) formulaDialog?.close();
+});
+formulaDialog?.addEventListener("close", () => { formulaEditingId = null; });
 
 forceScale?.addEventListener("change", () => {
   forceUnit = Number(forceScale.value) || 1;
@@ -313,8 +330,7 @@ document.addEventListener("keydown", (event) => {
   }
   if ((event.metaKey || event.ctrlKey) && key === "a") {
     event.preventDefault();
-    selectedIds = new Set(objects.filter((object) => object.kind !== "frame").map((object) => object.id));
-    selectedId = [...selectedIds].at(-1) || null;
+    selection.replace(objects.filter((object) => object.kind !== "frame").map((object) => object.id));
     render();
     return;
   }
@@ -348,6 +364,7 @@ document.querySelector("[data-connect-room]")?.addEventListener("click", () => {
 document.querySelector("[data-copy-link]")?.addEventListener("click", copyShareLink);
 
 function handlePointerDown(event: PointerEvent) {
+  snapGuides = [];
   if (event.pointerType === "touch") {
     touchPoints.set(event.pointerId, { x: event.clientX, y: event.clientY });
     if (touchPoints.size === 2) {
@@ -379,29 +396,23 @@ function handlePointerDown(event: PointerEvent) {
   const handle = hit.handle || undefined;
 
   if (frameAction) {
-    selectedId = frameAction;
-    selectedIds = new Set([frameAction]);
+    selection.replace([frameAction], frameAction);
     toggleSimulation(frameAction);
     pointerStart = null;
     return;
   }
 
   if (activeTool === "select") {
-    if (event.shiftKey && targetId) {
-      if (selectedIds.has(targetId)) selectedIds.delete(targetId);
-      else selectedIds.add(targetId);
-      selectedId = selectedIds.has(targetId) ? targetId : [...selectedIds].at(-1) || null;
-    } else if (targetId && selectedIds.has(targetId)) {
-      selectedId = targetId;
-    } else {
-      selectedIds = new Set(targetId ? [targetId] : []);
-      selectedId = targetId;
+    selection.selectHit(targetId, event.shiftKey);
+    if (targetId && event.detail >= 2 && scene.get(targetId)?.kind === "formula") {
+      pointerStart = null;
+      render();
+      openFormulaEditor(targetId);
+      if (canvas.hasPointerCapture(event.pointerId)) canvas.releasePointerCapture(event.pointerId);
+      return;
     }
-    selectedHandle = handle || null;
-    dragOriginal = !simulationSceneLocked() && targetId ? structuredClone(objects.find((item) => item.id === targetId) || null) : null;
-    dragSceneOriginal = simulationSceneLocked() ? null : structuredClone(objects);
+    selection.beginDrag(targetId, handle || null, objects, simulationSceneLocked());
     if (!targetId) selectionBox = { start: point, end: point };
-    dragMoved = false;
     render();
     return;
   }
@@ -422,15 +433,14 @@ function handlePointerDown(event: PointerEvent) {
 
   if (activeTool === "frame") {
     commit(() => objects.push({ id: createId(), kind: "frame", color: "#639bf2", label: "Физическая модель", x: point.x, y: point.y, w: 720, h: 460 }));
-    selectedId = objects.at(-1)?.id || null;
-    selectedIds = new Set(selectedId ? [selectedId] : []);
+    selection.replace(objects.at(-1)?.id ? [objects.at(-1)!.id] : []);
     setTool("select");
     render();
     return;
   }
 
   const existingFrame = frameAt(point);
-  const autoFrame = existingFrame ? null : objects.some((object) => object.kind === "frame") ? null : createDefaultFrame(point);
+  const autoFrame = existingFrame ? null : objects.some((object) => object.kind === "frame") ? null : createDefaultFrame(point, createId());
   const frame = existingFrame || autoFrame;
   if (!frame) {
     showToast("Поместите объект внутрь существующего физического фрейма");
@@ -443,8 +453,7 @@ function handlePointerDown(event: PointerEvent) {
     draftObject = { id: createId(), kind: "path", color: "#ffffff", points: [point], parentId: frame.id };
     objects.push(draftObject);
     scene = new PhysicsScene(objects);
-    selectedId = draftObject.id;
-    selectedIds = new Set([draftObject.id]);
+    selection.replace([draftObject.id], draftObject.id);
     render();
     return;
   }
@@ -477,14 +486,14 @@ function handlePointerDown(event: PointerEvent) {
     return;
   }
 
-  if (["block", "ball", "pulley", "text", "surface"].includes(activeTool)) {
+  if (isPlacementTool(activeTool)) {
+    const placementTool = activeTool;
     commit(() => {
       if (autoFrame) objects.push(autoFrame);
-      const object = createPlacementObject(activeTool, point, frame.id);
+      const object = createPlacementObject(placementTool, point, frame.id, createId());
       if (object) objects.push(object);
     });
-    selectedId = objects.at(-1)?.id || null;
-    selectedIds = new Set(selectedId ? [selectedId] : []);
+    selection.replace(objects.at(-1)?.id ? [objects.at(-1)!.id] : []);
     setTool("select");
     render();
   }
@@ -528,24 +537,25 @@ function handlePointerMove(event: PointerEvent) {
   }
   if (!pointerStart) return;
 
-  if (activeTool === "select" && selectionBox && !selectedId) {
+  if (activeTool === "select" && selectionBox && !selection.primaryId) {
     selectionBox.end = point;
     renderSelectionBox();
     return;
   }
 
-  if (activeTool === "select" && selectedId && dragOriginal && dragSceneOriginal) {
+  if (activeTool === "select" && selection.primaryId && selection.dragOriginal && selection.dragSceneOriginal) {
     const dx = point.x - pointerStart.x;
     const dy = point.y - pointerStart.y;
-    if (!dragMoved && Math.hypot(dx, dy) > 2) {
+    if (!selection.moved && Math.hypot(dx, dy) > 2) {
       pushHistory();
-      dragMoved = true;
+      selection.markMoved(Math.hypot(dx, dy));
     }
-    if (dragMoved) {
-      objects = structuredClone(dragSceneOriginal);
+    if (selection.moved) {
+      objects = selection.restoreDragScene() || objects;
       scene = new PhysicsScene(objects);
-      const object = objects.find((item) => item.id === selectedId);
-      if (object && selectedHandle === "end" && ["vector", "spring", "rope"].includes(object.kind)) {
+      const object = objects.find((item) => item.id === selection.primaryId);
+      snapGuides = [];
+      if (object && selection.handle === "end" && ["vector", "spring", "rope"].includes(object.kind)) {
         if (object.kind === "vector") {
           const end = snapVectorEnd({ x: finite(object.x1), y: finite(object.y1) }, point, boardSettings.vectorAngleStep);
           object.x2 = end.x; object.y2 = end.y;
@@ -554,14 +564,17 @@ function handlePointerMove(event: PointerEvent) {
           object.x2 = snap(point.x); object.y2 = snap(point.y);
           if (object.kind === "spring" || object.kind === "rope") object.targetId = undefined;
         }
-      } else if (object && selectedHandle === "start" && ["spring", "rope"].includes(object.kind)) {
+      } else if (object && selection.handle === "start" && ["spring", "rope"].includes(object.kind)) {
         object.x1 = snap(point.x); object.y1 = snap(point.y);
         if (object.kind === "rope") object.sourceId = undefined;
-      } else if (object && selectedHandle === "resize" && ["block", "ball", "frame"].includes(object.kind)) {
-        resizeObject(object, dragOriginal, point, event.shiftKey);
+      } else if (object && selection.handle === "resize") {
+        scene.entity(object).resize({ point, original: selection.dragOriginal, proportional: event.shiftKey });
       } else if (object) {
-        scene.translate(topLevelSelection(), dx, dy);
-        constrainSelectedEntities();
+        const movingIds = selection.topLevel(scene);
+        const snapped = snapController.snapTranslation(scene, movingIds, dx, dy, 8 / renderer.scale);
+        snapGuides = snapped.guides;
+        scene.translate(movingIds, snapped.dx, snapped.dy);
+        if (constrainSelectedEntities()) snapGuides = [];
       }
       render();
       sendBoardState();
@@ -602,11 +615,10 @@ function handlePointerUp(event: PointerEvent) {
   if (!pointerStart) return;
   const point = toBoardPoint(event);
 
-  if (activeTool === "select" && selectionBox && !selectedId) {
+  if (activeTool === "select" && selectionBox && !selection.primaryId) {
     const bounds = normalizedBounds(selectionBox.start, selectionBox.end);
     if (Math.hypot(selectionBox.end.x - selectionBox.start.x, selectionBox.end.y - selectionBox.start.y) > 8) {
-      selectedIds = new Set(scene.inside(bounds).map((object) => object.id));
-      selectedId = [...selectedIds].at(-1) || null;
+      selection.replace(scene.inside(bounds).map((object) => object.id));
     }
     selectionBox = null;
   } else if ((activeTool === "vector" || activeTool === "rope" || activeTool === "spring") && draftObject) {
@@ -630,8 +642,7 @@ function handlePointerUp(event: PointerEvent) {
       if (pendingAutoFrame) objects.push(pendingAutoFrame);
       objects.push(draftObject);
       scene = new PhysicsScene(objects);
-      selectedId = draftObject.id;
-      selectedIds = new Set([draftObject.id]);
+      selection.replace([draftObject.id], draftObject.id);
       saveAndSync();
     }
     pendingAutoFrame = null;
@@ -641,11 +652,11 @@ function handlePointerUp(event: PointerEvent) {
     draftObject = null;
     scene = new PhysicsScene(objects);
     saveAndSync();
-  } else if (activeTool === "select" && dragMoved) {
-    const selected = scene.get(selectedId);
-    if (selected?.kind === "spring" && selectedHandle === "end") attachSpringToNearestBody(selected, point);
-    if (selected?.kind === "rope" && (selectedHandle === "start" || selectedHandle === "end")) {
-      attachRopeEndpoint(selected, point, selectedHandle);
+  } else if (activeTool === "select" && selection.moved) {
+    const selected = scene.get(selection.primaryId);
+    if (selected?.kind === "spring" && selection.handle === "end") attachSpringToNearestBody(selected, point);
+    if (selected?.kind === "rope" && (selection.handle === "start" || selection.handle === "end")) {
+      attachRopeEndpoint(selected, point, selection.handle);
       routeRopeThroughNearestPulley(selected);
     }
     saveAndSync();
@@ -655,21 +666,21 @@ function handlePointerUp(event: PointerEvent) {
   }
 
   pointerStart = null;
-  selectedHandle = null;
-  dragOriginal = null;
-  dragSceneOriginal = null;
-  dragMoved = false;
+  snapGuides = [];
+  selection.endDrag();
   render();
   if (canvas.hasPointerCapture(event.pointerId)) canvas.releasePointerCapture(event.pointerId);
 }
 
 function render() {
   anchorForces();
+  syncFormulaOverlay();
   renderer.render({
     objects,
-    selectedIds,
+    selectedIds: new Set(selection.ids),
     draftObject: draftObject || placementPreview,
     selectionBox,
+    snapGuides,
     localCursor: activeTool === "pointer" ? sharedPointer : null,
     remoteCursor,
     localTrail: visiblePointerTrail(localPointerTrail),
@@ -715,26 +726,19 @@ function normalizedBounds(a: Point, b: Point): Bounds {
   return { left: Math.min(a.x, b.x), top: Math.min(a.y, b.y), right: Math.max(a.x, b.x), bottom: Math.max(a.y, b.y) };
 }
 
-function topLevelSelection() {
-  return [...selectedIds].filter((id) => {
-    const object = scene.get(id);
-    if (!object?.parentId) return true;
-    if (object.kind === "rope" && ((object.sourceId && selectedIds.has(object.sourceId)) || (object.targetId && selectedIds.has(object.targetId)))) return false;
-    if (object.kind === "spring" && object.targetId && selectedIds.has(object.targetId)) return false;
-    return !selectedIds.has(object.parentId) && ![...selectedIds].some((selected) => scene.get(selected)?.kind === "frame" && scene.belongsToFrame(object, selected));
-  });
-}
-
 function constrainSelectedEntities() {
-  for (const id of topLevelSelection()) {
+  let adjusted = false;
+  for (const id of selection.topLevel(scene)) {
     const object = scene.get(id);
     const frame = scene.frameOf(object);
     if (!object || !frame || object.kind === "frame") continue;
     const frameBounds = scene.entity(frame).bounds();
     const entity = scene.entity(object);
     if (object.kind === "vector") {
-      object.x2 = clamp(finite(object.x2), frameBounds.left + 12, frameBounds.right - 12);
-      object.y2 = clamp(finite(object.y2), frameBounds.top + 54, frameBounds.bottom - 12);
+      const before = { x: finite(object.x2), y: finite(object.y2) };
+      object.x2 = clamp(before.x, frameBounds.left + 12, frameBounds.right - 12);
+      object.y2 = clamp(before.y, frameBounds.top + 54, frameBounds.bottom - 12);
+      adjusted ||= object.x2 !== before.x || object.y2 !== before.y;
       continue;
     }
     const bounds = entity.bounds();
@@ -744,6 +748,7 @@ function constrainSelectedEntities() {
     if (bounds.top < frameBounds.top + 48) dy = frameBounds.top + 48 - bounds.top;
     if (bounds.bottom > frameBounds.bottom) dy = frameBounds.bottom - bounds.bottom;
     if (dx || dy) {
+      adjusted = true;
       entity.translate(dx, dy);
       if (["block", "ball"].includes(object.kind)) for (const force of scene.forcesFor(object.id)) scene.entity(force).translate(dx, dy);
     }
@@ -751,11 +756,13 @@ function constrainSelectedEntities() {
       const before = { x: finite(object.x), y: finite(object.y) };
       const next = snapBodyToSurface(object, before);
       const snapDx = next.x - before.x, snapDy = next.y - before.y;
+      adjusted ||= Boolean(snapDx || snapDy);
       object.x = next.x; object.y = next.y;
       if (object.kind === "block") object.angle = next.angle;
       for (const force of scene.forcesFor(object.id)) scene.entity(force).translate(snapDx, snapDy);
     }
   }
+  return adjusted;
 }
 
 function renderPreview() {
@@ -763,8 +770,8 @@ function renderPreview() {
 }
 
 function updateInspector() {
-  const selected = objects.find((item) => item.id === selectedId);
-  const multiple = selectedIds.size > 1;
+  const selected = objects.find((item) => item.id === selection.primaryId);
+  const multiple = selection.ids.size > 1;
   if (selectionEmpty) {
     selectionEmpty.hidden = Boolean(selected);
     selectionEmpty.textContent = "Выберите объект, чтобы изменить подпись и цвет.";
@@ -773,63 +780,36 @@ function updateInspector() {
   document.querySelectorAll<HTMLElement>("[data-single-selection]").forEach((element) => { element.hidden = multiple; });
   if (selectionSummary) {
     selectionSummary.hidden = !multiple;
-    selectionSummary.textContent = multiple ? `Выбрано объектов: ${selectedIds.size}. Можно переместить группу, изменить общий цвет или удалить её.` : "";
+    selectionSummary.textContent = multiple ? `Выбрано объектов: ${selection.ids.size}. Можно переместить группу, изменить общий цвет или удалить её.` : "";
   }
-  if (selectionDelete) selectionDelete.textContent = multiple ? `Удалить выбранные (${selectedIds.size})` : "Удалить объект";
-  if (labelInput && selected) labelInput.value = selected.kind === "formula" || selected.kind === "text" ? selected.text || "" : selected.label || "";
+  if (selectionDelete) selectionDelete.textContent = multiple ? `Удалить выбранные (${selection.ids.size})` : "Удалить объект";
+  if (labelInput && selected) {
+    labelInput.value = selected.kind === "formula" || selected.kind === "text" ? selected.text || "" : selected.label || "";
+    labelInput.maxLength = selected.kind === "formula" ? MAX_FORMULA_SOURCE_LENGTH : selected.kind === "text" ? 80 : 24;
+    labelInput.placeholder = selected.kind === "formula" ? "Например, E_k = \\frac{mv^2}{2}" : selected.kind === "text" ? "Текст на доске" : "Например, Fтяж";
+  }
+  if (labelCaption) labelCaption.textContent = selected?.kind === "formula" ? "Исходник LaTeX" : selected?.kind === "text" ? "Текст" : "Подпись";
+  if (editFormulaButton) editFormulaButton.hidden = multiple || selected?.kind !== "formula";
   if (properties) properties.innerHTML = selected && !multiple ? inspectorFields(selected) : "";
   properties?.querySelectorAll<HTMLInputElement>("[data-property]").forEach((input) => input.addEventListener("change", () => {
-    if (!selectedId) return;
+    if (!selection.primaryId) return;
     commit(() => {
-      const object = objects.find((item) => item.id === selectedId);
+      const object = objects.find((item) => item.id === selection.primaryId);
       if (!object) return;
       const property = input.dataset.property || "";
-      const number = Number(input.value);
-      if (Number.isFinite(number)) {
-        if (property === "velocityX" || property === "velocityY") {
-          object.velocity ||= { x: 0, y: 0 };
-          object.velocity[property === "velocityX" ? "x" : "y"] = number;
-        } else {
-          (object as Record<string, unknown>)[property] = number;
-        }
-        if (object.kind === "surface") {
-          const kinetic = Math.max(0, finite(object.friction));
-          object.staticFriction = Math.max(kinetic, finite(object.staticFriction, kinetic));
-        }
+      if (scene.entity(object).applyNumericProperty(property, Number(input.value))) {
+        constrainSelectedEntities();
       }
     });
   }));
   const frame = selectedFrame();
-  updateObjectTooltip(selected, multiple);
   if (simulationState) simulationState.textContent = simulatingFrameId === frame?.id && simulating ? "идёт" : simulatingFrameId === frame?.id && simulationPaused ? "пауза" : frame ? "готов" : "выберите фрейм";
   setSimulationButtonText(simulatingFrameId === frame?.id && simulating ? "❚❚ Пауза" : simulatingFrameId === frame?.id && simulationPaused ? "▷ Продолжить" : "▷ Запустить выбранный");
   setSimulationStepEnabled(Boolean(frame) && !simulating);
 }
 
-function updateObjectTooltip(selected: BoardObject | undefined, multiple: boolean) {
-  if (!objectTooltip || !selected || multiple || !["block", "ball"].includes(selected.kind)) {
-    if (objectTooltip) objectTooltip.hidden = true;
-    return;
-  }
-  objectTooltip.hidden = false;
-  if (tooltipTitle) tooltipTitle.textContent = selected.kind === "block" ? "Брусок" : "Шар";
-  objectTooltip.querySelectorAll<HTMLElement>("[data-tooltip-field]").forEach((field) => {
-    field.hidden = field.dataset.tooltipField === "r" ? selected.kind !== "ball" : selected.kind !== "block";
-  });
-  objectTooltip.querySelectorAll<HTMLInputElement>("[data-tooltip-property]").forEach((input) => {
-    const property = input.dataset.tooltipProperty as "w" | "h" | "r";
-    input.value = String(finite(selected[property], property === "r" ? 58 : property === "w" ? 170 : 105));
-  });
-  const bounds = scene.entity(selected).bounds();
-  const anchor = renderer.worldToScreen({ x: bounds.right, y: bounds.top });
-  const left = clamp(anchor.x + 14, 8, Math.max(8, canvas.clientWidth - objectTooltip.offsetWidth - 8));
-  const top = clamp(anchor.y - 8, 8, Math.max(8, canvas.clientHeight - objectTooltip.offsetHeight - 8));
-  objectTooltip.style.left = `${left}px`;
-  objectTooltip.style.top = `${top}px`;
-}
-
 function selectedFrame() {
-  return scene.frameOf(scene.get(selectedId));
+  return scene.frameOf(scene.get(selection.primaryId));
 }
 
 function simulationSceneLocked() {
@@ -863,22 +843,9 @@ function setTool(tool: string) {
   }
   activeTool = tool;
   placementPreview = null;
+  snapGuides = [];
   toolButtons.forEach((button) => button.classList.toggle("is-active", button.dataset.tool === tool));
   renderer.setTool(tool);
-}
-
-function isPlacementTool(tool: string) {
-  return ["block", "ball", "pulley", "surface", "text"].includes(tool);
-}
-
-function createPlacementObject(tool: string, point: Point, parentId?: string, id: string = createId()): BoardObject | null {
-  const common = { id, x: point.x, y: point.y, parentId };
-  if (tool === "block") return { ...common, kind: "block", color: "#639bf2", label: "m", w: 170, h: 105, mass: 1, restitution: .15, airResistance: .01, velocity: { x: 0, y: 0 } };
-  if (tool === "ball") return { ...common, kind: "ball", color: "#639bf2", label: "m", r: 58, mass: 1, restitution: .15, airResistance: .01, velocity: { x: 0, y: 0 } };
-  if (tool === "pulley") return { ...common, kind: "pulley", color: "#ff401c", label: "", r: 55, movable: false };
-  if (tool === "surface") return { ...common, kind: "surface", color: "#ffffff", w: 330, angle: 0, friction: 0, staticFriction: 0 };
-  if (tool === "text") return { ...common, kind: "text", color: "#ffffff", text: "подпись" };
-  return null;
 }
 
 function commit(change: () => void) {
@@ -901,8 +868,7 @@ function undo() {
   if (!state) return;
   objects = normalizeObjects(state);
   scene = new PhysicsScene(objects);
-  selectedId = null;
-  selectedIds.clear();
+  selection.clear();
   saveAndSync();
   render();
 }
@@ -913,19 +879,17 @@ function redo() {
   if (!state) return;
   objects = normalizeObjects(state);
   scene = new PhysicsScene(objects);
-  selectedId = null;
-  selectedIds.clear();
+  selection.clear();
   saveAndSync();
   render();
 }
 
 function removeSelected() {
-  if (!selectedIds.size) return;
+  if (!selection.ids.size) return;
   if (!requireEditable()) return;
   commit(() => {
-    objects = scene.remove(selectedIds);
-    selectedId = null;
-    selectedIds.clear();
+    objects = scene.remove(new Set(selection.ids));
+    selection.clear();
   });
 }
 
@@ -934,52 +898,18 @@ function clearBoard() {
   if (!requireEditable()) return;
   commit(() => {
     objects = [];
-    selectedId = null;
-    selectedIds.clear();
+    selection.clear();
     stopSimulation(false);
   });
   showToast("Доска очищена. Отменить можно через Ctrl/⌘ + Z");
 }
 
 function inspectorFields(object: BoardObject) {
-  const fields: [string, string, number, number, number][] = [];
-  const dynamicBody = ["block", "ball"].includes(object.kind) || object.kind === "pulley" && object.movable;
-  if (dynamicBody) fields.push(
-    [object.kind === "pulley" ? "Масса блока, кг" : "Масса, кг", "mass", finite(object.mass, 1), 0.1, 100],
-    ["Скорость vₓ, м/с", "velocityX", finite(object.velocity?.x), -100, 100],
-    ["Скорость vᵧ, м/с", "velocityY", finite(object.velocity?.y), -100, 100],
-    ["Упругость e", "restitution", finite(object.restitution, .15), 0, 1],
-    ["Сопротивление среды", "airResistance", finite(object.airResistance, .01), 0, 1],
-  );
-  if (object.kind === "surface") fields.push(
-    ["Трение скольжения μₖ", "friction", finite(object.friction), 0, 2],
-    ["Трение покоя μₛ", "staticFriction", finite(object.staticFriction, finite(object.friction) * 1.25), 0, 3],
-    ["Угол, °", "angle", finite(object.angle), -75, 75],
-  );
-  if (object.kind === "spring") fields.push(["Жёсткость k, Н/м", "stiffness", finite(object.stiffness, 20), 1, 300], ["Длина покоя, px", "restLength", finite(object.restLength, Math.hypot(finite(object.x2) - finite(object.x1), finite(object.y2) - finite(object.y1))), 1, 1000]);
-  if (object.kind === "rope") fields.push(["Длина нити, px", "restLength", finite(object.restLength, Math.hypot(finite(object.x2) - finite(object.x1), finite(object.y2) - finite(object.y1))), 1, 3000]);
-  if (object.kind === "container") fields.push(["Температура, °C", "temperature", finite(object.temperature, 20), -50, 200]);
-  if (object.kind === "atom") fields.push(["Протоны", "protons", finite(object.protons, 1), 1, 118], ["Нейтроны", "neutrons", finite(object.neutrons, 0), 0, 180], ["Электроны", "electrons", finite(object.electrons, 1), 0, 118]);
-  const decimalProperties = new Set(["friction", "staticFriction", "restitution", "airResistance", "velocityX", "velocityY"]);
-  return fields.map(([label, property, value, min, max]) => `<label class="property-field"><span>${label}</span><input data-property="${property}" type="number" step="${decimalProperties.has(property) ? "0.05" : "1"}" min="${min}" max="${max}" value="${value}" /></label>`).join("");
-}
-
-function resizeObject(object: BoardObject, original: BoardObject, point: Point, proportion: boolean) {
-  const dx = Math.abs(point.x - finite(original.x)) * 2;
-  const dy = Math.abs(point.y - finite(original.y)) * 2;
-  if (object.kind === "ball") object.r = clamp(Math.max(dx, dy) / 2, 18, 180);
-  else {
-    const ratio = finite(original.w, 1) / Math.max(finite(original.h, 1), 1);
-    object.w = clamp(dx, 100, 1300); object.h = clamp(proportion ? object.w / ratio : dy, 70, 900);
-  }
+  return scene.entity(object).inspectorFields().map(({ label, property, value, min, max, step }) => `<label class="property-field"><span>${label}</span><input data-property="${property}" type="number" step="${step}" min="${min}" max="${max}" value="${value}" /></label>`).join("");
 }
 
 function frameAt(point: Point) {
   return objects.find((object) => object.kind === "frame" && Math.abs(point.x - finite(object.x)) < finite(object.w, 720) / 2 && Math.abs(point.y - finite(object.y)) < finite(object.h, 460) / 2);
-}
-
-function createDefaultFrame(point = boardCenter()): BoardObject {
-  return { id: createId(), kind: "frame", color: "#639bf2", label: "Физическая модель", x: point.x, y: point.y, w: 720, h: 460 };
 }
 
 function boardCenter(): Point {
@@ -1042,7 +972,7 @@ function visiblePointerTrail(trail: TimedPointerPoint[]) {
 
 function insertTemplate(template: string) {
   if (!requireEditable()) return;
-  const frame = selectedFrame() || objects.find((item) => item.kind === "frame") || createDefaultFrame();
+  const frame = selectedFrame() || objects.find((item) => item.kind === "frame") || createDefaultFrame(boardCenter(), createId());
   const frameIsNew = !objects.some((object) => object.id === frame.id);
   const x = finite(frame.x), y = finite(frame.y);
   const movablePulleyId = createId();
@@ -1064,8 +994,7 @@ function insertTemplate(template: string) {
     if (frameIsNew) objects.push(frame);
     (presets[template] || []).forEach((preset) => objects.push({ id: createId(), color: "#ffffff", parentId: frame.id, ...preset } as BoardObject));
   });
-  selectedId = objects.at(-1)?.id || null;
-  selectedIds = new Set(selectedId ? [selectedId] : []);
+  selection.replace(objects.at(-1)?.id ? [objects.at(-1)!.id] : []);
 }
 
 function renderTasks() {
@@ -1078,7 +1007,7 @@ function attachTask(taskId: string) {
   if (!requireEditable()) return;
   const task = TASKS.find((item) => item.id === taskId);
   if (!task) return;
-  const frame = selectedFrame() || objects.find((item) => item.kind === "frame") || createDefaultFrame();
+  const frame = selectedFrame() || objects.find((item) => item.kind === "frame") || createDefaultFrame(boardCenter(), createId());
   const frameIsNew = !objects.some((object) => object.id === frame.id);
   commit(() => {
     if (frameIsNew) objects.push(frame);
@@ -1187,8 +1116,7 @@ function toggleSimulation(frameId = selectedFrame()?.id) {
 
 function prepareSimulation(frame: BoardObject) {
   setTool("select");
-  selectedId = frame.id;
-  selectedIds = new Set([frame.id]);
+  selection.replace([frame.id], frame.id);
   simulatingFrameId = frame.id;
   simulationSnapshot = JSON.stringify(objects);
   matterEngine = new MatterFrameEngine(frame, objects, Boolean(gravityInput?.checked), boardSettings.physicsEpsilon);
@@ -1264,7 +1192,39 @@ function syncSimulationObjects() {
 
 function updateZoom() {
   if (zoomOutput) zoomOutput.value = `${Math.round(renderer.scale * 100)}%`;
-  updateObjectTooltip(scene.get(selectedId), selectedIds.size > 1);
+  syncFormulaOverlay();
+}
+
+function syncFormulaOverlay() {
+  formulaOverlay.render(objects, selection.ids, renderer.cameraTransform);
+}
+
+function openFormulaEditor(id: string | null) {
+  if (!id || !formulaDialog || !formulaSourceInput || !formulaPreview) return;
+  if (!requireEditable()) return;
+  const formula = objects.find((object) => object.id === id && object.kind === "formula");
+  if (!formula) return;
+  formulaEditingId = id;
+  formulaSourceInput.value = normalizeFormulaSource(formula.text);
+  renderFormula(formulaPreview, formulaSourceInput.value, true);
+  formulaDialog.showModal();
+  window.setTimeout(() => formulaSourceInput.focus(), 0);
+}
+
+function insertFormulaSnippet(input: HTMLTextAreaElement, snippet: string, placeholder: string) {
+  const start = input.selectionStart ?? input.value.length;
+  const end = input.selectionEnd ?? start;
+  const prefix = input.value.slice(0, start);
+  const suffix = input.value.slice(end);
+  const spacerBefore = prefix && !/\s$/.test(prefix) ? " " : "";
+  const spacerAfter = suffix && !/^\s/.test(suffix) ? " " : "";
+  const insertion = `${spacerBefore}${snippet}${spacerAfter}`;
+  input.value = `${prefix}${insertion}${suffix}`.slice(0, MAX_FORMULA_SOURCE_LENGTH);
+  const placeholderOffset = placeholder ? snippet.indexOf(placeholder) : -1;
+  const selectionStart = start + spacerBefore.length + (placeholderOffset >= 0 ? placeholderOffset : snippet.length);
+  const selectionEnd = placeholderOffset >= 0 ? selectionStart + placeholder.length : selectionStart;
+  input.focus();
+  input.setSelectionRange(selectionStart, selectionEnd);
 }
 
 function saveAndSync() {
@@ -1338,8 +1298,8 @@ function normalizeObjects(value: unknown): BoardObject[] {
       kind: source.kind as ObjectKind,
       color: safeColor(typeof source.color === "string" ? source.color : "#ffffff"),
       label: typeof source.label === "string" ? source.label.slice(0, 24) : undefined,
-      text: typeof source.text === "string" ? source.text.slice(0, 80) : undefined,
-      x: numberOrUndefined(source.x), y: numberOrUndefined(source.y), w: numberOrUndefined(source.w), h: numberOrUndefined(source.h), r: numberOrUndefined(source.r),
+      text: source.kind === "formula" ? normalizeFormulaSource(source.text) : typeof source.text === "string" ? source.text.slice(0, 80) : undefined,
+      x: numberOrUndefined(source.x), y: numberOrUndefined(source.y), w: numberOrUndefined(source.w), h: numberOrUndefined(source.h), r: numberOrUndefined(source.r), scale: numberOrUndefined(source.scale),
       x1: numberOrUndefined(source.x1), y1: numberOrUndefined(source.y1), x2: numberOrUndefined(source.x2), y2: numberOrUndefined(source.y2),
       parentId: typeof source.parentId === "string" ? source.parentId.slice(0, 64) : undefined,
       force: numberOrUndefined(source.force), mass: numberOrUndefined(source.mass), friction: numberOrUndefined(source.friction), staticFriction: numberOrUndefined(source.staticFriction), restitution: numberOrUndefined(source.restitution), airResistance: numberOrUndefined(source.airResistance), angle: numberOrUndefined(source.angle), stiffness: numberOrUndefined(source.stiffness), restLength: numberOrUndefined(source.restLength), temperature: numberOrUndefined(source.temperature), protons: numberOrUndefined(source.protons), neutrons: numberOrUndefined(source.neutrons), electrons: numberOrUndefined(source.electrons),

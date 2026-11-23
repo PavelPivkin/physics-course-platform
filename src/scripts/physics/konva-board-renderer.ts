@@ -1,11 +1,13 @@
 import Konva from "konva";
-import type { BoardObject, BodyTelemetry, Bounds, ComputedForceVector, Point } from "./model";
+import { createPhysicsEntity, type BoardObject, type BodyTelemetry, type Bounds, type ComputedForceVector, type Point } from "./model";
+import type { SnapGuide } from "./snap-controller";
 
 export type BoardRenderState = {
   objects: BoardObject[];
   selectedIds: Set<string>;
   draftObject: BoardObject | null;
   selectionBox: { start: Point; end: Point } | null;
+  snapGuides: SnapGuide[];
   localCursor: Point | null;
   remoteCursor: Point | null;
   localTrail: Array<Point & { opacity: number; breakBefore: boolean }>;
@@ -63,6 +65,7 @@ export class KonvaBoardRenderer {
   }
 
   get scale() { return this.camera.scale; }
+  get cameraTransform() { return { ...this.camera }; }
 
   setTool(tool: string) {
     this.container.dataset.tool = tool;
@@ -76,7 +79,15 @@ export class KonvaBoardRenderer {
     const priority = (object: BoardObject) => object.kind === "frame" ? 0 : object.kind === "rope" ? 1 : object.kind === "pulley" ? 3 : 2;
     const ordered = [...state.objects].sort((a, b) => priority(a) - priority(b));
     for (const object of ordered) this.content.add(this.objectNode(object, state.selectedIds.has(object.id), state.simulatingFrameId));
+    for (const object of ordered.filter((item) => state.selectedIds.has(item.id))) {
+      const point = createPhysicsEntity(object).resizeHandle();
+      if (!point) continue;
+      const handleGroup = new Konva.Group({ objectId: object.id });
+      handleGroup.add(this.handle(point.x, point.y, "resize"));
+      this.content.add(handleGroup);
+    }
     if (state.draftObject) this.content.add(this.objectNode(state.draftObject, false, null, true));
+    for (const guide of state.snapGuides) this.overlay.add(this.snapGuideNode(guide));
     for (const force of state.computedForces) this.overlay.add(this.computedForceNode(force));
     for (const telemetry of state.motionTelemetry) this.overlay.add(this.telemetryNode(telemetry));
     if (state.selectionBox) this.overlay.add(this.marqueeNode(state.selectionBox));
@@ -219,7 +230,6 @@ export class KonvaBoardRenderer {
       group.add(button);
       if (selected) {
         group.add(this.selectionRect(x - w / 2 - 8, y - h / 2 - 8, w + 16, h + 16, 22));
-        group.add(this.handle(x + w / 2, y + h / 2, "resize"));
       }
       return group;
     }
@@ -229,7 +239,7 @@ export class KonvaBoardRenderer {
       body.add(new Konva.Rect({ x: -w / 2, y: -h / 2, width: w, height: h, cornerRadius: 7, fill: "rgba(99,155,242,.14)", stroke: color, strokeWidth: 3 }));
       body.add(new Konva.Circle({ x: 0, y: 0, radius: 6, fill: PALETTE.orange, listening: false }));
       body.add(this.centeredText(0, -32, object.label || "", 22));
-      if (selected) { body.add(this.selectionRect(-w / 2 - 12, -h / 2 - 12, w + 24, h + 24, 8)); body.add(this.handle(w / 2, h / 2, "resize")); }
+      if (selected) body.add(this.selectionRect(-w / 2 - 12, -h / 2 - 12, w + 24, h + 24, 8));
       group.add(body);
       return group;
     }
@@ -238,7 +248,7 @@ export class KonvaBoardRenderer {
       group.add(new Konva.Circle({ x, y, radius: r, fill: "rgba(99,155,242,.14)", stroke: color, strokeWidth: 3 }));
       group.add(new Konva.Circle({ x, y, radius: 6, fill: PALETTE.orange, listening: false }));
       group.add(this.centeredText(x, y - 32, object.label || "", 22));
-      if (selected) { group.add(new Konva.Circle({ x, y, radius: r + 12, stroke: PALETTE.orange, strokeWidth: 2, dash: [8, 6], listening: false })); group.add(this.handle(x + r * .72, y + r * .72, "resize")); }
+      if (selected) group.add(new Konva.Circle({ x, y, radius: r + 12, stroke: PALETTE.orange, strokeWidth: 2, dash: [8, 6], listening: false }));
       return group;
     }
     if (object.kind === "pulley") {
@@ -304,20 +314,23 @@ export class KonvaBoardRenderer {
       return group;
     }
     if (object.kind === "dipole") {
-      group.add(new Konva.Circle({ x: x - 42, y, radius: 30, fill: "rgba(255,64,28,.2)", stroke: PALETTE.orange, strokeWidth: 3 }));
-      group.add(new Konva.Circle({ x: x + 42, y, radius: 30, fill: "rgba(99,155,242,.2)", stroke: PALETTE.blue, strokeWidth: 3 }));
-      group.add(this.centeredText(x - 42, y - 17, "+", 30), this.centeredText(x + 42, y - 17, "−", 30));
-      if (selected) group.add(this.selectionRect(x - 84, y - 42, 168, 84, 8));
+      const scale = finite(object.scale, 1);
+      group.add(new Konva.Circle({ x: x - 42 * scale, y, radius: 30 * scale, fill: "rgba(255,64,28,.2)", stroke: PALETTE.orange, strokeWidth: 3 * scale }));
+      group.add(new Konva.Circle({ x: x + 42 * scale, y, radius: 30 * scale, fill: "rgba(99,155,242,.2)", stroke: PALETTE.blue, strokeWidth: 3 * scale }));
+      group.add(this.centeredText(x - 42 * scale, y - 17 * scale, "+", 30 * scale), this.centeredText(x + 42 * scale, y - 17 * scale, "−", 30 * scale));
+      if (selected) group.add(this.selectionRect(x - 84 * scale, y - 42 * scale, 168 * scale, 84 * scale, 8));
       return group;
     }
     if (object.kind === "atom") {
       this.atomNode(group, object);
-      if (selected) group.add(this.selectionRect(x - 72, y - 72, 144, 176, 8));
+      const scale = finite(object.scale, 1);
+      if (selected) group.add(this.selectionRect(x - 72 * scale, y - 72 * scale, 144 * scale, 176 * scale, 8));
       return group;
     }
     if (object.kind === "orbit") {
       this.orbitNode(group, object);
-      if (selected) group.add(this.selectionRect(x - 112, y - 112, 224, 252, 8));
+      const scale = finite(object.scale, 1);
+      if (selected) group.add(this.selectionRect(x - 112 * scale, y - 112 * scale, 224 * scale, 252 * scale, 8));
       return group;
     }
     if (object.kind === "container") {
@@ -326,25 +339,36 @@ export class KonvaBoardRenderer {
       if (selected) group.add(this.selectionRect(x - w / 2 - 10, y - h / 2 - 10, w + 20, h + 52, 8));
       return group;
     }
+    if (object.kind === "formula") {
+      const bounds = createPhysicsEntity(object).bounds();
+      group.add(new Konva.Rect({
+        x: bounds.left,
+        y: bounds.top,
+        width: bounds.right - bounds.left,
+        height: bounds.bottom - bounds.top,
+        fill: "rgba(0,0,0,.001)",
+      }));
+      return group;
+    }
     const text = object.text || "";
-    const fontSize = object.kind === "formula" ? 40 : 25;
-    group.add(new Konva.Text({ x, y: y - fontSize, text, fill: PALETTE.white, fontFamily: object.kind === "formula" ? "Georgia" : "Rubik", fontStyle: object.kind === "formula" ? "italic" : "normal", fontSize, hitStrokeWidth: 18 }));
+    const fontSize = 25;
+    group.add(new Konva.Text({ x, y: y - fontSize, text, fill: PALETTE.white, fontFamily: "Rubik", fontSize, hitStrokeWidth: 18 }));
     if (selected) group.add(this.selectionRect(x - 12, y - fontSize - 10, Math.max(90, text.length * fontSize * .62), fontSize + 20, 5));
     return group;
   }
 
   private atomNode(group: Konva.Group, object: BoardObject) {
-    const x = finite(object.x), y = finite(object.y), p = finite(object.protons, 1), n = finite(object.neutrons), e = finite(object.electrons, p);
-    group.add(new Konva.Circle({ x, y, radius: 70, fill: "rgba(0,0,0,.001)" }), new Konva.Circle({ x, y, radius: 58, stroke: PALETTE.blue, strokeWidth: 2, dash: [5, 5] }), new Konva.Circle({ x, y, radius: 24, fill: PALETTE.orange }));
-    for (let i = 0; i < Math.min(e, 8); i++) group.add(new Konva.Circle({ x: x + 58 * Math.cos(i / Math.max(e, 1) * Math.PI * 2), y: y + 58 * Math.sin(i / Math.max(e, 1) * Math.PI * 2), radius: 5, fill: PALETTE.blue }));
-    group.add(this.centeredText(x, y + 88, `Z=${p}, A=${p + n}, q=${p - e}`, 16, PALETTE.white));
+    const x = finite(object.x), y = finite(object.y), scale = finite(object.scale, 1), p = finite(object.protons, 1), n = finite(object.neutrons), e = finite(object.electrons, p);
+    group.add(new Konva.Circle({ x, y, radius: 70 * scale, fill: "rgba(0,0,0,.001)" }), new Konva.Circle({ x, y, radius: 58 * scale, stroke: PALETTE.blue, strokeWidth: 2 * scale, dash: [5 * scale, 5 * scale] }), new Konva.Circle({ x, y, radius: 24 * scale, fill: PALETTE.orange }));
+    for (let i = 0; i < Math.min(e, 8); i++) group.add(new Konva.Circle({ x: x + 58 * scale * Math.cos(i / Math.max(e, 1) * Math.PI * 2), y: y + 58 * scale * Math.sin(i / Math.max(e, 1) * Math.PI * 2), radius: 5 * scale, fill: PALETTE.blue }));
+    group.add(this.centeredText(x, y + 88 * scale, `Z=${p}, A=${p + n}, q=${p - e}`, 16 * scale, PALETTE.white));
     return group;
   }
 
   private orbitNode(group: Konva.Group, object: BoardObject) {
-    const x = finite(object.x), y = finite(object.y);
-    group.add(new Konva.Circle({ x, y, radius: 108, fill: "rgba(0,0,0,.001)" }), new Konva.Circle({ x, y, radius: 24, fill: PALETTE.orange }), new Konva.Circle({ x, y, radius: 96, stroke: PALETTE.blue, strokeWidth: 2, dash: [5, 5] }), new Konva.Circle({ x: x + 96, y, radius: 13, fill: PALETTE.blue }));
-    group.add(this.centeredText(x, y + 118, "движение по окружности", 16, PALETTE.white));
+    const x = finite(object.x), y = finite(object.y), scale = finite(object.scale, 1);
+    group.add(new Konva.Circle({ x, y, radius: 108 * scale, fill: "rgba(0,0,0,.001)" }), new Konva.Circle({ x, y, radius: 24 * scale, fill: PALETTE.orange }), new Konva.Circle({ x, y, radius: 96 * scale, stroke: PALETTE.blue, strokeWidth: 2 * scale, dash: [5 * scale, 5 * scale] }), new Konva.Circle({ x: x + 96 * scale, y, radius: 13 * scale, fill: PALETTE.blue }));
+    group.add(this.centeredText(x, y + 118 * scale, "движение по окружности", 16 * scale, PALETTE.white));
     return group;
   }
 
@@ -373,6 +397,19 @@ export class KonvaBoardRenderer {
   private marqueeNode(box: { start: Point; end: Point }) {
     const bounds = normalizeBounds(box.start, box.end);
     return new Konva.Rect({ x: bounds.left, y: bounds.top, width: bounds.right - bounds.left, height: bounds.bottom - bounds.top, fill: "rgba(99,155,242,.12)", stroke: PALETTE.blue, strokeWidth: 2 / this.camera.scale, dash: [7 / this.camera.scale, 5 / this.camera.scale], listening: false });
+  }
+
+  private snapGuideNode(guide: SnapGuide) {
+    const points = guide.axis === "x"
+      ? [guide.position, guide.from, guide.position, guide.to]
+      : [guide.from, guide.position, guide.to, guide.position];
+    return new Konva.Line({
+      points,
+      stroke: guide.source === "object" ? PALETTE.orange : PALETTE.blue,
+      strokeWidth: 1.5 / this.camera.scale,
+      dash: [7 / this.camera.scale, 5 / this.camera.scale],
+      listening: false,
+    });
   }
 
   private computedForceNode(force: ComputedForceVector) {
