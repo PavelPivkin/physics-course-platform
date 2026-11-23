@@ -105,6 +105,19 @@ test("переводит пользовательскую силу из Ньют
   assert.ok(Math.abs(telemetry.resultantForce.x - 2) < 0.04, String(telemetry.resultantForce.x));
 });
 
+test("применяет закон Гука с жёсткостью в Н/м", () => {
+  const frame: BoardObject = { id: "frame", kind: "frame", color: "#fff", x: 300, y: 300, w: 1000, h: 1000 };
+  const body: BoardObject = { id: "body", kind: "block", color: "#fff", x: 364, y: 300, w: 40, h: 40, mass: 1, airResistance: 0, parentId: frame.id };
+  const spring: BoardObject = { id: "spring", kind: "spring", color: "#fff", x1: 300, y1: 300, x2: 364, y2: 300, targetId: body.id, restLength: 32, stiffness: 10, parentId: frame.id };
+  const engine = new MatterFrameEngine(frame, [frame, body, spring], false);
+
+  engine.step(1000 / 60);
+  const telemetry = engine.motionTelemetry()[0];
+
+  assert.ok(Math.abs(telemetry.acceleration.x + 10) < 0.02, String(telemetry.acceleration.x));
+  assert.ok(Math.abs(telemetry.resultantForce.x + 10) < 0.02, String(telemetry.resultantForce.x));
+});
+
 test("подавляет околонулевой шум телеметрии", () => {
   const frame: BoardObject = { id: "frame", kind: "frame", color: "#fff", x: 300, y: 300, w: 1000, h: 1000 };
   const body: BoardObject = { id: "body", kind: "block", color: "#fff", x: 300, y: 300, w: 60, h: 40, mass: 1, airResistance: 0, parentId: frame.id };
@@ -142,13 +155,15 @@ test("возвращает вычисленные реакцию опоры и �
   ];
   const engine = new MatterFrameEngine(frame, objects, true);
 
-  for (let index = 0; index < 90; index += 1) engine.step(16);
+  for (let index = 0; index < 180; index += 1) engine.step(1000 / 60);
   const forces = engine.computedForces();
   const normal = forces.find((force) => force.kind === "normal");
   const friction = forces.find((force) => force.kind === "friction");
 
   assert.ok(normal && normal.direction.y < -0.9 && normal.magnitude > 0);
   assert.ok(friction && friction.direction.x < -0.9 && friction.magnitude > 0);
+  assert.ok(Math.abs(normal.magnitude - 9.81) < 0.05, String(normal.magnitude));
+  assert.ok(Math.abs(friction.magnitude - 2) < 0.05, String(friction.magnitude));
 });
 
 test("сохраняет общую длину нити, проведённой через неподвижный блок", () => {

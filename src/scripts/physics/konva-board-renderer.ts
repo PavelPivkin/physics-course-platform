@@ -376,7 +376,7 @@ export class KonvaBoardRenderer {
   }
 
   private computedForceNode(force: ComputedForceVector) {
-    const length = Math.min(120, 30 + Math.log1p(force.magnitude * 50) * 25);
+    const length = Math.min(120, 30 + Math.log1p(force.magnitude) * 28);
     const directionLength = Math.hypot(force.direction.x, force.direction.y) || 1;
     const end = {
       x: force.origin.x + force.direction.x / directionLength * length,
@@ -398,7 +398,7 @@ export class KonvaBoardRenderer {
       y: end.y - 30,
       width: 140,
       align: "center",
-      text: force.kind === "normal" ? "N · расч." : "Fтр · расч.",
+      text: `${force.kind === "normal" ? "N" : "Fтр"} = ${formatNumber(force.magnitude)} Н · расч.`,
       fill: PALETTE.white,
       fontFamily: "Georgia",
       fontStyle: "italic",
