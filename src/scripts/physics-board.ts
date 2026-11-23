@@ -1,6 +1,7 @@
 import { KonvaBoardRenderer } from "./physics/konva-board-renderer";
 import { CollaborationController } from "./physics/collaboration-controller";
 import { BOARD_SETTINGS_KEY, normalizeBoardSettings, physicsEpsilonForLevel, physicsEpsilonLevel, snapVectorEnd } from "./physics/board-settings";
+import { FixedStepClock, PHYSICS_STEP_MS } from "./physics/fixed-step-clock";
 import { MatterFrameEngine } from "./physics/matter-frame-engine";
 import { PhysicsScene, type BoardObject, type Bounds, type ObjectKind, type Point } from "./physics/model";
 import { SceneHistory } from "./physics/scene-history";
@@ -32,6 +33,7 @@ const taskResults = document.querySelector<HTMLElement>("[data-task-results]");
 const forceScale = document.querySelector<HTMLSelectElement>("[data-force-scale]");
 const simulationState = document.querySelector<HTMLElement>("[data-simulation-state]");
 const gravityInput = document.querySelector<HTMLInputElement>("[data-gravity]");
+const simulationSpeedInput = document.querySelector<HTMLSelectElement>("[data-simulation-speed]");
 const objectTooltip = document.querySelector<HTMLElement>("[data-object-tooltip]");
 const tooltipTitle = document.querySelector<HTMLElement>("[data-tooltip-title]");
 const boardSettingsDialog = document.querySelector<HTMLDialogElement>("[data-board-settings-dialog]");
@@ -70,10 +72,10 @@ let pendingAutoFrame: BoardObject | null = null;
 let simulating = false;
 let simulationPaused = false;
 let simulationFrame = 0;
-let simulationLast = 0;
 let simulationSnapshot = "";
 let simulatingFrameId: string | null = null;
 let matterEngine: MatterFrameEngine | null = null;
+const simulationClock = new FixedStepClock();
 let selectedHandle: "start" | "end" | "resize" | null = null;
 let forceUnit = 1;
 let boardSettings = loadBoardSettings();
@@ -99,6 +101,7 @@ if (signalInput) {
 }
 if (vectorAngleStepInput) vectorAngleStepInput.value = String(boardSettings.vectorAngleStep);
 if (physicsEpsilonInput) physicsEpsilonInput.value = String(physicsEpsilonLevel(boardSettings.physicsEpsilon));
+if (simulationSpeedInput) simulationSpeedInput.value = String(boardSettings.simulationSpeed);
 renderPhysicsEpsilonSetting();
 
 const collaboration = new CollaborationController({
@@ -245,6 +248,12 @@ physicsEpsilonInput?.addEventListener("change", () => {
   try { localStorage.setItem(BOARD_SETTINGS_KEY, JSON.stringify(boardSettings)); } catch {}
   showToast(`Физическая погрешность: ${formatPhysicsEpsilon(boardSettings.physicsEpsilon)}`);
 });
+simulationSpeedInput?.addEventListener("change", () => {
+  boardSettings = normalizeBoardSettings({ ...boardSettings, simulationSpeed: Number(simulationSpeedInput.value) });
+  simulationSpeedInput.value = String(boardSettings.simulationSpeed);
+  try { localStorage.setItem(BOARD_SETTINGS_KEY, JSON.stringify(boardSettings)); } catch {}
+  showToast(`Скорость симуляции: ${formatSimulationSpeed(boardSettings.simulationSpeed)}`);
+});
 taskSearch?.addEventListener("input", renderTasks);
 taskResults?.addEventListener("click", (event) => {
   const task = (event.target as HTMLElement).closest<HTMLButtonElement>("[data-task-id]");
@@ -254,6 +263,7 @@ taskResults?.addEventListener("click", (event) => {
 document.querySelectorAll<HTMLButtonElement>("[data-simulation]").forEach((button) => {
   button.addEventListener("click", () => {
     if (button.dataset.simulation === "toggle") toggleSimulation();
+    else if (button.dataset.simulation === "step") advanceSimulationStep();
     else resetSimulation();
   });
 });
@@ -775,6 +785,7 @@ function updateInspector() {
   updateObjectTooltip(selected, multiple);
   if (simulationState) simulationState.textContent = simulatingFrameId === frame?.id && simulating ? "идёт" : simulatingFrameId === frame?.id && simulationPaused ? "пауза" : frame ? "готов" : "выберите фрейм";
   setSimulationButtonText(simulatingFrameId === frame?.id && simulating ? "❚❚ Пауза" : simulatingFrameId === frame?.id && simulationPaused ? "▷ Продолжить" : "▷ Запустить выбранный");
+  setSimulationStepEnabled(Boolean(frame) && !simulating);
 }
 
 function updateObjectTooltip(selected: BoardObject | undefined, multiple: boolean) {
@@ -1089,7 +1100,9 @@ function toggleSimulation(frameId = selectedFrame()?.id) {
     simulating = false;
     simulationPaused = true;
     cancelAnimationFrame(simulationFrame);
+    simulationClock.reset();
     setSimulationButtonText("▷ Продолжить");
+    setSimulationStepEnabled(true);
     if (simulationState) simulationState.textContent = "пауза";
     render();
     return;
@@ -1097,8 +1110,9 @@ function toggleSimulation(frameId = selectedFrame()?.id) {
   if (simulationPaused && simulatingFrameId === frame.id && matterEngine) {
     simulating = true;
     simulationPaused = false;
-    simulationLast = performance.now();
+    simulationClock.reset(performance.now());
     setSimulationButtonText("❚❚ Пауза");
+    setSimulationStepEnabled(false);
     if (simulationState) simulationState.textContent = "идёт";
     simulationFrame = requestAnimationFrame(stepSimulation);
     render();
@@ -1106,17 +1120,46 @@ function toggleSimulation(frameId = selectedFrame()?.id) {
   }
   if (simulating) stopSimulation(false);
   if (simulationPaused) stopSimulation(false);
-  selectedId = frame.id;
-  selectedIds = new Set([frame.id]);
+  prepareSimulation(frame);
   simulating = true;
   simulationPaused = false;
-  simulatingFrameId = frame.id;
-  simulationSnapshot = JSON.stringify(objects);
-  simulationLast = performance.now();
-  matterEngine = new MatterFrameEngine(frame, objects, Boolean(gravityInput?.checked), boardSettings.physicsEpsilon);
+  simulationClock.reset(performance.now());
   setSimulationButtonText("❚❚ Пауза");
+  setSimulationStepEnabled(false);
   if (simulationState) simulationState.textContent = "идёт";
   simulationFrame = requestAnimationFrame(stepSimulation);
+  render();
+}
+
+function prepareSimulation(frame: BoardObject) {
+  selectedId = frame.id;
+  selectedIds = new Set([frame.id]);
+  simulatingFrameId = frame.id;
+  simulationSnapshot = JSON.stringify(objects);
+  matterEngine = new MatterFrameEngine(frame, objects, Boolean(gravityInput?.checked), boardSettings.physicsEpsilon);
+  simulationClock.reset();
+}
+
+function advanceSimulationStep(frameId = selectedFrame()?.id) {
+  const frame = scene.get(frameId);
+  if (!frame || frame.kind !== "frame") {
+    showToast("Выберите конкретный фрейм или тело внутри него");
+    return;
+  }
+  if (simulating) {
+    showToast("Сначала поставьте симуляцию на паузу");
+    return;
+  }
+  if (!simulationPaused || simulatingFrameId !== frame.id || !matterEngine) {
+    if (simulationPaused) stopSimulation(false);
+    prepareSimulation(frame);
+  }
+  simulationPaused = true;
+  matterEngine?.step(PHYSICS_STEP_MS);
+  syncSimulationObjects();
+  setSimulationButtonText("▷ Продолжить");
+  setSimulationStepEnabled(true);
+  if (simulationState) simulationState.textContent = "пауза · 1 шаг";
   render();
 }
 
@@ -1124,6 +1167,7 @@ function stopSimulation(reset: boolean) {
   simulating = false;
   simulationPaused = false;
   cancelAnimationFrame(simulationFrame);
+  simulationClock.reset();
   matterEngine = null;
   if (reset && simulationSnapshot) {
     objects = normalizeObjects(JSON.parse(simulationSnapshot));
@@ -1143,15 +1187,24 @@ function setSimulationButtonText(text: string) {
   document.querySelectorAll<HTMLButtonElement>("[data-simulation='toggle']").forEach((button) => button.textContent = text);
 }
 
+function setSimulationStepEnabled(enabled: boolean) {
+  document.querySelectorAll<HTMLButtonElement>("[data-simulation='step']").forEach((button) => { button.disabled = !enabled; });
+}
+
 function stepSimulation(now: number) {
   if (!simulating || !matterEngine || !simulatingFrameId) return;
-  matterEngine.step(now - simulationLast);
-  simulationLast = now;
+  const steps = simulationClock.consume(now, boardSettings.simulationSpeed);
+  for (let index = 0; index < steps; index += 1) matterEngine.step(PHYSICS_STEP_MS);
+  if (steps > 0) syncSimulationObjects();
+  render();
+  simulationFrame = requestAnimationFrame(stepSimulation);
+}
+
+function syncSimulationObjects() {
+  if (!matterEngine) return;
   for (const moved of matterEngine.sync()) {
     for (const force of scene.forcesFor(moved.object.id)) scene.entity(force).translate(moved.dx, moved.dy);
   }
-  render();
-  simulationFrame = requestAnimationFrame(stepSimulation);
 }
 
 function updateZoom() {
@@ -1186,6 +1239,10 @@ function formatPhysicsEpsilon(epsilon: number) {
   if (epsilon === 1) return "Большая · 1";
   if (epsilon === 1e-3) return "Нормальная · 10⁻³";
   return "Малая · 10⁻⁶";
+}
+
+function formatSimulationSpeed(speed: number) {
+  return `${String(speed).replace(".", ",")}×`;
 }
 
 function loadBoard() {

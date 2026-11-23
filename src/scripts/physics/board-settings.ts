@@ -2,24 +2,29 @@ import type { Point } from "./model";
 
 export const BOARD_SETTINGS_KEY = "physics-board-settings";
 export const PHYSICS_EPSILON_LEVELS = [1e-6, 1e-3, 1] as const;
+export const SIMULATION_SPEEDS = [0.25, 0.5, 1, 2] as const;
 
 export type BoardSettings = {
   vectorAngleStep: number;
   physicsEpsilon: number;
+  simulationSpeed: number;
 };
 
 export const DEFAULT_BOARD_SETTINGS: BoardSettings = {
   vectorAngleStep: 5,
   physicsEpsilon: PHYSICS_EPSILON_LEVELS[0],
+  simulationSpeed: 1,
 };
 
 export function normalizeBoardSettings(value: unknown): BoardSettings {
   const source = value && typeof value === "object" ? value as Record<string, unknown> : {};
   const rawStep = typeof source.vectorAngleStep === "number" ? source.vectorAngleStep : DEFAULT_BOARD_SETTINGS.vectorAngleStep;
   const rawEpsilon = typeof source.physicsEpsilon === "number" && source.physicsEpsilon > 0 ? source.physicsEpsilon : DEFAULT_BOARD_SETTINGS.physicsEpsilon;
+  const rawSpeed = typeof source.simulationSpeed === "number" ? source.simulationSpeed : DEFAULT_BOARD_SETTINGS.simulationSpeed;
   return {
     vectorAngleStep: Math.round(Math.min(90, Math.max(1, rawStep))),
     physicsEpsilon: PHYSICS_EPSILON_LEVELS[physicsEpsilonLevel(rawEpsilon)],
+    simulationSpeed: SIMULATION_SPEEDS.reduce((best, candidate) => Math.abs(candidate - rawSpeed) < Math.abs(best - rawSpeed) ? candidate : best, SIMULATION_SPEEDS[0]),
   };
 }
 

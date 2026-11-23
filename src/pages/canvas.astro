@@ -158,7 +158,8 @@ const homeUrl = import.meta.env.BASE_URL.replace(/\/?$/, "/");
 
       <section class="panel-section simulation-section">
         <div class="panel-heading"><p>Симуляция фрейма</p><span data-simulation-state>выберите фрейм</span></div>
-        <div class="simulation-actions"><button type="button" data-simulation="toggle">▷ Запустить</button><button type="button" data-simulation="reset">↺ Сброс</button></div>
+        <div class="simulation-actions"><button type="button" data-simulation="toggle">▷ Запустить</button><button type="button" data-simulation="step" title="Один физический шаг" disabled>+ Δt</button><button type="button" data-simulation="reset">↺ Сброс</button></div>
+        <label class="simulation-speed-field"><span>Скорость времени</span><select data-simulation-speed><option value="0.25">0,25×</option><option value="0.5">0,5×</option><option value="1" selected>1×</option><option value="2">2×</option></select></label>
         <label class="toggle-field"><input type="checkbox" data-gravity checked /> <span>Сила тяжести</span></label>
         <p class="panel-hint" data-simulation-hint>Выберите фрейм или тело внутри него. Одновременно запускается только выбранный фрейм.</p>
       </section>
@@ -215,7 +216,10 @@ const homeUrl = import.meta.env.BASE_URL.replace(/\/?$/, "/");
         <button type="button" data-zoom="in" aria-label="Увеличить">+</button>
         <button type="button" data-zoom="fit" aria-label="Показать всю доску">⌂</button>
       </div>
-      <button class="mobile-simulation" type="button" data-simulation="toggle" aria-label="Запустить или остановить симуляцию">▷ Симуляция</button>
+      <div class="mobile-simulation-controls">
+        <button class="mobile-simulation" type="button" data-simulation="toggle" aria-label="Запустить или остановить симуляцию">▷ Симуляция</button>
+        <button class="mobile-simulation-step" type="button" data-simulation="step" aria-label="Выполнить один шаг симуляции" disabled>+ Δt</button>
+      </div>
     </section>
 
     <dialog class="collaboration-dialog" data-collaboration-dialog>

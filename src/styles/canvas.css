@@ -359,8 +359,11 @@
 .palette-grid { display: grid; grid-template-columns: 1fr 1fr; gap: .45rem; }
 .palette-grid button, .simulation-actions button { border: 1px solid var(--board-line); border-radius: .25rem; background: var(--board-surface); color: var(--white); padding: .55rem; font: inherit; font-size: .7rem; line-height: 1.25; cursor: pointer; }
 .palette-grid button:hover, .simulation-actions button:hover { border-color: var(--light-blue); color: var(--light-blue); }
-.simulation-actions { display: grid; grid-template-columns: 1fr 1fr; gap: .45rem; margin-bottom: .85rem; }
+.simulation-actions { display: grid; grid-template-columns: 1.4fr .75fr 1fr; gap: .45rem; margin-bottom: .65rem; }
 .simulation-actions button:first-child { border-color: var(--orange); color: var(--orange-text); }
+.simulation-actions button:disabled, .mobile-simulation-step:disabled { opacity: .42; cursor: not-allowed; }
+.simulation-speed-field { display: grid; grid-template-columns: 1fr auto; align-items: center; gap: .5rem; margin-bottom: .7rem; color: var(--board-muted); font-size: .67rem; }
+.simulation-speed-field select { min-height: 2rem; border: 1px solid var(--board-line); border-radius: .2rem; background: var(--board-surface); color: var(--white); padding: .25rem .45rem; font: inherit; }
 .toggle-field { display: flex; align-items: center; gap: .5rem; text-transform: none; letter-spacing: normal; }
 
 .force-grid {
@@ -479,7 +482,7 @@
   background: var(--board-surface);
 }
 
-.mobile-simulation { display: none; }
+.mobile-simulation-controls { display: none; }
 
 .zoom-controls button {
   width: 2.4rem;
@@ -835,12 +838,17 @@
     bottom: 0.7rem;
   }
 
-  .mobile-simulation {
+  .mobile-simulation-controls {
     position: absolute;
     z-index: 4;
     top: .65rem;
     right: .65rem;
-    display: block;
+    display: flex;
+    gap: .35rem;
+  }
+
+  .mobile-simulation,
+  .mobile-simulation-step {
     min-height: 2.3rem;
     border: 1px solid var(--orange);
     border-radius: .25rem;
@@ -850,4 +858,6 @@
     font: inherit;
     font-size: .68rem;
   }
+
+  .mobile-simulation-step { border-color: var(--board-line); color: var(--white); }
 }

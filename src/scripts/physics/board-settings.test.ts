@@ -21,6 +21,13 @@ test("привязывает физическую погрешность к тр
   assert.equal(normalizeBoardSettings({ physicsEpsilon: 0.8 }).physicsEpsilon, 1);
 });
 
+test("привязывает скорость симуляции к поддерживаемым значениям", () => {
+  assert.equal(DEFAULT_BOARD_SETTINGS.simulationSpeed, 1);
+  assert.equal(normalizeBoardSettings({ simulationSpeed: 0.4 }).simulationSpeed, 0.5);
+  assert.equal(normalizeBoardSettings({ simulationSpeed: 1.8 }).simulationSpeed, 2);
+  assert.equal(normalizeBoardSettings({ simulationSpeed: 100 }).simulationSpeed, 2);
+});
+
 test("привязывает направление вектора к заданному угловому шагу", () => {
   const end = snapVectorEnd({ x: 0, y: 0 }, { x: 100, y: 17.6 }, 5, 0);
   const angle = Math.atan2(end.y, end.x) * 180 / Math.PI;
