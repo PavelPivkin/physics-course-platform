@@ -200,6 +200,13 @@
   color: var(--white);
 }
 
+.tool-button:disabled,
+.board-app button:disabled,
+.board-app input:disabled {
+  opacity: .42;
+  cursor: not-allowed;
+}
+
 .tool-button.is-active {
   border-color: var(--orange);
 }

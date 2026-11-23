@@ -3,7 +3,7 @@ import { CollaborationController } from "./physics/collaboration-controller";
 import { BOARD_SETTINGS_KEY, normalizeBoardSettings, physicsEpsilonForLevel, physicsEpsilonLevel, snapVectorEnd } from "./physics/board-settings";
 import { FixedStepClock, PHYSICS_STEP_MS } from "./physics/fixed-step-clock";
 import { MatterFrameEngine } from "./physics/matter-frame-engine";
-import { PhysicsScene, type BoardObject, type Bounds, type ObjectKind, type Point } from "./physics/model";
+import { forceRoleForLabel, PhysicsScene, type BoardObject, type Bounds, type ObjectKind, type Point } from "./physics/model";
 import { SceneHistory } from "./physics/scene-history";
 import { createBoardDocument, readBoardPayload, SCENE_SCHEMA_VERSION, STORAGE_KEY } from "./physics/scene-storage";
 
@@ -154,6 +154,7 @@ document.querySelectorAll<HTMLButtonElement>("[data-force]").forEach((button) =>
 
 document.querySelectorAll<HTMLButtonElement>("[data-formula]").forEach((button, index) => {
   button.addEventListener("click", () => {
+    if (!requireEditable()) return;
     const frame = selectedFrame() || objects.find((object) => object.kind === "frame") || createDefaultFrame();
     const frameIsNew = !objects.some((object) => object.id === frame.id);
     const text = button.dataset.formula || "F = ma";
@@ -203,7 +204,10 @@ labelInput?.addEventListener("change", () => {
     const object = objects.find((item) => item.id === selectedId);
     if (!object) return;
     if (object.kind === "formula" || object.kind === "text") object.text = labelInput.value.slice(0, 80);
-    else object.label = labelInput.value.slice(0, 24);
+    else {
+      object.label = labelInput.value.slice(0, 24);
+      if (object.kind === "vector") object.forceRole = forceRoleForLabel(object.label);
+    }
   });
 });
 
@@ -394,8 +398,8 @@ function handlePointerDown(event: PointerEvent) {
       selectedId = targetId;
     }
     selectedHandle = handle || null;
-    dragOriginal = targetId ? structuredClone(objects.find((item) => item.id === targetId) || null) : null;
-    dragSceneOriginal = structuredClone(objects);
+    dragOriginal = !simulationSceneLocked() && targetId ? structuredClone(objects.find((item) => item.id === targetId) || null) : null;
+    dragSceneOriginal = simulationSceneLocked() ? null : structuredClone(objects);
     if (!targetId) selectionBox = { start: point, end: point };
     dragMoved = false;
     render();
@@ -408,6 +412,11 @@ function handlePointerDown(event: PointerEvent) {
     appendPointerTrail("local", point, localPointerStroke);
     renderPointer();
     sendCursor(point, true, true);
+    return;
+  }
+
+  if (!requireEditable()) {
+    pointerStart = null;
     return;
   }
 
@@ -454,6 +463,7 @@ function handlePointerDown(event: PointerEvent) {
       kind: activeTool,
       color: activeTool === "vector" ? "#ffffff" : activeTool === "rope" ? "#639bf2" : "#ff401c",
       label: activeTool === "vector" ? activeForce : undefined,
+      forceRole: activeTool === "vector" ? forceRoleForLabel(activeForce) : undefined,
       x1: start.x,
       y1: start.y,
       x2: point.x,
@@ -670,6 +680,7 @@ function render() {
   });
   renderer.setTool(activeTool);
   updateInspector();
+  updateEditingAvailability();
 }
 
 function anchorForces() {
@@ -821,7 +832,35 @@ function selectedFrame() {
   return scene.frameOf(scene.get(selectedId));
 }
 
+function simulationSceneLocked() {
+  return Boolean(matterEngine);
+}
+
+function isInspectionTool(tool: string) {
+  return ["select", "pan", "pointer"].includes(tool);
+}
+
+function requireEditable() {
+  if (!simulationSceneLocked()) return true;
+  showToast("Сбросьте симуляцию перед редактированием сцены");
+  render();
+  return false;
+}
+
+function updateEditingAvailability() {
+  const locked = simulationSceneLocked();
+  app.dataset.simulationLocked = String(locked);
+  toolButtons.forEach((button) => { button.disabled = locked && !isInspectionTool(button.dataset.tool || ""); });
+  document.querySelectorAll<HTMLButtonElement>("[data-action], [data-force], [data-formula], [data-template], [data-open-tasks]").forEach((button) => { button.disabled = locked; });
+  selectionFields?.querySelectorAll<HTMLInputElement | HTMLButtonElement>("input, button").forEach((control) => { control.disabled = locked; });
+  if (gravityInput) gravityInput.disabled = locked;
+}
+
 function setTool(tool: string) {
+  if (simulationSceneLocked() && !isInspectionTool(tool)) {
+    showToast("Сбросьте симуляцию перед редактированием сцены");
+    return;
+  }
   activeTool = tool;
   placementPreview = null;
   toolButtons.forEach((button) => button.classList.toggle("is-active", button.dataset.tool === tool));
@@ -843,11 +882,13 @@ function createPlacementObject(tool: string, point: Point, parentId?: string, id
 }
 
 function commit(change: () => void) {
+  if (!requireEditable()) return false;
   pushHistory();
   change();
   scene = new PhysicsScene(objects);
   saveAndSync();
   render();
+  return true;
 }
 
 function pushHistory() {
@@ -855,6 +896,7 @@ function pushHistory() {
 }
 
 function undo() {
+  if (!requireEditable()) return;
   const state = history.undo(objects);
   if (!state) return;
   objects = normalizeObjects(state);
@@ -866,6 +908,7 @@ function undo() {
 }
 
 function redo() {
+  if (!requireEditable()) return;
   const state = history.redo(objects);
   if (!state) return;
   objects = normalizeObjects(state);
@@ -878,6 +921,7 @@ function redo() {
 
 function removeSelected() {
   if (!selectedIds.size) return;
+  if (!requireEditable()) return;
   commit(() => {
     objects = scene.remove(selectedIds);
     selectedId = null;
@@ -887,6 +931,7 @@ function removeSelected() {
 
 function clearBoard() {
   if (!objects.length) return;
+  if (!requireEditable()) return;
   commit(() => {
     objects = [];
     selectedId = null;
@@ -996,6 +1041,7 @@ function visiblePointerTrail(trail: TimedPointerPoint[]) {
 }
 
 function insertTemplate(template: string) {
+  if (!requireEditable()) return;
   const frame = selectedFrame() || objects.find((item) => item.kind === "frame") || createDefaultFrame();
   const frameIsNew = !objects.some((object) => object.id === frame.id);
   const x = finite(frame.x), y = finite(frame.y);
@@ -1029,6 +1075,7 @@ function renderTasks() {
 }
 
 function attachTask(taskId: string) {
+  if (!requireEditable()) return;
   const task = TASKS.find((item) => item.id === taskId);
   if (!task) return;
   const frame = selectedFrame() || objects.find((item) => item.kind === "frame") || createDefaultFrame();
@@ -1139,6 +1186,7 @@ function toggleSimulation(frameId = selectedFrame()?.id) {
 }
 
 function prepareSimulation(frame: BoardObject) {
+  setTool("select");
   selectedId = frame.id;
   selectedIds = new Set([frame.id]);
   simulatingFrameId = frame.id;
@@ -1268,8 +1316,8 @@ function demoObjects(): BoardObject[] {
   return [
     { id: frameId, kind: "frame", color: "#639bf2", label: "Схема сил", x: 800, y: 470, w: 1220, h: 650 },
     { id: blockId, kind: "block", color: "#639bf2", label: "m", x: 470, y: 480, w: 190, h: 115, parentId: frameId, mass: 1, velocity: { x: 0, y: 0 } },
-    { id: createId(), kind: "vector", color: "#ffffff", label: "Fтяж", x1: 470, y1: 480, x2: 470, y2: 650, parentId: blockId, force: 5.3 },
-    { id: createId(), kind: "vector", color: "#ffffff", label: "N", x1: 470, y1: 480, x2: 470, y2: 320, parentId: blockId, force: 5 },
+    { id: createId(), kind: "vector", color: "#ffffff", label: "Fтяж", forceRole: "gravity", x1: 470, y1: 480, x2: 470, y2: 650, parentId: blockId, force: 5.3 },
+    { id: createId(), kind: "vector", color: "#ffffff", label: "N", forceRole: "external", x1: 470, y1: 480, x2: 470, y2: 320, parentId: blockId, force: 5 },
     { id: createId(), kind: "surface", color: "#ffffff", x: 470, y: 600, w: 350, friction: .2, staticFriction: .3, parentId: frameId },
     { id: createId(), kind: "pulley", color: "#ff401c", x: 1030, y: 280, r: 58, parentId: frameId },
     { id: createId(), kind: "ball", color: "#639bf2", label: "m₂", x: 1030, y: 570, r: 52, parentId: frameId, mass: 1, velocity: { x: 0, y: 0 } },
@@ -1295,6 +1343,7 @@ function normalizeObjects(value: unknown): BoardObject[] {
       x1: numberOrUndefined(source.x1), y1: numberOrUndefined(source.y1), x2: numberOrUndefined(source.x2), y2: numberOrUndefined(source.y2),
       parentId: typeof source.parentId === "string" ? source.parentId.slice(0, 64) : undefined,
       force: numberOrUndefined(source.force), mass: numberOrUndefined(source.mass), friction: numberOrUndefined(source.friction), staticFriction: numberOrUndefined(source.staticFriction), restitution: numberOrUndefined(source.restitution), airResistance: numberOrUndefined(source.airResistance), angle: numberOrUndefined(source.angle), stiffness: numberOrUndefined(source.stiffness), restLength: numberOrUndefined(source.restLength), temperature: numberOrUndefined(source.temperature), protons: numberOrUndefined(source.protons), neutrons: numberOrUndefined(source.neutrons), electrons: numberOrUndefined(source.electrons),
+      forceRole: source.kind === "vector" && source.forceRole === "gravity" ? "gravity" : source.kind === "vector" ? forceRoleForLabel(typeof source.label === "string" ? source.label : undefined) : undefined,
       sourceId: typeof source.sourceId === "string" ? source.sourceId.slice(0, 64) : undefined,
       targetId: typeof source.targetId === "string" ? source.targetId.slice(0, 64) : undefined,
       pulleyId: typeof source.pulleyId === "string" ? source.pulleyId.slice(0, 64) : undefined,

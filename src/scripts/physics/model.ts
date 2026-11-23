@@ -2,7 +2,13 @@ export type Point = { x: number; y: number };
 export type Bounds = { left: number; top: number; right: number; bottom: number };
 export type ComputedForceVector = { bodyId: string; kind: "normal" | "friction"; origin: Point; direction: Point; magnitude: number };
 export type BodyTelemetry = { bodyId: string; origin: Point; velocity: Point; acceleration: Point; resultantForce: Point };
+export type ForceRole = "external" | "gravity";
 export type ObjectKind = "frame" | "block" | "ball" | "pulley" | "vector" | "rope" | "path" | "formula" | "text" | "surface" | "spring" | "dipole" | "atom" | "orbit" | "container";
+
+export function forceRoleForLabel(label: string | undefined): ForceRole {
+  const normalized = (label || "").toLowerCase().replace(/[\s_{}]/g, "");
+  return normalized === "fтяж" || normalized === "fт" ? "gravity" : "external";
+}
 
 export type BoardObject = {
   id: string;
@@ -22,6 +28,7 @@ export type BoardObject = {
   text?: string;
   parentId?: string;
   force?: number;
+  forceRole?: ForceRole;
   mass?: number;
   friction?: number;
   staticFriction?: number;

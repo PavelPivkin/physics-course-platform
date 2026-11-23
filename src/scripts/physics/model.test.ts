@@ -1,6 +1,11 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { PhysicsScene, type BoardObject } from "./model.ts";
+import { forceRoleForLabel, PhysicsScene, type BoardObject } from "./model.ts";
+
+test("определяет роль силы тяжести по подписи на границе ввода", () => {
+  assert.equal(forceRoleForLabel("Fтяж"), "gravity");
+  assert.equal(forceRoleForLabel("F"), "external");
+});
 
 function fixture(): BoardObject[] {
   return [

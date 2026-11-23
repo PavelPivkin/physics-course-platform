@@ -31,6 +31,7 @@ export class MatterFrameEngine {
   }> = [];
   private readonly frame: BoardObject;
   private readonly objects: BoardObject[];
+  private readonly gravityEnabled: boolean;
   private epsilon: number;
   private contactForces: Array<Omit<ComputedForceVector, "origin">> = [];
   private bodyTelemetry: BodyTelemetry[] = [];
@@ -40,6 +41,7 @@ export class MatterFrameEngine {
   constructor(frame: BoardObject, objects: BoardObject[], gravity: boolean, epsilon = 1e-6) {
     this.frame = frame;
     this.objects = objects;
+    this.gravityEnabled = gravity;
     this.epsilon = this.normalizeEpsilon(epsilon);
     this.engine.gravity.y = gravity ? 1 : 0;
     this.engine.gravity.scale = EARTH_GRAVITY * MATTER_FORCE_PER_NEWTON;
@@ -185,6 +187,7 @@ export class MatterFrameEngine {
     this.applySpringForces();
     for (const [id, body] of this.bodies) {
       for (const force of this.objects.filter((object) => object.kind === "vector" && object.parentId === id)) {
+        if (this.gravityEnabled && force.forceRole === "gravity") continue;
         const dx = value(force.x2) - value(force.x1), dy = value(force.y2) - value(force.y1), length = Math.hypot(dx, dy);
         if (length <= this.epsilon) continue;
         const magnitude = Math.min(Math.max(value(force.force), 0), 1_000_000) * MATTER_FORCE_PER_NEWTON;

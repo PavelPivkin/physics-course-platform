@@ -92,6 +92,28 @@ test("калибрует гравитацию как 9,81 м/с²", () => {
   assert.ok(Math.abs(telemetry.resultantForce.y - 19.62) < 0.04, String(telemetry.resultantForce.y));
 });
 
+test("не учитывает нарисованную Fтяж второй раз при включённой гравитации", () => {
+  const frame: BoardObject = { id: "frame", kind: "frame", color: "#fff", x: 300, y: 300, w: 1000, h: 1000 };
+  const body: BoardObject = { id: "body", kind: "ball", color: "#fff", x: 300, y: 300, r: 20, mass: 2, airResistance: 0, parentId: frame.id };
+  const gravityVector: BoardObject = { id: "gravity", kind: "vector", color: "#fff", label: "Fтяж", forceRole: "gravity", x1: 300, y1: 300, x2: 300, y2: 400, force: 100, parentId: body.id };
+  const engine = new MatterFrameEngine(frame, [frame, body, gravityVector], true);
+
+  engine.step(1000 / 60);
+
+  assert.ok(Math.abs(engine.motionTelemetry()[0].acceleration.y - 9.81) < 0.02);
+});
+
+test("применяет нарисованную Fтяж как внешнюю силу при выключенной гравитации", () => {
+  const frame: BoardObject = { id: "frame", kind: "frame", color: "#fff", x: 300, y: 300, w: 1000, h: 1000 };
+  const body: BoardObject = { id: "body", kind: "ball", color: "#fff", x: 300, y: 300, r: 20, mass: 2, airResistance: 0, parentId: frame.id };
+  const gravityVector: BoardObject = { id: "gravity", kind: "vector", color: "#fff", label: "Fтяж", forceRole: "gravity", x1: 300, y1: 300, x2: 300, y2: 400, force: 2, parentId: body.id };
+  const engine = new MatterFrameEngine(frame, [frame, body, gravityVector], false);
+
+  engine.step(1000 / 60);
+
+  assert.ok(Math.abs(engine.motionTelemetry()[0].acceleration.y - 1) < 0.02);
+});
+
 test("переводит пользовательскую силу из Ньютонов без демонстрационного коэффициента", () => {
   const frame: BoardObject = { id: "frame", kind: "frame", color: "#fff", x: 300, y: 300, w: 1000, h: 1000 };
   const body: BoardObject = { id: "body", kind: "block", color: "#fff", x: 300, y: 300, w: 60, h: 40, mass: 2, airResistance: 0, parentId: frame.id };
