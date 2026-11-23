@@ -1,9 +1,19 @@
 ---
 import BaseLayout from "../../layouts/BaseLayout.astro";
 import SiteHeader from "../../components/SiteHeader.astro";
-import { topics } from "../../data/catalog";
+import { topicGroups, topics, type Topic } from "../../data/catalog";
 
 const base = import.meta.env.BASE_URL.replace(/\/?$/, "/");
+const topicsBySlug = new Map(topics.map((topic) => [topic.slug, topic]));
+const groupedTopics = topicGroups.map((group) => ({
+  ...group,
+  topics: group.topicSlugs
+    .map((slug) => topicsBySlug.get(slug))
+    .filter((topic): topic is Topic => Boolean(topic)),
+}));
+const topicNumbers = new Map(
+  groupedTopics.flatMap((group) => group.topics).map((topic, index) => [topic.slug, index + 1]),
+);
 ---
 
 <BaseLayout title="Карта тем — Физика" description="Открытая теория по физике для 7–11 классов, ОГЭ и ЕГЭ.">
@@ -12,7 +22,7 @@ const base = import.meta.env.BASE_URL.replace(/\/?$/, "/");
     <section class="catalog-intro">
       <p class="eyebrow">Учиться · открытая теория</p>
       <h1>Карта физики</h1>
-      <p>Общая теория остаётся одной. Переключатель цели меняет глубину объяснения, подборку навыков и экзаменационные акценты.</p>
+      <p>Сначала общая база, затем разделы физики. Внутри каждого раздела теория разбита на самостоятельные темы и подтемы — от законов Ньютона до отдельных сил.</p>
     </section>
 
     <div class="catalog-toolbar">
@@ -22,24 +32,44 @@ const base = import.meta.env.BASE_URL.replace(/\/?$/, "/");
         <button type="button" data-track="ОГЭ">ОГЭ</button>
         <button type="button" data-track="ЕГЭ">ЕГЭ</button>
       </div>
-      <span>{topics.length} тем для прототипа</span>
+      <span>{topicGroups.length} разделов · {topics.length} тем</span>
     </div>
 
-    <div class="catalog-list" data-topic-list>
-      {topics.map((topic, index) => (
-        <a class="catalog-row" href={`${base}learn/${topic.slug}/`} data-tracks={topic.tracks.join(",")}>
-          <span class="catalog-index">{String(index + 1).padStart(2, "0")}</span>
-          <div class="catalog-symbol">{topic.accent}</div>
-          <div class="catalog-copy">
-            <p>{topic.eyebrow}</p>
-            <h2>{topic.title}</h2>
-            <span>{topic.summary}</span>
+    <nav class="catalog-group-nav" aria-label="Разделы карты физики">
+      {groupedTopics.map((group) => <a href={`#${group.id}`} data-group-link={group.id}>{group.title}</a>)}
+    </nav>
+
+    <div class="catalog-groups" data-topic-list>
+      {groupedTopics.map((group) => (
+        <section class="catalog-group" id={group.id} data-topic-group>
+          <header class="catalog-group-heading">
+            <div class="catalog-group-accent" aria-hidden="true">{group.accent}</div>
+            <div>
+              <p>{group.eyebrow}</p>
+              <h2>{group.title}</h2>
+              <span>{group.summary}</span>
+            </div>
+            <small>{group.topics.length} {group.topics.length === 1 ? "тема" : "темы"}</small>
+          </header>
+
+          <div class="catalog-list">
+            {group.topics.map((topic) => (
+              <a class="catalog-row" href={`${base}learn/${topic.slug}/`} data-tracks={topic.tracks.join(",")}>
+                <span class="catalog-index">{String(topicNumbers.get(topic.slug)).padStart(2, "0")}</span>
+                <div class="catalog-symbol">{topic.accent}</div>
+                <div class="catalog-copy">
+                  <p>{topic.eyebrow}</p>
+                  <h3>{topic.title}</h3>
+                  <span>{topic.summary}</span>
+                </div>
+                <div class="catalog-tags">
+                  {topic.tracks.map((track) => <span>{track}</span>)}
+                </div>
+                <span class="catalog-arrow">→</span>
+              </a>
+            ))}
           </div>
-          <div class="catalog-tags">
-            {topic.tracks.map((track) => <span>{track}</span>)}
-          </div>
-          <span class="catalog-arrow">→</span>
-        </a>
+        </section>
       ))}
     </div>
   </main>
@@ -47,6 +77,11 @@ const base = import.meta.env.BASE_URL.replace(/\/?$/, "/");
   <script>
     const trackButtons = document.querySelectorAll<HTMLButtonElement>("[data-track]");
     const topicRows = document.querySelectorAll<HTMLElement>("[data-tracks]");
+    const topicGroups = document.querySelectorAll<HTMLElement>("[data-topic-group]");
+    const topicGroupLinks = new Map(
+      Array.from(document.querySelectorAll<HTMLElement>("[data-group-link]"))
+        .map((link) => [link.dataset.groupLink ?? "", link]),
+    );
     trackButtons.forEach((button) => {
       button.addEventListener("click", () => {
         trackButtons.forEach((item) => item.classList.remove("is-active"));
@@ -54,6 +89,11 @@ const base = import.meta.env.BASE_URL.replace(/\/?$/, "/");
         const track = button.dataset.track ?? "all";
         topicRows.forEach((row) => {
           row.hidden = track !== "all" && !(row.dataset.tracks ?? "").split(",").includes(track);
+        });
+        topicGroups.forEach((group) => {
+          group.hidden = !group.querySelector<HTMLElement>("[data-tracks]:not([hidden])");
+          const groupLink = topicGroupLinks.get(group.id);
+          if (groupLink) groupLink.hidden = group.hidden;
         });
       });
     });

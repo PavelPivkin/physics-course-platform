@@ -1,0 +1,285 @@
+---
+import BaseLayout from "../../layouts/BaseLayout.astro";
+import SiteHeader from "../../components/SiteHeader.astro";
+import { formulaBuilderTasks } from "../../data/games";
+const base = import.meta.env.BASE_URL.replace(/\/?$/, "/");
+---
+
+<BaseLayout title="Редактор формул — Физика" description="Интерактивный конструктор основных физических формул для ОГЭ.">
+  <SiteHeader active="practice" />
+  <main class="game-page page-shell formula-builder" data-formula-root>
+    <div class="breadcrumbs"><a href={base + "practice/"}>Решать</a><span>/</span><span>Редактор формул</span></div>
+
+    <section class="game-intro" data-formula-intro>
+      <div>
+        <p class="eyebrow">Тренажёр · формулы как конструктор</p>
+        <h1>Редактор формул</h1>
+        <p>Собери запрашиваемую формулу из физических величин и знаков действий. Здесь важно не вспоминать картинку формулы, а понимать, как связаны величины.</p>
+        <ul>
+          <li><span>01</span> Прочитай, какую величину нужно найти</li>
+          <li><span>02</span> Нажимай на детали в нужном порядке</li>
+          <li><span>03</span> Нажми на деталь в строке, чтобы вернуть её</li>
+        </ul>
+        <button class="primary-button game-start" type="button" data-formula-start>Начать сборку <span>→</span></button>
+      </div>
+      <div class="intro-demo formula-demo" aria-hidden="true">
+        <div class="match-demo-title">Собери выражение</div>
+        <div class="formula-demo-target">v = <span>s</span> <i>÷</i> <span>t</span></div>
+        <div class="formula-demo-pieces"><span>s</span><span>m</span><span>÷</span><span>t</span></div>
+        <div class="demo-streak">формула собрана ✓</div>
+      </div>
+    </section>
+
+    <section class="game-board formula-board" data-formula-board hidden>
+      <header class="game-stats">
+        <div><span>Формула</span><strong data-formula-number>1/{formulaBuilderTasks.length}</strong></div>
+        <div><span>Верно</span><strong data-formula-score>0</strong></div>
+        <div><span>Попытки</span><strong data-formula-attempts>0</strong></div>
+        <button type="button" data-formula-clear aria-label="Очистить собранную формулу">↺</button>
+      </header>
+      <div class="game-progress"><span data-formula-progress></span></div>
+      <div class="formula-stage">
+        <div class="formula-task-label"><span data-formula-topic>Формула 1</span><strong>Сначала смысл, потом запись</strong></div>
+        <h2 data-formula-prompt></h2>
+        <div class="formula-quantities" data-formula-quantities></div>
+
+        <div class="formula-workbench" aria-label="Собираемая формула">
+          <strong data-formula-target></strong>
+          <span class="formula-equals">=</span>
+          <div class="formula-answer-zone" data-formula-answer>
+            <span class="formula-placeholder">выбери детали ниже</span>
+          </div>
+        </div>
+
+        <div class="formula-palette" data-formula-palette aria-label="Детали формулы"></div>
+        <div class="formula-feedback" data-formula-feedback hidden></div>
+        <div class="formula-actions">
+          <button class="secondary-button" type="button" data-formula-unknown>Не знаю</button>
+          <button class="primary-button" type="button" data-formula-check>Проверить <span>✓</span></button>
+          <button class="primary-button" type="button" data-formula-next hidden>Следующая <span>→</span></button>
+        </div>
+      </div>
+    </section>
+
+    <section class="game-results" data-formula-results hidden>
+      <p class="eyebrow">Тренировка завершена</p>
+      <h1><span data-formula-result>0</span> из {formulaBuilderTasks.length} формул</h1>
+      <p data-formula-summary></p>
+      <div class="result-actions">
+        <button class="primary-button" type="button" data-formula-restart>Собрать ещё раз <span>↻</span></button>
+        <a class="secondary-button" href={base + "practice/"}>Все тренажёры</a>
+      </div>
+      <div class="mistake-review">
+        <div class="review-heading"><h2>Формулы для повторения</h2><span data-formula-mistake-count></span></div>
+        <div data-formula-mistake-list></div>
+      </div>
+    </section>
+  </main>
+
+<script define:vars={{ formulaBuilderTasks }}>
+  const root = document.querySelector("[data-formula-root]");
+  const intro = root?.querySelector("[data-formula-intro]");
+  const board = root?.querySelector("[data-formula-board]");
+  const results = root?.querySelector("[data-formula-results]");
+  const numberNode = root?.querySelector("[data-formula-number]");
+  const scoreNode = root?.querySelector("[data-formula-score]");
+  const attemptsNode = root?.querySelector("[data-formula-attempts]");
+  const progressNode = root?.querySelector("[data-formula-progress]");
+  const topicNode = root?.querySelector("[data-formula-topic]");
+  const promptNode = root?.querySelector("[data-formula-prompt]");
+  const quantitiesNode = root?.querySelector("[data-formula-quantities]");
+  const targetNode = root?.querySelector("[data-formula-target]");
+  const answerNode = root?.querySelector("[data-formula-answer]");
+  const paletteNode = root?.querySelector("[data-formula-palette]");
+  const feedbackNode = root?.querySelector("[data-formula-feedback]");
+  const checkButton = root?.querySelector("[data-formula-check]");
+  const nextButton = root?.querySelector("[data-formula-next]");
+  const unknownButton = root?.querySelector("[data-formula-unknown]");
+  const storageKey = "physics-formula-builder-mistakes";
+  let tasks = [];
+  let currentIndex = 0;
+  let availablePieces = [];
+  let selectedPieces = [];
+  let score = 0;
+  let totalAttempts = 0;
+  let taskAttempts = 0;
+  let locked = false;
+  let mistakes = [];
+
+  const shuffle = (items) => items.map((item) => ({ item, sort: Math.random() }))
+    .sort((a, b) => a.sort - b.sort).map(({ item }) => item);
+  const mixPieces = (pieces) => {
+    const mixed = shuffle([...pieces]);
+    const keptOriginalOrder = mixed.every((piece, index) => piece === pieces[index]);
+    return keptOriginalOrder && mixed.length > 1
+      ? [...mixed.slice(1), mixed[0]]
+      : mixed;
+  };
+  const readMemory = () => {
+    try { return JSON.parse(localStorage.getItem(storageKey) || "{}"); }
+    catch { return {}; }
+  };
+  const orderedTasks = () => {
+    const memory = readMemory();
+    return [
+      ...shuffle(formulaBuilderTasks.filter((task) => memory[task.id]?.count)),
+      ...shuffle(formulaBuilderTasks.filter((task) => !memory[task.id]?.count)),
+    ];
+  };
+  const currentTask = () => tasks[currentIndex];
+  const answerText = (task) => task.target + " = " + task.answers[0].join(" ");
+  const rememberMistake = (task) => {
+    const memory = readMemory();
+    memory[task.id] = { count: (memory[task.id]?.count || 0) + 1, updatedAt: new Date().toISOString() };
+    try { localStorage.setItem(storageKey, JSON.stringify(memory)); } catch {}
+  };
+  const recordMistake = (task) => {
+    if (!mistakes.some((item) => item.id === task.id)) mistakes.push(task);
+    rememberMistake(task);
+  };
+  const setFeedback = (state, heading, text) => {
+    if (!feedbackNode) return;
+    feedbackNode.hidden = false;
+    feedbackNode.className = "formula-feedback " + state;
+    feedbackNode.innerHTML = "<strong>" + heading + "</strong><p>" + text + "</p>";
+  };
+  const renderPieces = () => {
+    const task = currentTask();
+    if (!task || !paletteNode || !answerNode) return;
+    paletteNode.innerHTML = availablePieces.map((piece, index) =>
+      '<button class="formula-piece' + (selectedPieces.includes(index) ? ' is-used' : '') +
+      '" type="button" data-piece-index="' + index + '">' + piece + '</button>').join("");
+    answerNode.innerHTML = selectedPieces.length
+      ? selectedPieces.map((pieceIndex, position) => '<button class="formula-answer-piece" type="button" data-answer-position="' + position +
+        '" aria-label="Вернуть деталь ' + availablePieces[pieceIndex] + '">' + availablePieces[pieceIndex] + '</button>').join("")
+      : '<span class="formula-placeholder">выбери детали ниже</span>';
+    paletteNode.querySelectorAll("[data-piece-index]").forEach((button) => button.addEventListener("click", () => {
+      if (locked) return;
+      selectedPieces.push(Number(button.dataset.pieceIndex));
+      renderPieces();
+    }));
+    answerNode.querySelectorAll("[data-answer-position]").forEach((button) => button.addEventListener("click", () => {
+      if (locked) return;
+      selectedPieces.splice(Number(button.dataset.answerPosition), 1);
+      renderPieces();
+    }));
+  };
+  const renderTask = () => {
+    const task = currentTask();
+    if (!task) return finishGame();
+    availablePieces = mixPieces(task.pieces);
+    selectedPieces = [];
+    taskAttempts = 0;
+    locked = false;
+    answerNode?.classList.remove("is-correct", "is-wrong");
+    if (numberNode) numberNode.textContent = (currentIndex + 1) + "/" + tasks.length;
+    if (scoreNode) scoreNode.textContent = String(score);
+    if (attemptsNode) attemptsNode.textContent = String(totalAttempts);
+    if (progressNode) progressNode.style.width = (currentIndex / tasks.length * 100) + "%";
+    if (topicNode) topicNode.textContent = "Формула " + (currentIndex + 1) + " из " + tasks.length;
+    if (promptNode) promptNode.textContent = task.prompt;
+    if (targetNode) targetNode.textContent = task.target;
+    if (quantitiesNode) quantitiesNode.innerHTML = task.quantities.map((quantity) =>
+      "<span><strong>" + quantity.symbol + "</strong> — " + quantity.name + "</span>").join("");
+    if (feedbackNode) feedbackNode.hidden = true;
+    if (checkButton) checkButton.hidden = false;
+    if (unknownButton) unknownButton.hidden = false;
+    if (nextButton) nextButton.hidden = true;
+    renderPieces();
+  };
+  const assembledAnswer = () => {
+    return selectedPieces.map((pieceIndex) => availablePieces[pieceIndex]);
+  };
+  const isCorrect = (task, answer) => task.answers.some((variant) =>
+    variant.length === answer.length && variant.every((piece, index) => piece === answer[index]));
+  const revealTask = (task, heading) => {
+    locked = true;
+    recordMistake(task);
+    setFeedback("is-revealed", heading, "Правильная сборка: " + answerText(task) + ". " + task.explanation);
+    if (checkButton) checkButton.hidden = true;
+    if (unknownButton) unknownButton.hidden = true;
+    if (nextButton) nextButton.hidden = false;
+  };
+  const checkAnswer = () => {
+    const task = currentTask();
+    if (!task || locked) return;
+    if (!selectedPieces.length) {
+      setFeedback("is-hint", "Формула пока пустая", "Выбери хотя бы одну деталь из набора ниже.");
+      return;
+    }
+    totalAttempts += 1;
+    taskAttempts += 1;
+    if (attemptsNode) attemptsNode.textContent = String(totalAttempts);
+    if (isCorrect(task, assembledAnswer())) {
+      score += 1;
+      locked = true;
+      if (scoreNode) scoreNode.textContent = String(score);
+      setFeedback("is-correct", "Формула собрана", task.explanation);
+      if (checkButton) checkButton.hidden = true;
+      if (unknownButton) unknownButton.hidden = true;
+      if (nextButton) nextButton.hidden = false;
+      answerNode?.classList.add("is-correct");
+      return;
+    }
+    answerNode?.classList.add("is-wrong");
+    window.setTimeout(() => answerNode?.classList.remove("is-wrong"), 380);
+    recordMistake(task);
+    if (taskAttempts >= 2) {
+      locked = true;
+      setFeedback("is-revealed", "Разберём формулу", "Правильная сборка: " + answerText(task) + ". " + task.explanation);
+      if (checkButton) checkButton.hidden = true;
+      if (unknownButton) unknownButton.hidden = true;
+      if (nextButton) nextButton.hidden = false;
+    } else setFeedback("is-hint", "Пока не совпало", task.hint + " Можно переставить или вернуть детали и проверить ещё раз.");
+  };
+  function finishGame() {
+    if (board) board.hidden = true;
+    if (results) results.hidden = false;
+    const resultNode = root?.querySelector("[data-formula-result]");
+    const summaryNode = root?.querySelector("[data-formula-summary]");
+    const countNode = root?.querySelector("[data-formula-mistake-count]");
+    const listNode = root?.querySelector("[data-formula-mistake-list]");
+    if (resultNode) resultNode.textContent = String(score);
+    if (summaryNode) summaryNode.textContent = score === tasks.length
+      ? "Все формулы собраны самостоятельно. Теперь попробуй выразить из них другие величины."
+      : "Вернись к формулам из разбора: важнее понять связь величин, чем запомнить расположение букв.";
+    if (countNode) countNode.textContent = mistakes.length + " для повторения";
+    if (listNode) listNode.innerHTML = mistakes.length
+      ? mistakes.map((task) => '<article class="mistake-item"><div><strong>' + answerText(task) +
+        '</strong><span>' + task.prompt + '</span></div><p>' + task.explanation + '</p></article>').join("")
+      : '<div class="perfect-round">Все формулы собраны без подсказок.</div>';
+  }
+  const nextTask = () => {
+    answerNode?.classList.remove("is-correct", "is-wrong");
+    currentIndex += 1;
+    renderTask();
+  };
+  const startGame = () => {
+    tasks = orderedTasks();
+    currentIndex = 0;
+    availablePieces = [];
+    selectedPieces = [];
+    score = 0;
+    totalAttempts = 0;
+    mistakes = [];
+    if (intro) intro.hidden = true;
+    if (results) results.hidden = true;
+    if (board) board.hidden = false;
+    renderTask();
+  };
+
+  root?.querySelector("[data-formula-start]")?.addEventListener("click", startGame);
+  root?.querySelector("[data-formula-restart]")?.addEventListener("click", startGame);
+  root?.querySelector("[data-formula-clear]")?.addEventListener("click", () => {
+    if (locked) return;
+    selectedPieces = [];
+    renderPieces();
+  });
+  checkButton?.addEventListener("click", checkAnswer);
+  nextButton?.addEventListener("click", nextTask);
+  unknownButton?.addEventListener("click", () => {
+    const task = currentTask();
+    if (task && !locked) revealTask(task, "Соберём вместе");
+  });
+</script>
+</BaseLayout>

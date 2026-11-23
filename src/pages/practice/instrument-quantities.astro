@@ -1,0 +1,28 @@
+---
+import BaseLayout from "../../layouts/BaseLayout.astro";
+import SiteHeader from "../../components/SiteHeader.astro";
+import PairMatchGame from "../../components/practice/PairMatchGame.astro";
+import { instrumentQuantityPairs } from "../../data/games";
+---
+
+<BaseLayout title="Приборы и физические величины — Физика" description="Тренажёр: сопоставьте измерительный прибор с физической величиной.">
+  <SiteHeader active="practice" />
+  <PairMatchGame
+    gameId="instrument-quantities"
+    breadcrumb="Приборы и величины"
+    eyebrow="Тренажёр · измерительные приборы"
+    title="Что измеряет прибор?"
+    description="Сопоставь каждый прибор с физической величиной, которую он измеряет. Обращай внимание на обозначение единицы — оно помогает проверить выбор."
+    leftHeading="Прибор"
+    rightHeading="Физическая величина"
+    pairs={instrumentQuantityPairs}
+    seconds={90}
+    groupSize={6}
+    demoLeft="Амперметр"
+    demoLeftHint="прибор"
+    demoRight="Сила тока"
+    demoRightHint="А"
+    perfectText="Все приборы и измеряемые величины сопоставлены верно."
+    incompleteText="Повтори назначение приборов из разбора ошибок."
+  />
+</BaseLayout>

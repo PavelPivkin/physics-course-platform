@@ -1,0 +1,28 @@
+---
+import BaseLayout from "../../layouts/BaseLayout.astro";
+import SiteHeader from "../../components/SiteHeader.astro";
+import PairMatchGame from "../../components/practice/PairMatchGame.astro";
+import { devicePrinciplePairs } from "../../data/games";
+---
+
+<BaseLayout title="Устройства и физические принципы — Физика" description="Тренажёр: сопоставьте устройство с явлением или законом, на котором основана его работа.">
+  <SiteHeader active="practice" />
+  <PairMatchGame
+    gameId="device-principles"
+    breadcrumb="Устройства и физические принципы"
+    eyebrow="Тренажёр · устройства и явления"
+    title="Что заставляет это работать?"
+    description="Сопоставь устройство с физическим явлением или законом, на котором основана его работа. После ошибки тренажёр покажет объяснение и вернёт трудную пару в следующих раундах."
+    leftHeading="Устройство"
+    rightHeading="Явление или закон"
+    pairs={devicePrinciplePairs}
+    seconds={90}
+    groupSize={6}
+    demoLeft="Электрогенератор"
+    demoLeftHint="устройство"
+    demoRight="Электромагнитная индукция"
+    demoRightHint="явление"
+    perfectText="Все устройства сопоставлены с их физическими принципами."
+    incompleteText="Повтори пары, в которых устройство легко спутать с похожим явлением."
+  />
+</BaseLayout>

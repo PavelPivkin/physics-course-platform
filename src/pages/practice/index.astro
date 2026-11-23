@@ -72,5 +72,41 @@ const base = import.meta.env.BASE_URL.replace(/\/?$/, "/");
       </div>
       <span class="trainer-arrow">Играть →</span>
     </a>
+    <a class="trainer-card" href={`${base}practice/device-principles/`}>
+      <div class="trainer-visual device-trainer-visual" aria-hidden="true">
+        <span>Генератор</span><span>Индукция</span><span>Пресс ↔ Паскаль</span>
+      </div>
+      <div class="trainer-copy">
+        <p>Устройства · явления и законы</p>
+        <h2>Что заставляет это работать?</h2>
+        <span>Сопоставь устройство с физическим явлением или законом, на котором основана его работа.</span>
+        <div class="trainer-meta"><span>90 секунд</span><span>12 пар</span><span>2 поля</span></div>
+      </div>
+      <span class="trainer-arrow">Играть →</span>
+    </a>
+    <a class="trainer-card" href={`${base}practice/instrument-quantities/`}>
+      <div class="trainer-visual instrument-trainer-visual" aria-hidden="true">
+        <span>Амперметр</span><span>Сила тока</span><span>A</span>
+      </div>
+      <div class="trainer-copy">
+        <p>Приборы · физические величины</p>
+        <h2>Что измеряет прибор?</h2>
+        <span>Соедини измерительный прибор с величиной. Обозначение единицы поможет проверить себя.</span>
+        <div class="trainer-meta"><span>90 секунд</span><span>18 пар</span><span>3 поля</span></div>
+      </div>
+      <span class="trainer-arrow">Играть →</span>
+    </a>
+    <a class="trainer-card" href={`${base}practice/formula-builder/`}>
+      <div class="trainer-visual formula-trainer-visual" aria-hidden="true">
+        <span>v = ?</span><span>s ÷ t</span><span>Q = cmΔT</span>
+      </div>
+      <div class="trainer-copy">
+        <p>Формулы · пазл-конструктор</p>
+        <h2>Редактор формул</h2>
+        <span>Собери нужную формулу из физических величин и знаков действий — от скорости до закона Гука.</span>
+        <div class="trainer-meta"><span>10 формул</span><span>Подсказки</span><span>Без таймера</span></div>
+      </div>
+      <span class="trainer-arrow">Собирать →</span>
+    </a>
   </main>
 </BaseLayout>

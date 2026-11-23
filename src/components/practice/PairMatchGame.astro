@@ -1,0 +1,298 @@
+---
+import type { PairMatchItem } from "../../data/games";
+
+interface Props {
+  gameId: string;
+  breadcrumb: string;
+  eyebrow: string;
+  title: string;
+  description: string;
+  leftHeading: string;
+  rightHeading: string;
+  pairs: PairMatchItem[];
+  seconds: number;
+  groupSize?: number;
+  demoLeft: string;
+  demoLeftHint: string;
+  demoRight: string;
+  demoRightHint: string;
+  perfectText: string;
+  incompleteText: string;
+}
+
+const {
+  gameId, breadcrumb, eyebrow, title, description, leftHeading, rightHeading,
+  pairs, seconds, groupSize = 6, demoLeft, demoLeftHint, demoRight, demoRightHint,
+  perfectText, incompleteText,
+} = Astro.props;
+const base = import.meta.env.BASE_URL.replace(/\/?$/, "/");
+const roundCount = Math.ceil(pairs.length / groupSize);
+---
+
+<main
+  class={"game-page page-shell pair-match-game pair-match-" + gameId}
+  data-pair-root
+  data-group-size={groupSize}
+  data-seconds={seconds}
+  data-game-id={gameId}
+  data-perfect-text={perfectText}
+  data-incomplete-text={incompleteText}
+>
+  <div class="breadcrumbs"><a href={base + "practice/"}>Решать</a><span>/</span><span>{breadcrumb}</span></div>
+  <section class="game-intro" data-pair-intro>
+    <div>
+      <p class="eyebrow">{eyebrow}</p>
+      <h1>{title}</h1>
+      <p>{description}</p>
+      <ul>
+        <li><span>01</span> Выбери карточку в левом и правом столбце</li>
+        <li><span>02</span> Верная пара исчезнет с поля и увеличит серию</li>
+        <li><span>03</span> Ошибочные соответствия вернутся раньше в следующей игре</li>
+      </ul>
+      <button class="primary-button game-start" type="button" data-pair-start>Начать раунд <span>→</span></button>
+    </div>
+    <div class="intro-demo match-demo" aria-hidden="true">
+      <div class="match-demo-title">Найди соответствие</div>
+      <div class="match-demo-card quantity">{demoLeft} <span>{demoLeftHint}</span></div>
+      <div class="match-demo-link">↕</div>
+      <div class="match-demo-card unit">{demoRight} <span>{demoRightHint}</span></div>
+      <div class="demo-streak">пара найдена ✓</div>
+    </div>
+  </section>
+
+  <section class="game-board match-board" data-pair-board hidden>
+    <header class="game-stats">
+      <div><span>Время</span><strong data-pair-time>{seconds}</strong></div>
+      <div><span>Пары</span><strong data-pair-score>0/{pairs.length}</strong></div>
+      <div><span>Серия</span><strong data-pair-streak>0</strong></div>
+      <button type="button" data-pair-sound aria-pressed="true" aria-label="Выключить звук">♪</button>
+    </header>
+    <div class="game-progress"><span data-pair-progress></span></div>
+    <div class="match-stage">
+      <div class="match-round-label">
+        <span data-pair-round>Поле 1 из {roundCount}</span>
+        <strong data-pair-prompt>Выбери две карточки</strong>
+      </div>
+      <div class="match-columns">
+        <section><h2>{leftHeading}</h2><div class="match-list" data-left-list></div></section>
+        <section><h2>{rightHeading}</h2><div class="match-list" data-right-list></div></section>
+      </div>
+    </div>
+  </section>
+
+  <section class="game-results" data-pair-results hidden>
+    <p class="eyebrow">Раунд завершён</p>
+    <h1><span data-pair-result>0</span> из {pairs.length} пар</h1>
+    <p data-pair-summary></p>
+    <div class="result-actions">
+      <button class="primary-button" type="button" data-pair-restart>Ещё раз <span>↻</span></button>
+      <a class="secondary-button" href={base + "practice/"}>Все тренажёры</a>
+    </div>
+    <div class="mistake-review">
+      <div class="review-heading"><h2>Разобрать ошибки</h2><span data-pair-mistake-count></span></div>
+      <div data-pair-mistake-list></div>
+    </div>
+  </section>
+  <script type="application/json" data-pair-data set:html={JSON.stringify(pairs)}></script>
+</main>
+
+<script is:inline>
+  const root = document.querySelector("[data-pair-root]");
+  const pairs = JSON.parse(root?.querySelector("[data-pair-data]")?.textContent || "[]");
+  const seconds = Number(root?.dataset.seconds || "90");
+  const gameId = root?.dataset.gameId || "pair-game";
+  const perfectText = root?.dataset.perfectText || "Все пары найдены.";
+  const incompleteText = root?.dataset.incompleteText || "Повтори трудные пары.";
+  const intro = root?.querySelector("[data-pair-intro]");
+  const board = root?.querySelector("[data-pair-board]");
+  const results = root?.querySelector("[data-pair-results]");
+  const leftList = root?.querySelector("[data-left-list]");
+  const rightList = root?.querySelector("[data-right-list]");
+  const timeNode = root?.querySelector("[data-pair-time]");
+  const scoreNode = root?.querySelector("[data-pair-score]");
+  const streakNode = root?.querySelector("[data-pair-streak]");
+  const roundNode = root?.querySelector("[data-pair-round]");
+  const promptNode = root?.querySelector("[data-pair-prompt]");
+  const progressNode = root?.querySelector("[data-pair-progress]");
+  const soundButton = root?.querySelector("[data-pair-sound]");
+  const storageKey = "physics-" + gameId + "-mistakes";
+  const pairsPerGroup = Number(root?.dataset.groupSize || "6");
+  let groups = [];
+  let groupIndex = 0;
+  let selectedLeft = null;
+  let selectedRight = null;
+  let matchedIds = new Set();
+  let score = 0;
+  let streak = 0;
+  let secondsLeft = seconds;
+  let timer;
+  let locked = false;
+  let soundEnabled = true;
+  let mistakes = [];
+  let audioContext;
+
+  const shuffle = (items) => items.map((item) => ({ item, sort: Math.random() }))
+    .sort((a, b) => a.sort - b.sort).map(({ item }) => item);
+  const readMemory = () => {
+    try { return JSON.parse(localStorage.getItem(storageKey) || "{}"); }
+    catch { return {}; }
+  };
+  const makeGroups = () => {
+    const memory = readMemory();
+    const ordered = [
+      ...shuffle(pairs.filter((pair) => memory[pair.id]?.count)),
+      ...shuffle(pairs.filter((pair) => !memory[pair.id]?.count)),
+    ];
+    return Array.from({ length: Math.ceil(ordered.length / pairsPerGroup) },
+      (_, index) => ordered.slice(index * pairsPerGroup, (index + 1) * pairsPerGroup));
+  };
+  const playTone = (correct) => {
+    if (!soundEnabled) return;
+    const AudioContextClass = window.AudioContext;
+    if (!AudioContextClass) return;
+    audioContext ||= new AudioContextClass();
+    const now = audioContext.currentTime;
+    (correct ? [523.25, 659.25] : [185]).forEach((frequency, index) => {
+      const oscillator = audioContext.createOscillator();
+      const gain = audioContext.createGain();
+      oscillator.type = correct ? "sine" : "triangle";
+      oscillator.frequency.value = frequency;
+      gain.gain.setValueAtTime(0.0001, now + index * 0.06);
+      gain.gain.exponentialRampToValueAtTime(correct ? 0.065 : 0.04, now + index * 0.06 + 0.01);
+      gain.gain.exponentialRampToValueAtTime(0.0001, now + index * 0.06 + 0.15);
+      oscillator.connect(gain).connect(audioContext.destination);
+      oscillator.start(now + index * 0.06);
+      oscillator.stop(now + index * 0.06 + 0.18);
+    });
+  };
+  const cardMarkup = (pair, type) => {
+    const title = type === "left" ? pair.left : pair.right;
+    const hint = type === "left" ? pair.leftHint : pair.rightHint;
+    return '<button type="button" data-pair-card data-type="' + type + '" data-id="' + pair.id +
+      '"><strong>' + title + '</strong><span>' + hint + '</span></button>';
+  };
+  const renderGroup = () => {
+    locked = false;
+    selectedLeft = null;
+    selectedRight = null;
+    matchedIds = new Set();
+    const group = groups[groupIndex];
+    if (!group) return finishGame();
+    if (roundNode) roundNode.textContent = "Поле " + (groupIndex + 1) + " из " + groups.length;
+    if (promptNode) promptNode.textContent = "Выбери две карточки";
+    if (leftList) leftList.innerHTML = shuffle(group).map((pair) => cardMarkup(pair, "left")).join("");
+    if (rightList) rightList.innerHTML = shuffle(group).map((pair) => cardMarkup(pair, "right")).join("");
+    root?.querySelectorAll("[data-pair-card]").forEach((button) =>
+      button.addEventListener("click", () => selectCard(button)));
+  };
+  const rememberMistake = (pair, chosenId) => {
+    const memory = readMemory();
+    memory[pair.id] = { count: (memory[pair.id]?.count || 0) + 1, chosenId, updatedAt: new Date().toISOString() };
+    try { localStorage.setItem(storageKey, JSON.stringify(memory)); } catch {}
+  };
+  const clearSelection = () => {
+    root?.querySelectorAll("[data-pair-card]").forEach((button) => button.classList.remove("selected", "wrong"));
+    selectedLeft = null;
+    selectedRight = null;
+  };
+  const checkPair = () => {
+    if (!selectedLeft || !selectedRight) return;
+    locked = true;
+    const isCorrect = selectedLeft.dataset.id === selectedRight.dataset.id;
+    const pair = pairs.find((item) => item.id === selectedLeft.dataset.id);
+    if (isCorrect) {
+      score += 1;
+      streak += 1;
+      matchedIds.add(selectedLeft.dataset.id);
+      selectedLeft.classList.add("correct");
+      selectedRight.classList.add("correct");
+      if (promptNode) promptNode.textContent = "Верная пара";
+      playTone(true);
+      window.setTimeout(() => {
+        selectedLeft?.classList.add("matched");
+        selectedRight?.classList.add("matched");
+        selectedLeft = null;
+        selectedRight = null;
+        locked = false;
+        if (matchedIds.size === groups[groupIndex].length) {
+          groupIndex += 1;
+          window.setTimeout(renderGroup, 280);
+        } else if (promptNode) promptNode.textContent = "Продолжай";
+      }, 320);
+    } else {
+      streak = 0;
+      selectedLeft.classList.add("wrong");
+      selectedRight.classList.add("wrong");
+      if (pair) {
+        const chosen = pairs.find((item) => item.id === selectedRight.dataset.id);
+        mistakes.push({ ...pair, chosenRight: chosen?.right || "—" });
+        rememberMistake(pair, selectedRight.dataset.id);
+      }
+      if (promptNode) promptNode.textContent = "Не совпало — попробуй ещё";
+      playTone(false);
+      window.setTimeout(() => { clearSelection(); locked = false; }, 650);
+    }
+    if (scoreNode) scoreNode.textContent = score + "/" + pairs.length;
+    if (streakNode) streakNode.textContent = String(streak);
+    if (progressNode) progressNode.style.width = (score / pairs.length * 100) + "%";
+  };
+  function selectCard(button) {
+    if (locked || button.classList.contains("matched")) return;
+    const type = button.dataset.type;
+    const previous = type === "left" ? selectedLeft : selectedRight;
+    previous?.classList.remove("selected");
+    button.classList.add("selected");
+    if (type === "left") selectedLeft = button;
+    else selectedRight = button;
+    checkPair();
+  }
+  function finishGame() {
+    window.clearInterval(timer);
+    if (board) board.hidden = true;
+    if (results) results.hidden = false;
+    const resultNode = root?.querySelector("[data-pair-result]");
+    const summaryNode = root?.querySelector("[data-pair-summary]");
+    const countNode = root?.querySelector("[data-pair-mistake-count]");
+    const listNode = root?.querySelector("[data-pair-mistake-list]");
+    if (resultNode) resultNode.textContent = String(score);
+    if (summaryNode) summaryNode.textContent = score === pairs.length
+      ? perfectText : incompleteText + " Найдено " + score + " из " + pairs.length + ".";
+    const uniqueMistakes = [...new Map(mistakes.map((item) => [item.id, item])).values()];
+    if (countNode) countNode.textContent = uniqueMistakes.length + " за раунд";
+    if (listNode) listNode.innerHTML = uniqueMistakes.length
+      ? uniqueMistakes.map((item) => '<article class="mistake-item"><div><strong>' + item.left +
+        '</strong><span>Правильно: ' + item.right + '</span></div><p>' + item.explanation +
+        '</p><small>Вы выбрали: ' + item.chosenRight + '</small></article>').join("")
+      : '<div class="perfect-round">Чистый раунд — все пары собраны без ошибок.</div>';
+  }
+  const startGame = () => {
+    groups = makeGroups();
+    groupIndex = 0;
+    score = 0;
+    streak = 0;
+    secondsLeft = seconds;
+    mistakes = [];
+    if (intro) intro.hidden = true;
+    if (results) results.hidden = true;
+    if (board) board.hidden = false;
+    if (timeNode) timeNode.textContent = String(secondsLeft);
+    if (scoreNode) scoreNode.textContent = "0/" + pairs.length;
+    if (streakNode) streakNode.textContent = "0";
+    if (progressNode) progressNode.style.width = "0%";
+    renderGroup();
+    window.clearInterval(timer);
+    timer = window.setInterval(() => {
+      secondsLeft -= 1;
+      if (timeNode) timeNode.textContent = String(secondsLeft);
+      if (secondsLeft <= 0) finishGame();
+    }, 1000);
+  };
+  root?.querySelector("[data-pair-start]")?.addEventListener("click", startGame);
+  root?.querySelector("[data-pair-restart]")?.addEventListener("click", startGame);
+  soundButton?.addEventListener("click", () => {
+    soundEnabled = !soundEnabled;
+    soundButton.setAttribute("aria-pressed", String(soundEnabled));
+    soundButton.setAttribute("aria-label", soundEnabled ? "Выключить звук" : "Включить звук");
+    soundButton.textContent = soundEnabled ? "♪" : "×";
+  });
+</script>
