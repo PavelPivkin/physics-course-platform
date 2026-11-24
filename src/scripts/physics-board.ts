@@ -2,6 +2,7 @@ import { KonvaBoardRenderer } from "./physics/konva-board-renderer";
 import { CollaborationController } from "./physics/collaboration-controller";
 import { BOARD_SETTINGS_KEY, normalizeBoardSettings, physicsEpsilonForLevel, physicsEpsilonLevel, snapVectorEnd } from "./physics/board-settings";
 import { FixedStepClock, PHYSICS_STEP_MS } from "./physics/fixed-step-clock";
+import { capabilityForTool, parseBoardEmbedConfig, type BoardEmbedCapability } from "./physics/embed-config";
 import { MAX_FORMULA_SOURCE_LENGTH, normalizeFormulaSource } from "./physics/formula-model";
 import { FormulaOverlay, renderFormula } from "./physics/formula-overlay";
 import { MatterFrameEngine } from "./physics/matter-frame-engine";
@@ -10,7 +11,7 @@ import { createDefaultFrame, createPlacementObject, isPlacementTool } from "./ph
 import { SceneHistory } from "./physics/scene-history";
 import { SelectionController } from "./physics/selection-controller";
 import { SnapController, type SnapGuide } from "./physics/snap-controller";
-import { createBoardDocument, readBoardPayload, SCENE_SCHEMA_VERSION, STORAGE_KEY } from "./physics/scene-storage";
+import { createBoardDocument, readBoardPayload, SCENE_SCHEMA_VERSION, selectFrameObjects, STORAGE_KEY } from "./physics/scene-storage";
 
 const app = document.querySelector<HTMLElement>("[data-board-app]")!;
 const canvas = document.querySelector<HTMLDivElement>("[data-physics-canvas]")!;
@@ -53,15 +54,21 @@ const boardSettingsDialog = document.querySelector<HTMLDialogElement>("[data-boa
 const vectorAngleStepInput = document.querySelector<HTMLInputElement>("[data-vector-angle-step]");
 const physicsEpsilonInput = document.querySelector<HTMLInputElement>("[data-physics-epsilon]");
 const physicsEpsilonOutput = document.querySelector<HTMLOutputElement>("[data-physics-epsilon-output]");
+const jsonImportEnabled = document.querySelector<HTMLInputElement>("[data-json-import-enabled]");
+const jsonExportEnabled = document.querySelector<HTMLInputElement>("[data-json-export-enabled]");
+const importBoardButton = document.querySelector<HTMLButtonElement>("[data-import-board]");
+const exportBoardButton = document.querySelector<HTMLButtonElement>("[data-export-board]");
+const importBoardFile = document.querySelector<HTMLInputElement>("[data-import-board-file]");
 
 const COLORS = new Set(["#ff401c", "#639bf2", "#0b1e33", "#ffffff"]);
 const params = new URLSearchParams(window.location.search);
+const embedConfig = parseBoardEmbedConfig(params);
 type TimedPointerPoint = Point & { createdAt: number; strokeId: number };
 
-let objects: BoardObject[] = loadBoard();
+let objects: BoardObject[] = embedConfig.embedded ? [] : loadBoard();
 let scene = new PhysicsScene(objects);
 const selection = new SelectionController();
-let activeTool = "select";
+let activeTool = embedConfig.embedded ? "none" : "select";
 let activeForce = "Fтяж";
 let pointerStart: Point | null = null;
 let draftObject: BoardObject | null = null;
@@ -114,7 +121,11 @@ if (signalInput) {
 if (vectorAngleStepInput) vectorAngleStepInput.value = String(boardSettings.vectorAngleStep);
 if (physicsEpsilonInput) physicsEpsilonInput.value = String(physicsEpsilonLevel(boardSettings.physicsEpsilon));
 if (simulationSpeedInput) simulationSpeedInput.value = String(boardSettings.simulationSpeed);
+if (jsonImportEnabled) jsonImportEnabled.checked = boardSettings.allowJsonImport;
+if (jsonExportEnabled) jsonExportEnabled.checked = boardSettings.allowJsonExport;
 renderPhysicsEpsilonSetting();
+updateJsonActions();
+applyEmbedConfiguration();
 
 const collaboration = new CollaborationController({
   schemaVersion: SCENE_SCHEMA_VERSION,
@@ -124,7 +135,7 @@ const collaboration = new CollaborationController({
     scene = new PhysicsScene(objects);
     selection.clear();
     snapGuides = [];
-    try { localStorage.setItem(STORAGE_KEY, JSON.stringify(createBoardDocument(objects))); } catch {}
+    if (!embedConfig.embedded) try { localStorage.setItem(STORAGE_KEY, JSON.stringify(createBoardDocument(objects))); } catch {}
     render();
   },
   onCursor: (point, drawing, strokeStart) => {
@@ -141,8 +152,9 @@ const collaboration = new CollaborationController({
 });
 
 render();
-setTool("select");
+setTool(hasCapability("select") ? "select" : hasCapability("panZoom") ? "pan" : "none");
 updateZoom();
+if (embedConfig.embedded) void loadEmbeddedScene();
 
 if (roomId && signalInput?.value) {
   window.setTimeout(() => connectToRoom(roomId), 350);
@@ -276,6 +288,21 @@ simulationSpeedInput?.addEventListener("change", () => {
   try { localStorage.setItem(BOARD_SETTINGS_KEY, JSON.stringify(boardSettings)); } catch {}
   showToast(`Скорость симуляции: ${formatSimulationSpeed(boardSettings.simulationSpeed)}`);
 });
+jsonImportEnabled?.addEventListener("change", () => {
+  boardSettings = normalizeBoardSettings({ ...boardSettings, allowJsonImport: jsonImportEnabled.checked });
+  persistBoardSettings();
+  updateJsonActions();
+});
+jsonExportEnabled?.addEventListener("change", () => {
+  boardSettings = normalizeBoardSettings({ ...boardSettings, allowJsonExport: jsonExportEnabled.checked });
+  persistBoardSettings();
+  updateJsonActions();
+});
+importBoardButton?.addEventListener("click", () => {
+  if (boardSettings.allowJsonImport) importBoardFile?.click();
+});
+exportBoardButton?.addEventListener("click", exportBoardJson);
+importBoardFile?.addEventListener("change", importBoardJson);
 taskSearch?.addEventListener("input", renderTasks);
 taskResults?.addEventListener("click", (event) => {
   const task = (event.target as HTMLElement).closest<HTMLButtonElement>("[data-task-id]");
@@ -301,6 +328,7 @@ canvas.addEventListener("pointerleave", () => {
   }
 });
 canvas.addEventListener("wheel", (event) => {
+  if (!hasCapability("panZoom")) return;
   event.preventDefault();
   const unit = event.deltaMode === WheelEvent.DOM_DELTA_LINE ? 16 : event.deltaMode === WheelEvent.DOM_DELTA_PAGE ? canvas.clientHeight : 1;
   if (event.ctrlKey || event.altKey) renderer.zoomAt(Math.exp(-event.deltaY * unit * .01), event.clientX, event.clientY);
@@ -310,6 +338,7 @@ canvas.addEventListener("wheel", (event) => {
 
 document.querySelectorAll<HTMLButtonElement>("[data-zoom]").forEach((button) => {
   button.addEventListener("click", () => {
+    if (!hasCapability("panZoom")) return;
     const action = button.dataset.zoom;
     if (action === "fit") renderer.resetCamera();
     else renderer.zoomAt(action === "in" ? 1.22 : 0.82);
@@ -324,18 +353,20 @@ document.addEventListener("keydown", (event) => {
   if (target.matches("input, textarea, [contenteditable='true']")) return;
   const key = event.key.toLowerCase();
   if ((event.metaKey || event.ctrlKey) && key === "z") {
+    if (!hasCapability("history")) return;
     event.preventDefault();
     event.shiftKey ? redo() : undo();
     return;
   }
   if ((event.metaKey || event.ctrlKey) && key === "a") {
+    if (!hasCapability("select")) return;
     event.preventDefault();
     selection.replace(objects.filter((object) => object.kind !== "frame").map((object) => object.id));
     render();
     return;
   }
-  if (event.code === "Space") { event.preventDefault(); spacePressed = true; }
-  if (event.key === "Delete" || event.key === "Backspace") removeSelected();
+  if (event.code === "Space" && hasCapability("panZoom")) { event.preventDefault(); spacePressed = true; }
+  if ((event.key === "Delete" || event.key === "Backspace") && hasCapability("edit")) removeSelected();
   if (key === "v") setTool("select");
   if (key === "h") setTool("pan");
   if (key === "p") setTool("pen");
@@ -365,7 +396,7 @@ document.querySelector("[data-copy-link]")?.addEventListener("click", copyShareL
 
 function handlePointerDown(event: PointerEvent) {
   snapGuides = [];
-  if (event.pointerType === "touch") {
+  if (event.pointerType === "touch" && hasCapability("panZoom")) {
     touchPoints.set(event.pointerId, { x: event.clientX, y: event.clientY });
     if (touchPoints.size === 2) {
       const [a, b] = [...touchPoints.values()];
@@ -378,7 +409,7 @@ function handlePointerDown(event: PointerEvent) {
       return;
     }
   }
-  if (activeTool === "pan" || spacePressed || event.button === 1) {
+  if ((activeTool === "pan" || spacePressed || event.button === 1) && hasCapability("panZoom")) {
     cameraDrag = { pointerId: event.pointerId, x: event.clientX, y: event.clientY };
     canvas.setPointerCapture(event.pointerId);
     return;
@@ -396,6 +427,7 @@ function handlePointerDown(event: PointerEvent) {
   const handle = hit.handle || undefined;
 
   if (frameAction) {
+    if (!hasCapability("simulate")) return;
     selection.replace([frameAction], frameAction);
     toggleSimulation(frameAction);
     pointerStart = null;
@@ -411,7 +443,7 @@ function handlePointerDown(event: PointerEvent) {
       if (canvas.hasPointerCapture(event.pointerId)) canvas.releasePointerCapture(event.pointerId);
       return;
     }
-    selection.beginDrag(targetId, handle || null, objects, simulationSceneLocked());
+    selection.beginDrag(targetId, handle || null, objects, simulationSceneLocked() || !hasCapability("edit"));
     if (!targetId) selectionBox = { start: point, end: point };
     render();
     return;
@@ -500,7 +532,7 @@ function handlePointerDown(event: PointerEvent) {
 }
 
 function handlePointerMove(event: PointerEvent) {
-  if (event.pointerType === "touch" && touchPoints.has(event.pointerId)) {
+  if (event.pointerType === "touch" && hasCapability("panZoom") && touchPoints.has(event.pointerId)) {
     touchPoints.set(event.pointerId, { x: event.clientX, y: event.clientY });
     if (touchPoints.size >= 2) {
       const [a, b] = [...touchPoints.values()];
@@ -688,6 +720,7 @@ function render() {
     simulatingFrameId: simulating ? simulatingFrameId : null,
     computedForces: matterEngine?.computedForces() || [],
     motionTelemetry: matterEngine?.motionTelemetry() || [],
+    showFrameSimulationControls: hasCapability("simulate"),
   });
   renderer.setTool(activeTool);
   updateInspector();
@@ -809,7 +842,7 @@ function updateInspector() {
 }
 
 function selectedFrame() {
-  return scene.frameOf(scene.get(selection.primaryId));
+  return scene.frameOf(scene.get(selection.primaryId)) || (embedConfig.embedded ? objects.find((object) => object.kind === "frame") : undefined);
 }
 
 function simulationSceneLocked() {
@@ -832,11 +865,13 @@ function updateEditingAvailability() {
   app.dataset.simulationLocked = String(locked);
   toolButtons.forEach((button) => { button.disabled = locked && !isInspectionTool(button.dataset.tool || ""); });
   document.querySelectorAll<HTMLButtonElement>("[data-action], [data-force], [data-formula], [data-template], [data-open-tasks]").forEach((button) => { button.disabled = locked; });
-  selectionFields?.querySelectorAll<HTMLInputElement | HTMLButtonElement>("input, button").forEach((control) => { control.disabled = locked; });
+  selectionFields?.querySelectorAll<HTMLInputElement | HTMLButtonElement>("input, button").forEach((control) => { control.disabled = locked || !hasCapability("edit"); });
   if (gravityInput) gravityInput.disabled = locked;
 }
 
 function setTool(tool: string) {
+  const capability = capabilityForTool(tool);
+  if (capability && !hasCapability(capability)) return;
   if (simulationSceneLocked() && !isInspectionTool(tool)) {
     showToast("Сбросьте симуляцию перед редактированием сцены");
     return;
@@ -863,6 +898,7 @@ function pushHistory() {
 }
 
 function undo() {
+  if (!hasCapability("history")) return;
   if (!requireEditable()) return;
   const state = history.undo(objects);
   if (!state) return;
@@ -874,6 +910,7 @@ function undo() {
 }
 
 function redo() {
+  if (!hasCapability("history")) return;
   if (!requireEditable()) return;
   const state = history.redo(objects);
   if (!state) return;
@@ -885,6 +922,7 @@ function redo() {
 }
 
 function removeSelected() {
+  if (!hasCapability("edit")) return;
   if (!selection.ids.size) return;
   if (!requireEditable()) return;
   commit(() => {
@@ -894,6 +932,7 @@ function removeSelected() {
 }
 
 function clearBoard() {
+  if (!hasCapability("clear")) return;
   if (!objects.length) return;
   if (!requireEditable()) return;
   commit(() => {
@@ -1074,6 +1113,7 @@ function routeRopeThroughNearestPulley(rope: BoardObject) {
 }
 
 function toggleSimulation(frameId = selectedFrame()?.id) {
+  if (!hasCapability("simulate")) return;
   const frame = scene.get(frameId);
   if (!frame || frame.kind !== "frame") {
     showToast("Выберите конкретный фрейм или тело внутри него");
@@ -1124,6 +1164,7 @@ function prepareSimulation(frame: BoardObject) {
 }
 
 function advanceSimulationStep(frameId = selectedFrame()?.id) {
+  if (!hasCapability("simulate")) return;
   const frame = scene.get(frameId);
   if (!frame || frame.kind !== "frame") {
     showToast("Выберите конкретный фрейм или тело внутри него");
@@ -1160,6 +1201,7 @@ function stopSimulation(reset: boolean) {
 }
 
 function resetSimulation() {
+  if (!hasCapability("simulate")) return;
   stopSimulation(true);
   setSimulationButtonText("▷ Запустить");
   if (simulationState) simulationState.textContent = selectedFrame() ? "готов" : "выберите фрейм";
@@ -1195,12 +1237,117 @@ function updateZoom() {
   syncFormulaOverlay();
 }
 
+function hasCapability(capability: BoardEmbedCapability) {
+  return embedConfig.capabilities.has(capability);
+}
+
+function applyEmbedConfiguration() {
+  app.dataset.embed = String(embedConfig.embedded);
+  app.dataset.embedChrome = embedConfig.chrome;
+  if (!embedConfig.embedded) return;
+
+  const capabilityVisibility: Array<[string, BoardEmbedCapability]> = [
+    ["[data-action='undo'], [data-action='redo']", "history"],
+    ["[data-action='delete']", "edit"],
+    ["[data-action='clear'], .mobile-clear-button", "clear"],
+    ["[data-open-board-settings]", "settings"],
+    ["[data-open-collaboration]", "collaboration"],
+    ["[data-open-tasks]", "tasks"],
+    ["[data-panel-capability]", "inspector"],
+    [".zoom-controls", "panZoom"],
+    [".mobile-simulation-controls", "simulate"],
+  ];
+  for (const [selector, capability] of capabilityVisibility) {
+    document.querySelectorAll<HTMLElement>(selector).forEach((element) => {
+      const panelCapability = element.dataset.panelCapability as BoardEmbedCapability | undefined;
+      element.hidden = !hasCapability(panelCapability || capability);
+    });
+  }
+  toolButtons.forEach((button) => {
+    const capability = capabilityForTool(button.dataset.tool || "");
+    button.hidden = Boolean(capability && !hasCapability(capability));
+  });
+}
+
+async function loadEmbeddedScene() {
+  if (!embedConfig.sceneUrl) {
+    showToast("Для встроенной доски не указан JSON-файл сцены");
+    return;
+  }
+  try {
+    const url = new URL(embedConfig.sceneUrl, window.location.href);
+    if (url.origin !== window.location.origin) throw new Error("JSON встроенной доски должен находиться на том же сайте");
+    const response = await fetch(url, { credentials: "same-origin" });
+    if (!response.ok) throw new Error(`Не удалось загрузить сцену: HTTP ${response.status}`);
+    const loaded = normalizeObjects(readBoardPayload(await response.json()));
+    objects = embedConfig.frameId ? selectFrameObjects(loaded, embedConfig.frameId) : loaded;
+    if (embedConfig.frameId && !objects.some((object) => object.id === embedConfig.frameId && object.kind === "frame")) {
+      throw new Error(`Фрейм «${embedConfig.frameId}» не найден в JSON-сцене`);
+    }
+    objects = new PhysicsScene(objects).validateForces();
+    scene = new PhysicsScene(objects);
+    selection.clear();
+    render();
+    const frame = embedConfig.frameId ? scene.get(embedConfig.frameId) : objects.find((object) => object.kind === "frame");
+    if (frame?.kind === "frame") renderer.fitBounds(scene.entity(frame).bounds(), 36);
+    updateZoom();
+  } catch (error) {
+    showToast(error instanceof Error ? error.message : "Не удалось загрузить встроенную доску");
+  }
+}
+
+function persistBoardSettings() {
+  try { localStorage.setItem(BOARD_SETTINGS_KEY, JSON.stringify(boardSettings)); } catch {}
+}
+
+function updateJsonActions() {
+  if (importBoardButton) importBoardButton.disabled = !boardSettings.allowJsonImport;
+  if (exportBoardButton) exportBoardButton.disabled = !boardSettings.allowJsonExport;
+}
+
+function exportBoardJson() {
+  if (!boardSettings.allowJsonExport) return;
+  const blob = new Blob([JSON.stringify(createBoardDocument(objects), null, 2)], { type: "application/json" });
+  const url = URL.createObjectURL(blob);
+  const anchor = document.createElement("a");
+  anchor.href = url;
+  anchor.download = `physics-board-${new Date().toISOString().slice(0, 10)}.json`;
+  document.body.append(anchor);
+  anchor.click();
+  anchor.remove();
+  window.setTimeout(() => URL.revokeObjectURL(url), 0);
+  showToast("JSON-файл доски сохранён");
+}
+
+async function importBoardJson() {
+  const file = importBoardFile?.files?.[0];
+  if (!file || !boardSettings.allowJsonImport) return;
+  try {
+    if (file.size > 5_000_000) throw new Error("JSON-файл доски не должен превышать 5 МБ");
+    const imported = new PhysicsScene(normalizeObjects(readBoardPayload(JSON.parse(await file.text())))).validateForces();
+    if (!window.confirm("Заменить текущую доску содержимым JSON-файла? Действие можно отменить.")) return;
+    pushHistory();
+    stopSimulation(false);
+    objects = imported;
+    scene = new PhysicsScene(objects);
+    selection.clear();
+    saveAndSync();
+    render();
+    showToast("Доска импортирована из JSON");
+  } catch (error) {
+    showToast(error instanceof Error ? error.message : "Не удалось импортировать JSON");
+  } finally {
+    if (importBoardFile) importBoardFile.value = "";
+  }
+}
+
 function syncFormulaOverlay() {
   formulaOverlay.render(objects, selection.ids, renderer.cameraTransform);
 }
 
 function openFormulaEditor(id: string | null) {
   if (!id || !formulaDialog || !formulaSourceInput || !formulaPreview) return;
+  if (embedConfig.embedded && !hasCapability("edit")) return;
   if (!requireEditable()) return;
   const formula = objects.find((object) => object.id === id && object.kind === "formula");
   if (!formula) return;
@@ -1228,9 +1375,9 @@ function insertFormulaSnippet(input: HTMLTextAreaElement, snippet: string, place
 }
 
 function saveAndSync() {
-  try {
-    localStorage.setItem(STORAGE_KEY, JSON.stringify(createBoardDocument(objects)));
-  } catch {}
+  if (!embedConfig.embedded) {
+    try { localStorage.setItem(STORAGE_KEY, JSON.stringify(createBoardDocument(objects))); } catch {}
+  }
   sendBoardState();
 }
 

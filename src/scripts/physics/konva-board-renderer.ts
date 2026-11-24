@@ -15,6 +15,7 @@ export type BoardRenderState = {
   simulatingFrameId: string | null;
   computedForces: ComputedForceVector[];
   motionTelemetry: BodyTelemetry[];
+  showFrameSimulationControls: boolean;
 };
 
 export type BoardHit = {
@@ -78,7 +79,7 @@ export class KonvaBoardRenderer {
     this.overlay.destroyChildren();
     const priority = (object: BoardObject) => object.kind === "frame" ? 0 : object.kind === "rope" ? 1 : object.kind === "pulley" ? 3 : 2;
     const ordered = [...state.objects].sort((a, b) => priority(a) - priority(b));
-    for (const object of ordered) this.content.add(this.objectNode(object, state.selectedIds.has(object.id), state.simulatingFrameId));
+    for (const object of ordered) this.content.add(this.objectNode(object, state.selectedIds.has(object.id), state.simulatingFrameId, false, state.showFrameSimulationControls));
     for (const object of ordered.filter((item) => state.selectedIds.has(item.id))) {
       const point = createPhysicsEntity(object).resizeHandle();
       if (!point) continue;
@@ -154,6 +155,20 @@ export class KonvaBoardRenderer {
     this.cameraChanged();
   }
 
+  fitBounds(bounds: Bounds, padding = 48) {
+    const width = Math.max(1, bounds.right - bounds.left);
+    const height = Math.max(1, bounds.bottom - bounds.top);
+    const availableWidth = Math.max(1, this.stage.width() - padding * 2);
+    const availableHeight = Math.max(1, this.stage.height() - padding * 2);
+    const scale = Math.min(8, Math.max(.08, Math.min(availableWidth / width, availableHeight / height)));
+    this.camera = {
+      scale,
+      x: (this.stage.width() - width * scale) / 2 - bounds.left * scale,
+      y: (this.stage.height() - height * scale) / 2 - bounds.top * scale,
+    };
+    this.cameraChanged();
+  }
+
   private resize() {
     const width = Math.max(this.container.clientWidth, 1);
     const height = Math.max(this.container.clientHeight, 1);
@@ -214,7 +229,7 @@ export class KonvaBoardRenderer {
     ctx.stroke();
   }
 
-  private objectNode(object: BoardObject, selected: boolean, simulatingFrameId: string | null, preview = false) {
+  private objectNode(object: BoardObject, selected: boolean, simulatingFrameId: string | null, preview = false, showFrameSimulationControls = true) {
     const group = new Konva.Group({ objectId: object.id, opacity: preview ? .7 : 1 });
     const color = object.color || PALETTE.white;
     const x = finite(object.x), y = finite(object.y);
@@ -223,11 +238,13 @@ export class KonvaBoardRenderer {
       group.add(new Konva.Rect({ x: x - w / 2, y: y - h / 2, width: w, height: h, cornerRadius: 18, fill: "rgba(33,68,133,.08)", stroke: PALETTE.blue, strokeWidth: 2, dash: [10, 7], listening: false }));
       group.add(new Konva.Rect({ x: x - w / 2, y: y - h / 2, width: w, height: h, cornerRadius: 18, stroke: "rgba(0,0,0,.001)", strokeWidth: 2, hitStrokeWidth: 18 }));
       group.add(new Konva.Text({ x: x - w / 2 + 24, y: y - h / 2 + 20, text: object.label || "Физическая модель", fill: PALETTE.white, fontFamily: "Rubik", fontSize: 18, letterSpacing: 1.4 }));
-      const running = simulatingFrameId === object.id;
-      const button = new Konva.Group({ x: x + w / 2 - 54, y: y - h / 2 + 14, frameSimulate: object.id });
-      button.add(new Konva.Rect({ width: 40, height: 30, cornerRadius: 7, fill: PALETTE.navy, stroke: running ? PALETTE.orange : PALETTE.blue, strokeWidth: 2 }));
-      button.add(new Konva.Text({ width: 40, y: 6, align: "center", text: running ? "Ⅱ" : "▶", fill: running ? PALETTE.orange : PALETTE.blue, fontSize: 16, listening: false }));
-      group.add(button);
+      if (showFrameSimulationControls) {
+        const running = simulatingFrameId === object.id;
+        const button = new Konva.Group({ x: x + w / 2 - 54, y: y - h / 2 + 14, frameSimulate: object.id });
+        button.add(new Konva.Rect({ width: 40, height: 30, cornerRadius: 7, fill: PALETTE.navy, stroke: running ? PALETTE.orange : PALETTE.blue, strokeWidth: 2 }));
+        button.add(new Konva.Text({ width: 40, y: 6, align: "center", text: running ? "Ⅱ" : "▶", fill: running ? PALETTE.orange : PALETTE.blue, fontSize: 16, listening: false }));
+        group.add(button);
+      }
       if (selected) {
         group.add(this.selectionRect(x - w / 2 - 8, y - h / 2 - 8, w + 16, h + 16, 22));
       }

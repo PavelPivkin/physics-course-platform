@@ -1,0 +1,18 @@
+import assert from "node:assert/strict";
+import test from "node:test";
+import { buildPhysicsBoardEmbedUrl } from "./embed-url.ts";
+
+test("строит ссылку встроенной доски с учётом base path", () => {
+  const url = buildPhysicsBoardEmbedUrl({
+    baseUrl: "/physics-course-platform",
+    scene: "boards/incline-demo.json",
+    frameId: "incline-frame",
+    chrome: "none",
+    capabilities: ["panZoom", "simulate"],
+  });
+  assert.match(url, /^\/physics-course-platform\/canvas\/\?/);
+  const query = new URLSearchParams(url.split("?")[1]);
+  assert.equal(query.get("scene"), "/physics-course-platform/boards/incline-demo.json");
+  assert.equal(query.get("frame"), "incline-frame");
+  assert.equal(query.get("capabilities"), "panZoom,simulate");
+});

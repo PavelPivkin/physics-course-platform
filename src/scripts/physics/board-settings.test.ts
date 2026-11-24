@@ -28,6 +28,15 @@ test("привязывает скорость симуляции к поддер
   assert.equal(normalizeBoardSettings({ simulationSpeed: 100 }).simulationSpeed, 2);
 });
 
+test("импорт и экспорт JSON по умолчанию выключены", () => {
+  assert.equal(DEFAULT_BOARD_SETTINGS.allowJsonImport, false);
+  assert.equal(DEFAULT_BOARD_SETTINGS.allowJsonExport, false);
+  assert.deepEqual(
+    normalizeBoardSettings({ allowJsonImport: true, allowJsonExport: true }),
+    { ...DEFAULT_BOARD_SETTINGS, allowJsonImport: true, allowJsonExport: true },
+  );
+});
+
 test("привязывает направление вектора к заданному угловому шагу", () => {
   const end = snapVectorEnd({ x: 0, y: 0 }, { x: 100, y: 17.6 }, 5, 0);
   const angle = Math.atan2(end.y, end.x) * 180 / Math.PI;

@@ -105,7 +105,7 @@ const homeUrl = import.meta.env.BASE_URL.replace(/\/?$/, "/");
     </aside>
 
     <aside class="physics-panel" aria-label="Палитра физики">
-      <section class="panel-section">
+      <section class="panel-section" data-panel-capability="inspector">
         <div class="panel-heading">
           <p>Объект</p>
           <button class="panel-collapse" type="button" aria-label="Свернуть панель">−</button>
@@ -131,7 +131,7 @@ const homeUrl = import.meta.env.BASE_URL.replace(/\/?$/, "/");
         </div>
       </section>
 
-      <section class="panel-section">
+      <section class="panel-section" data-panel-capability="forces">
         <div class="panel-heading"><p>Силы</p></div>
         <div class="force-grid">
           <button type="button" data-force="Fтяж">F<sub>тяж</sub></button>
@@ -145,7 +145,7 @@ const homeUrl = import.meta.env.BASE_URL.replace(/\/?$/, "/");
         <label class="scale-field"><span>Масштаб силы</span><select data-force-scale><option value="0.1">0,1 Н / клетка</option><option value="1" selected>1 Н / клетка</option><option value="1000">1 кН / клетка</option><option value="1000000">1 МН / клетка</option></select></label>
       </section>
 
-      <section class="panel-section">
+      <section class="panel-section" data-panel-capability="objects">
         <div class="panel-heading"><p>Физическая палитра</p></div>
         <div class="palette-grid">
           <button type="button" data-template="rough-surface">Шероховатая поверхность</button>
@@ -159,7 +159,7 @@ const homeUrl = import.meta.env.BASE_URL.replace(/\/?$/, "/");
         </div>
       </section>
 
-      <section class="panel-section simulation-section">
+      <section class="panel-section simulation-section" data-panel-capability="simulate">
         <div class="panel-heading"><p>Симуляция фрейма</p><span data-simulation-state>выберите фрейм</span></div>
         <div class="simulation-actions"><button type="button" data-simulation="toggle">▷ Запустить</button><button type="button" data-simulation="step" title="Один физический шаг" disabled>+ Δt</button><button type="button" data-simulation="reset">↺ Сброс</button></div>
         <label class="simulation-speed-field"><span>Скорость времени</span><select data-simulation-speed><option value="0.25">0,25×</option><option value="0.5">0,5×</option><option value="1" selected>1×</option><option value="2">2×</option></select></label>
@@ -167,7 +167,7 @@ const homeUrl = import.meta.env.BASE_URL.replace(/\/?$/, "/");
         <p class="panel-hint" data-simulation-hint>Выберите фрейм или тело внутри него. Одновременно запускается только выбранный фрейм.</p>
       </section>
 
-      <section class="panel-section formula-section">
+      <section class="panel-section formula-section" data-panel-capability="formulas">
         <div class="panel-heading"><p>Формулы</p><span>вставить</span></div>
         <div class="formula-list">
           <button type="button" data-formula="F = ma"><i>F</i> = <i>ma</i></button>
@@ -270,6 +270,17 @@ const homeUrl = import.meta.env.BASE_URL.replace(/\/?$/, "/");
           <div class="board-epsilon-ticks" aria-hidden="true"><span>Малая</span><span>Нормальная</span><span>Большая</span></div>
           <small>Величины меньше ε движок считает равными нулю. Уровни соответствуют миллионной, тысячной и единичной части внутренней единицы измерения.</small>
         </label>
+        <fieldset class="board-setting-field board-json-settings">
+          <legend>JSON-файлы доски</legend>
+          <label class="toggle-field"><input type="checkbox" data-json-import-enabled /> <span>Разрешить импорт JSON</span></label>
+          <label class="toggle-field"><input type="checkbox" data-json-export-enabled /> <span>Разрешить экспорт JSON</span></label>
+          <div class="board-json-actions">
+            <button type="button" data-import-board disabled>Импортировать</button>
+            <button type="button" data-export-board disabled>Экспортировать</button>
+          </div>
+          <input type="file" accept="application/json,.json" data-import-board-file hidden />
+          <small>По умолчанию обе операции выключены. Экспорт создаёт версионированный файл, который можно хранить в <code>public/boards</code> и использовать во встроенной доске.</small>
+        </fieldset>
         <button class="dialog-primary board-settings-done" value="default">Готово</button>
       </form>
     </dialog>

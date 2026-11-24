@@ -1,0 +1,22 @@
+import assert from "node:assert/strict";
+import test from "node:test";
+import { capabilityForTool, parseBoardEmbedConfig } from "./embed-config.ts";
+
+test("полная доска получает все возможности без embed-параметра", () => {
+  const config = parseBoardEmbedConfig(new URLSearchParams());
+  assert.equal(config.embedded, false);
+  assert.equal(config.capabilities.has("collaboration"), true);
+});
+
+test("встроенная доска принимает только известные возможности", () => {
+  const config = parseBoardEmbedConfig(new URLSearchParams("embed=1&chrome=none&capabilities=panZoom,simulate,unknown&frame=demo"));
+  assert.equal(config.chrome, "none");
+  assert.deepEqual([...config.capabilities], ["panZoom", "simulate"]);
+  assert.equal(config.frameId, "demo");
+});
+
+test("сопоставляет инструменты с возможностями embed-режима", () => {
+  assert.equal(capabilityForTool("vector"), "forces");
+  assert.equal(capabilityForTool("block"), "objects");
+  assert.equal(capabilityForTool("pen"), "draw");
+});

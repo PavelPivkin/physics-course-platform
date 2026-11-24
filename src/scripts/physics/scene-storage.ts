@@ -30,3 +30,18 @@ export function readBoardPayload(value: unknown): unknown[] {
   if (!Array.isArray(document.objects)) throw new Error("В файле отсутствует список объектов");
   return document.objects;
 }
+
+export function selectFrameObjects(objects: BoardObject[], frameId: string) {
+  const byId = new Map(objects.map((object) => [object.id, object]));
+  return objects.filter((object) => {
+    if (object.id === frameId) return object.kind === "frame";
+    let parentId = object.parentId;
+    const visited = new Set<string>();
+    while (parentId && !visited.has(parentId)) {
+      if (parentId === frameId) return true;
+      visited.add(parentId);
+      parentId = byId.get(parentId)?.parentId;
+    }
+    return false;
+  });
+}

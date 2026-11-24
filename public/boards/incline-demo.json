@@ -1,0 +1,12 @@
+{
+  "format": "physics-canvas",
+  "version": 1,
+  "savedAt": "2026-11-24T00:00:00.000Z",
+  "objects": [
+    { "id": "incline-frame", "kind": "frame", "color": "#639bf2", "label": "Брусок на наклонной плоскости", "x": 600, "y": 360, "w": 900, "h": 560 },
+    { "id": "incline-surface", "kind": "surface", "color": "#ffffff", "x": 610, "y": 455, "w": 520, "angle": -20, "friction": 0.2, "staticFriction": 0.3, "parentId": "incline-frame" },
+    { "id": "incline-block", "kind": "block", "color": "#639bf2", "label": "m", "x": 545, "y": 359, "w": 150, "h": 90, "angle": -20, "mass": 1, "restitution": 0.1, "airResistance": 0.01, "velocity": { "x": 0, "y": 0 }, "parentId": "incline-frame" },
+    { "id": "incline-gravity", "kind": "vector", "color": "#ffffff", "label": "Fтяж", "forceRole": "gravity", "x1": 545, "y1": 359, "x2": 545, "y2": 515, "force": 9.81, "parentId": "incline-block" },
+    { "id": "incline-formula", "kind": "formula", "color": "#ffffff", "text": "F_{\\text{тяж}} = mg", "x": 330, "y": 180, "parentId": "incline-frame" }
+  ]
+}

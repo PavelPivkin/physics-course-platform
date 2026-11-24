@@ -8,12 +8,16 @@ export type BoardSettings = {
   vectorAngleStep: number;
   physicsEpsilon: number;
   simulationSpeed: number;
+  allowJsonImport: boolean;
+  allowJsonExport: boolean;
 };
 
 export const DEFAULT_BOARD_SETTINGS: BoardSettings = {
   vectorAngleStep: 5,
   physicsEpsilon: PHYSICS_EPSILON_LEVELS[0],
   simulationSpeed: 1,
+  allowJsonImport: false,
+  allowJsonExport: false,
 };
 
 export function normalizeBoardSettings(value: unknown): BoardSettings {
@@ -25,6 +29,8 @@ export function normalizeBoardSettings(value: unknown): BoardSettings {
     vectorAngleStep: Math.round(Math.min(90, Math.max(1, rawStep))),
     physicsEpsilon: PHYSICS_EPSILON_LEVELS[physicsEpsilonLevel(rawEpsilon)],
     simulationSpeed: SIMULATION_SPEEDS.reduce((best, candidate) => Math.abs(candidate - rawSpeed) < Math.abs(best - rawSpeed) ? candidate : best, SIMULATION_SPEEDS[0]),
+    allowJsonImport: source.allowJsonImport === true,
+    allowJsonExport: source.allowJsonExport === true,
   };
 }
 

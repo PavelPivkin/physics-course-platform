@@ -1,0 +1,92 @@
+---
+import type {
+  BoardEmbedActivation,
+  BoardEmbedCapability,
+  BoardEmbedChrome,
+} from "../scripts/physics/embed-config";
+import { buildPhysicsBoardEmbedUrl } from "../scripts/physics/embed-url";
+
+interface Props {
+  scene: string;
+  frameId?: string;
+  capabilities?: BoardEmbedCapability[];
+  chrome?: BoardEmbedChrome;
+  title?: string;
+  height?: string;
+  loading?: "lazy" | "eager";
+  activation?: BoardEmbedActivation;
+}
+
+const {
+  scene,
+  frameId,
+  capabilities = ["panZoom", "select"],
+  chrome = "compact",
+  title = "Интерактивная физическая доска",
+  height = "32rem",
+  loading = "lazy",
+  activation = "visible",
+} = Astro.props;
+const base = import.meta.env.BASE_URL.replace(/\/?$/, "/");
+const iframeSource = buildPhysicsBoardEmbedUrl({ baseUrl: base, scene, frameId, capabilities, chrome });
+---
+
+<div
+  class="physics-board-embed"
+  style={`--physics-board-height:${height}`}
+  data-physics-board-embed
+  data-src={iframeSource}
+  data-title={title}
+  data-loading={loading}
+  data-activation={activation}
+></div>
+
+<script>
+  const initializeEmbed = (container: HTMLElement) => {
+    if (container.dataset.initialized === "true") return;
+    const source = container.dataset.src;
+    if (!source) return;
+
+    const iframe = document.createElement("iframe");
+    iframe.src = source;
+    iframe.title = container.dataset.title || "Интерактивная физическая доска";
+    iframe.loading = container.dataset.loading === "eager" ? "eager" : "lazy";
+    iframe.allow = "fullscreen";
+    iframe.referrerPolicy = "same-origin";
+    container.dataset.initialized = "true";
+    container.append(iframe);
+  };
+
+  document.querySelectorAll<HTMLElement>("[data-physics-board-embed]").forEach((container) => {
+    if (container.dataset.activationBound === "true") return;
+    container.dataset.activationBound = "true";
+
+    if (container.dataset.activation === "immediate" || !("IntersectionObserver" in window)) {
+      initializeEmbed(container);
+      return;
+    }
+
+    const observer = new IntersectionObserver((entries) => {
+      if (!entries.some((entry) => entry.isIntersecting)) return;
+      initializeEmbed(container);
+      observer.disconnect();
+    });
+    observer.observe(container);
+  });
+</script>
+
+<style>
+  .physics-board-embed {
+    width: 100%;
+    height: var(--physics-board-height);
+    min-height: 18rem;
+    overflow: hidden;
+    border: 1px solid var(--line, rgb(99 155 242 / 22%));
+    border-radius: .5rem;
+    background: #0d2239;
+  }
+  .physics-board-embed iframe { display: block; width: 100%; height: 100%; border: 0; }
+  @media (max-width: 475px) {
+    .physics-board-embed { width: 100vw; margin-inline: calc(50% - 50vw); border-inline: 0; border-radius: 0; }
+  }
+</style>
