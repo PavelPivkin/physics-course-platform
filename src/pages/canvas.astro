@@ -83,6 +83,9 @@ const homeUrl = import.meta.env.BASE_URL.replace(/\/?$/, "/");
       <button class="tool-button" type="button" data-open-tasks aria-label="Прикрепить задачу" title="Задачи">
         <span class="tool-icon">☷</span><span>Задачи</span>
       </button>
+      <button class="tool-button" type="button" data-tool="solution-template" aria-label="Добавить шаблон решения задачи" title="Шаблон решения задачи">
+        <span class="tool-icon">▤</span><span>Решение</span>
+      </button>
       <div class="tool-divider"></div>
       <button class="tool-button" type="button" data-tool="block" aria-label="Добавить брусок" title="Брусок">
         <span class="tool-shape block-shape"></span><span>Брусок</span>
@@ -95,6 +98,9 @@ const homeUrl = import.meta.env.BASE_URL.replace(/\/?$/, "/");
       </button>
       <button class="tool-button" type="button" data-tool="surface" aria-label="Добавить поверхность" title="Поверхность">
         <span class="tool-icon">╱</span><span>Плоскость</span>
+      </button>
+      <button class="tool-button" type="button" data-tool="axes" aria-label="Добавить координатные оси" title="Координатные оси">
+        <span class="tool-icon">↗</span><span>Оси</span>
       </button>
       <button class="tool-button" type="button" data-tool="spring" aria-label="Добавить пружину" title="Пружина">
         <span class="tool-icon">〰</span><span>Пружина</span>
@@ -120,6 +126,7 @@ const homeUrl = import.meta.env.BASE_URL.replace(/\/?$/, "/");
             <input type="text" maxlength="80" data-object-label placeholder="Например, Fтяж" />
           </label>
           <button class="formula-edit-button" type="button" data-edit-formula data-single-selection hidden>Редактировать формулу</button>
+          <button class="formula-edit-button" type="button" data-edit-solution-template data-single-selection hidden>Настроить шаблон решения</button>
           <div class="color-row" role="group" aria-label="Цвет объекта">
             <button type="button" data-object-color="#ff401c" style="--swatch:#ff401c" aria-label="Оранжевый"></button>
             <button type="button" data-object-color="#639bf2" style="--swatch:#639bf2" aria-label="Светло-синий"></button>
@@ -192,6 +199,7 @@ const homeUrl = import.meta.env.BASE_URL.replace(/\/?$/, "/");
         aria-label="Интерактивная физическая доска"
       ></div>
       <div class="formula-overlay" data-formula-overlay aria-label="Формулы на доске"></div>
+      <div class="task-solution-overlay" data-task-solution-overlay aria-label="Поля шаблона решения задачи"></div>
 
       <div class="canvas-tip" data-canvas-tip>
         <span>V</span> выберите объект · <span>F</span> нарисуйте силу · два пальца — перемещение · pinch — масштаб
@@ -327,6 +335,28 @@ const homeUrl = import.meta.env.BASE_URL.replace(/\/?$/, "/");
           <button class="dialog-secondary" value="cancel">Отмена</button>
           <button class="dialog-primary" type="button" data-save-formula>Сохранить формулу</button>
         </div>
+      </form>
+    </dialog>
+
+    <dialog class="board-modal solution-config-dialog" data-solution-config-dialog>
+      <form method="dialog" class="solution-config-card">
+        <div class="dialog-heading"><div><p>Шаблон задачи</p><h2>Режим и проверка</h2></div><button class="dialog-close" value="cancel" aria-label="Закрыть">×</button></div>
+        <label class="dialog-field"><span>Режим</span><select data-solution-mode><option value="sandbox">Песочница — без проверок</option><option value="guided">С проверками и подсказками</option></select></label>
+        <label class="dialog-field"><span>Необходимые величины в «Дано»</span><textarea rows="4" data-solution-expected-given placeholder="m | 500 | г | 0.5 | кг"></textarea><small>Одна величина на строку: обозначение | значение | исходная единица | значение СИ | единица СИ.</small></label>
+        <label class="dialog-field"><span>Что найти</span><input type="text" data-solution-expected-find placeholder="F, a" /><small>Обозначения через запятую.</small></label>
+        <label class="dialog-field"><span>Подсказки</span><textarea rows="4" data-solution-hints-source placeholder="Какой закон связывает силу, массу и ускорение?"></textarea><small>Одна подсказка на строку.</small></label>
+        <label class="dialog-field"><span>Готовые блоки решения</span><textarea rows="6" data-solution-blocks-source placeholder="law | formula | F = ma&#10;explain | text | Выразим искомую величину"></textarea><small>Формат: id | formula или text | содержимое. Блоки можно нажимать в любом порядке.</small></label>
+        <label class="dialog-field"><span>Правильный порядок блоков</span><input type="text" data-solution-block-order placeholder="law, explain" /></label>
+        <label class="dialog-field"><span>Правильный ответ</span><div class="solution-answer-config"><input type="text" data-solution-expected-answer placeholder="4,9" /><input type="text" data-solution-expected-answer-unit placeholder="Н" /></div></label>
+        <div class="dialog-actions"><button class="dialog-primary" type="button" data-save-solution-config>Сохранить настройку</button><button class="dialog-secondary" value="cancel">Отмена</button></div>
+      </form>
+    </dialog>
+
+    <dialog class="board-modal solution-hints-dialog" data-solution-hints-dialog>
+      <form method="dialog" class="solution-hints-card">
+        <div class="dialog-heading"><div><p>Ключи к решению</p><h2>Подсказки</h2></div><button class="dialog-close" value="cancel" aria-label="Закрыть">×</button></div>
+        <ol class="solution-hints-list" data-solution-hints-list></ol>
+        <button class="dialog-primary" value="default">Понятно</button>
       </form>
     </dialog>
 

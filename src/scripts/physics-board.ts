@@ -12,12 +12,25 @@ import { SceneHistory } from "./physics/scene-history";
 import { SelectionController } from "./physics/selection-controller";
 import { SnapController, type SnapGuide } from "./physics/snap-controller";
 import { createBoardDocument, readBoardPayload, SCENE_SCHEMA_VERSION, selectFrameObjects, STORAGE_KEY } from "./physics/scene-storage";
+import { TaskSolutionOverlay } from "./physics/task-solution-overlay";
+import { normalizeTaskSolutionData, normalizeTaskSolutionLayout, validateTaskSolution, type SolutionBlock } from "./physics/task-solution-model";
+import { createGuidedFrictionDemo, GUIDED_FRICTION_DEMO_KEY, upgradeGuidedFrictionDemo } from "./physics/task-solution-demo";
+import { alignAttachedTaskCard, attachTaskCardNear, detachSolutionFromTask } from "./physics/task-card-layout";
+
+// Stateful Canvas controllers are re-created together after development updates.
+if (import.meta.hot) {
+  const reloadStatefulBoard = () => window.location.reload();
+  import.meta.hot.on("vite:beforeUpdate", reloadStatefulBoard);
+  import.meta.hot.dispose(() => import.meta.hot?.off("vite:beforeUpdate", reloadStatefulBoard));
+}
 
 const app = document.querySelector<HTMLElement>("[data-board-app]")!;
 const canvas = document.querySelector<HTMLDivElement>("[data-physics-canvas]")!;
+const boardWorkspace = document.querySelector<HTMLElement>(".board-workspace")!;
 const formulaOverlayRoot = document.querySelector<HTMLElement>("[data-formula-overlay]")!;
+const taskSolutionOverlayRoot = document.querySelector<HTMLElement>("[data-task-solution-overlay]")!;
 
-if (!app || !canvas || !formulaOverlayRoot) {
+if (!app || !canvas || !boardWorkspace || !formulaOverlayRoot || !taskSolutionOverlayRoot) {
   throw new Error("Physics board root is missing");
 }
 
@@ -29,6 +42,7 @@ const selectionDelete = document.querySelector<HTMLButtonElement>("[data-selecti
 const labelInput = document.querySelector<HTMLInputElement>("[data-object-label]");
 const labelCaption = document.querySelector<HTMLElement>("[data-object-label-caption]");
 const editFormulaButton = document.querySelector<HTMLButtonElement>("[data-edit-formula]");
+const editSolutionTemplateButton = document.querySelector<HTMLButtonElement>("[data-edit-solution-template]");
 const formulaDialog = document.querySelector<HTMLDialogElement>("[data-formula-dialog]");
 const formulaSourceInput = document.querySelector<HTMLTextAreaElement>("[data-formula-source]");
 const formulaPreview = document.querySelector<HTMLElement>("[data-formula-preview]");
@@ -59,10 +73,21 @@ const jsonExportEnabled = document.querySelector<HTMLInputElement>("[data-json-e
 const importBoardButton = document.querySelector<HTMLButtonElement>("[data-import-board]");
 const exportBoardButton = document.querySelector<HTMLButtonElement>("[data-export-board]");
 const importBoardFile = document.querySelector<HTMLInputElement>("[data-import-board-file]");
+const solutionConfigDialog = document.querySelector<HTMLDialogElement>("[data-solution-config-dialog]");
+const solutionModeInput = document.querySelector<HTMLSelectElement>("[data-solution-mode]");
+const solutionExpectedGivenInput = document.querySelector<HTMLTextAreaElement>("[data-solution-expected-given]");
+const solutionExpectedFindInput = document.querySelector<HTMLInputElement>("[data-solution-expected-find]");
+const solutionHintsSourceInput = document.querySelector<HTMLTextAreaElement>("[data-solution-hints-source]");
+const solutionBlocksSourceInput = document.querySelector<HTMLTextAreaElement>("[data-solution-blocks-source]");
+const solutionBlockOrderInput = document.querySelector<HTMLInputElement>("[data-solution-block-order]");
+const solutionExpectedAnswerInput = document.querySelector<HTMLInputElement>("[data-solution-expected-answer]");
+const solutionExpectedAnswerUnitInput = document.querySelector<HTMLInputElement>("[data-solution-expected-answer-unit]");
+const solutionHintsDialog = document.querySelector<HTMLDialogElement>("[data-solution-hints-dialog]");
+const solutionHintsList = document.querySelector<HTMLOListElement>("[data-solution-hints-list]");
 
 const COLORS = new Set(["#ff401c", "#639bf2", "#0b1e33", "#ffffff"]);
 const params = new URLSearchParams(window.location.search);
-const embedConfig = parseBoardEmbedConfig(params);
+const embedConfig = parseBoardEmbedConfig(params, window.self !== window.top);
 type TimedPointerPoint = Point & { createdAt: number; strokeId: number };
 
 let objects: BoardObject[] = embedConfig.embedded ? [] : loadBoard();
@@ -104,6 +129,24 @@ let pinchCenter: Point | null = null;
 const renderer = new KonvaBoardRenderer(canvas);
 const formulaOverlay = new FormulaOverlay(formulaOverlayRoot);
 let formulaEditingId: string | null = null;
+let solutionEditingId: string | null = null;
+const taskSolutionOverlay = new TaskSolutionOverlay(taskSolutionOverlayRoot, {
+  editable: () => hasCapability("edit") && !simulationSceneLocked(),
+  onCommit: (objectId, data) => {
+    commit(() => {
+      const object = scene.get(objectId);
+      if (object?.kind === "solution-template") object.solution = data;
+    });
+  },
+  onLayoutCommit: (objectId, layout) => {
+    commit(() => {
+      const object = scene.get(objectId);
+      if (object?.kind === "solution-template") object.solutionLayout = normalizeTaskSolutionLayout(layout, finite(object.w, 1080), finite(object.h, 680));
+    });
+  },
+  onHints: openSolutionHints,
+  onCheck: checkTaskSolution,
+});
 
 const TASKS = [
   { id: "oge-03", title: "ОГЭ №3 · Невесомость", topic: "Механика", text: "Пакет с водой падает: какие силы действуют на воду?" },
@@ -177,20 +220,20 @@ document.querySelectorAll<HTMLButtonElement>("[data-force]").forEach((button) =>
 document.querySelectorAll<HTMLButtonElement>("[data-formula]").forEach((button, index) => {
   button.addEventListener("click", () => {
     if (!requireEditable()) return;
-    const frame = selectedFrame() || objects.find((object) => object.kind === "frame") || createDefaultFrame(boardCenter(), createId());
-    const frameIsNew = !objects.some((object) => object.id === frame.id);
+    const workspace = selectedWorkspace() || objects.find((object) => object.kind === "solution-template" || object.kind === "frame") || createDefaultFrame(boardCenter(), createId());
+    const workspaceIsNew = !objects.some((object) => object.id === workspace.id);
     const text = normalizeFormulaSource(button.dataset.formula || "F = ma");
     const formulaId = createId();
     commit(() => {
-      if (frameIsNew) objects.push(frame);
+      if (workspaceIsNew) objects.push(workspace);
       objects.push({
         id: formulaId,
         kind: "formula",
-        x: finite(frame.x) + (index % 2) * 80,
-        y: finite(frame.y) - 120 + (index % 4) * 70,
+        x: finite(workspace.x) + (index % 2) * 80,
+        y: finite(workspace.y) - 120 + (index % 4) * 70,
         color: "#ffffff",
         text,
-        parentId: frame.id,
+        parentId: workspace.id,
       });
     });
     selection.replace([formulaId]);
@@ -229,7 +272,7 @@ labelInput?.addEventListener("change", () => {
     if (object.kind === "formula") object.text = normalizeFormulaSource(labelInput.value);
     else if (object.kind === "text") object.text = labelInput.value.slice(0, 80);
     else {
-      object.label = labelInput.value.slice(0, 24);
+      object.label = labelInput.value.slice(0, object.kind === "task-card" ? 160 : 24);
       if (object.kind === "vector") object.forceRole = forceRoleForLabel(object.label);
     }
   });
@@ -253,6 +296,9 @@ saveFormulaButton?.addEventListener("click", () => {
   })) formulaDialog?.close();
 });
 formulaDialog?.addEventListener("close", () => { formulaEditingId = null; });
+editSolutionTemplateButton?.addEventListener("click", () => openSolutionConfig(selection.primaryId));
+document.querySelector<HTMLButtonElement>("[data-save-solution-config]")?.addEventListener("click", saveSolutionConfig);
+solutionConfigDialog?.addEventListener("close", () => { solutionEditingId = null; });
 
 forceScale?.addEventListener("change", () => {
   forceUnit = Number(forceScale.value) || 1;
@@ -322,19 +368,50 @@ canvas.addEventListener("pointermove", handlePointerMove);
 canvas.addEventListener("pointerup", handlePointerUp);
 canvas.addEventListener("pointercancel", handlePointerUp);
 canvas.addEventListener("pointerleave", () => {
+  if (!pointerStart) canvas.style.cursor = "";
   if (!pointerStart && placementPreview) {
     placementPreview = null;
     render();
   }
 });
-canvas.addEventListener("wheel", (event) => {
+boardWorkspace.addEventListener("wheel", (event) => {
   if (!hasCapability("panZoom")) return;
+  const target = event.target instanceof Element ? event.target : null;
+  const zoomGesture = event.ctrlKey || event.altKey;
+  if (!zoomGesture && target?.closest("[data-unit-suggestions]")) return;
   event.preventDefault();
   const unit = event.deltaMode === WheelEvent.DOM_DELTA_LINE ? 16 : event.deltaMode === WheelEvent.DOM_DELTA_PAGE ? canvas.clientHeight : 1;
-  if (event.ctrlKey || event.altKey) renderer.zoomAt(Math.exp(-event.deltaY * unit * .01), event.clientX, event.clientY);
+  if (zoomGesture) renderer.zoomAt(Math.exp(-event.deltaY * unit * .01), event.clientX, event.clientY);
   else renderer.panBy(-event.deltaX * unit, -event.deltaY * unit);
   updateZoom();
-}, { passive: false });
+}, { passive: false, capture: true });
+
+let nativeGestureScale = 1;
+const handleNativeGesture = (event: Event) => {
+  if (!hasCapability("panZoom")) return;
+  event.preventDefault();
+  const gesture = event as Event & { scale?: number; clientX?: number; clientY?: number };
+  const scale = finite(gesture.scale, 1);
+  if (event.type === "gesturestart") {
+    nativeGestureScale = scale;
+    return;
+  }
+  if (event.type === "gesturechange" && nativeGestureScale > 0) {
+    const clientX = typeof gesture.clientX === "number" ? gesture.clientX : undefined;
+    const clientY = typeof gesture.clientY === "number" ? gesture.clientY : undefined;
+    renderer.zoomAt(scale / nativeGestureScale, clientX, clientY);
+    nativeGestureScale = scale;
+    updateZoom();
+    return;
+  }
+  nativeGestureScale = 1;
+};
+boardWorkspace.addEventListener("gesturestart", handleNativeGesture, { passive: false, capture: true });
+boardWorkspace.addEventListener("gesturechange", handleNativeGesture, { passive: false, capture: true });
+boardWorkspace.addEventListener("gestureend", handleNativeGesture, { passive: false, capture: true });
+boardWorkspace.addEventListener("touchmove", (event) => {
+  if (event.touches.length > 1 && hasCapability("panZoom")) event.preventDefault();
+}, { passive: false, capture: true });
 
 document.querySelectorAll<HTMLButtonElement>("[data-zoom]").forEach((button) => {
   button.addEventListener("click", () => {
@@ -443,6 +520,13 @@ function handlePointerDown(event: PointerEvent) {
       if (canvas.hasPointerCapture(event.pointerId)) canvas.releasePointerCapture(event.pointerId);
       return;
     }
+    if (targetId && event.detail >= 2 && scene.get(targetId)?.kind === "solution-template") {
+      pointerStart = null;
+      render();
+      openSolutionConfig(targetId);
+      if (canvas.hasPointerCapture(event.pointerId)) canvas.releasePointerCapture(event.pointerId);
+      return;
+    }
     selection.beginDrag(targetId, handle || null, objects, simulationSceneLocked() || !hasCapability("edit"));
     if (!targetId) selectionBox = { start: point, end: point };
     render();
@@ -471,18 +555,27 @@ function handlePointerDown(event: PointerEvent) {
     return;
   }
 
-  const existingFrame = frameAt(point);
-  const autoFrame = existingFrame ? null : objects.some((object) => object.kind === "frame") ? null : createDefaultFrame(point, createId());
-  const frame = existingFrame || autoFrame;
-  if (!frame) {
-    showToast("Поместите объект внутрь существующего физического фрейма");
+  if (activeTool === "solution-template") {
+    const templateId = createId();
+    commit(() => objects.push(createPlacementObject("solution-template", point, undefined, templateId)));
+    selection.replace([templateId]);
+    setTool("select");
+    render();
+    return;
+  }
+
+  const existingWorkspace = workspaceAt(point);
+  const autoFrame = existingWorkspace ? null : objects.some((object) => object.kind === "frame") ? null : createDefaultFrame(point, createId());
+  const workspace = existingWorkspace || autoFrame;
+  if (!workspace) {
+    showToast("Поместите объект внутрь физического фрейма или шаблона решения");
     return;
   }
 
   if (activeTool === "pen") {
     pushHistory();
     if (autoFrame) objects.push(autoFrame);
-    draftObject = { id: createId(), kind: "path", color: "#ffffff", points: [point], parentId: frame.id };
+    draftObject = { id: createId(), kind: "path", color: "#ffffff", points: [point], parentId: workspace.id };
     objects.push(draftObject);
     scene = new PhysicsScene(objects);
     selection.replace([draftObject.id], draftObject.id);
@@ -491,7 +584,7 @@ function handlePointerDown(event: PointerEvent) {
   }
 
   if (activeTool === "vector" || activeTool === "rope" || activeTool === "spring") {
-    const body = activeTool === "vector" || activeTool === "rope" ? nearestBody(point, frame.id) : undefined;
+    const body = activeTool === "vector" || activeTool === "rope" ? nearestBody(point, workspace.id) : undefined;
     if (activeTool === "vector" && !body) {
       pointerStart = null;
       showToast("Сила должна начинаться на теле внутри фрейма");
@@ -509,7 +602,7 @@ function handlePointerDown(event: PointerEvent) {
       y1: start.y,
       x2: point.x,
       y2: point.y,
-      parentId: activeTool === "vector" ? body?.id || frame.id : frame.id,
+      parentId: activeTool === "vector" ? body?.id || workspace.id : workspace.id,
       sourceId: activeTool === "rope" ? body?.id : undefined,
       force: activeTool === "vector" ? vectorForce(start, point) : undefined,
       stiffness: activeTool === "spring" ? 20 : undefined,
@@ -522,7 +615,7 @@ function handlePointerDown(event: PointerEvent) {
     const placementTool = activeTool;
     commit(() => {
       if (autoFrame) objects.push(autoFrame);
-      const object = createPlacementObject(placementTool, point, frame.id, createId());
+      const object = createPlacementObject(placementTool, point, workspace.id, createId());
       if (object) objects.push(object);
     });
     selection.replace(objects.at(-1)?.id ? [objects.at(-1)!.id] : []);
@@ -554,6 +647,10 @@ function handlePointerMove(event: PointerEvent) {
     return;
   }
   const point = toBoardPoint(event);
+  if (!pointerStart && activeTool === "select") {
+    const hoverHandle = renderer.hitAt(event.clientX, event.clientY).handle;
+    canvas.style.cursor = hoverHandle === "given-width" || hoverHandle === "si-width" ? "col-resize" : "";
+  }
   if (activeTool === "pointer") {
     sharedPointer = point;
     const drawing = Boolean(pointerStart);
@@ -563,7 +660,7 @@ function handlePointerMove(event: PointerEvent) {
     return;
   }
   if (!pointerStart && isPlacementTool(activeTool)) {
-    placementPreview = createPlacementObject(activeTool, point, frameAt(point)?.id, "placement-preview");
+    placementPreview = createPlacementObject(activeTool, point, workspaceAt(point)?.id, "placement-preview");
     render();
     return;
   }
@@ -586,6 +683,7 @@ function handlePointerMove(event: PointerEvent) {
       objects = selection.restoreDragScene() || objects;
       scene = new PhysicsScene(objects);
       const object = objects.find((item) => item.id === selection.primaryId);
+      if (object?.kind === "solution-template" && selection.handle === null && objects.find((item) => item.id === selection.dragOriginal?.parentId)?.kind === "task-card") object.parentId = undefined;
       snapGuides = [];
       if (object && selection.handle === "end" && ["vector", "spring", "rope"].includes(object.kind)) {
         if (object.kind === "vector") {
@@ -601,6 +699,15 @@ function handlePointerMove(event: PointerEvent) {
         if (object.kind === "rope") object.sourceId = undefined;
       } else if (object && selection.handle === "resize") {
         scene.entity(object).resize({ point, original: selection.dragOriginal, proportional: event.shiftKey });
+        if (object.kind === "solution-template") alignAttachedTaskCard(objects, object.id);
+      } else if (object?.kind === "solution-template" && (selection.handle === "given-width" || selection.handle === "si-width")) {
+        const original = selection.dragOriginal;
+        const width = finite(original.w, 1080), height = finite(original.h, 680);
+        const left = finite(original.x) - width / 2;
+        const layout = normalizeTaskSolutionLayout(original.solutionLayout, width, height);
+        object.solutionLayout = normalizeTaskSolutionLayout(selection.handle === "given-width"
+          ? { ...layout, givenWidth: point.x - left }
+          : { ...layout, siWidth: point.x - left - layout.givenWidth }, width, height);
       } else if (object) {
         const movingIds = selection.topLevel(scene);
         const snapped = snapController.snapTranslation(scene, movingIds, dx, dy, 8 / renderer.scale);
@@ -691,6 +798,11 @@ function handlePointerUp(event: PointerEvent) {
       attachRopeEndpoint(selected, point, selection.handle);
       routeRopeThroughNearestPulley(selected);
     }
+    const wasAttachedSolution = selection.handle === null && selected?.kind === "solution-template"
+      && objects.find((object) => object.id === selection.dragOriginal?.parentId)?.kind === "task-card";
+    if (wasAttachedSolution) detachSolutionFromTask(objects, selected?.id || "");
+    const detached = Boolean(wasAttachedSolution);
+    if (!detached && selected && ["task-card", "solution-template"].includes(selected.kind)) attachTaskCardNear(objects, selected.id);
     saveAndSync();
   } else if (activeTool === "pointer") {
     sharedPointer = point;
@@ -698,6 +810,7 @@ function handlePointerUp(event: PointerEvent) {
   }
 
   pointerStart = null;
+  canvas.style.cursor = "";
   snapGuides = [];
   selection.endDrag();
   render();
@@ -707,6 +820,7 @@ function handlePointerUp(event: PointerEvent) {
 function render() {
   anchorForces();
   syncFormulaOverlay();
+  syncTaskSolutionOverlay();
   renderer.render({
     objects,
     selectedIds: new Set(selection.ids),
@@ -818,11 +932,12 @@ function updateInspector() {
   if (selectionDelete) selectionDelete.textContent = multiple ? `Удалить выбранные (${selection.ids.size})` : "Удалить объект";
   if (labelInput && selected) {
     labelInput.value = selected.kind === "formula" || selected.kind === "text" ? selected.text || "" : selected.label || "";
-    labelInput.maxLength = selected.kind === "formula" ? MAX_FORMULA_SOURCE_LENGTH : selected.kind === "text" ? 80 : 24;
-    labelInput.placeholder = selected.kind === "formula" ? "Например, E_k = \\frac{mv^2}{2}" : selected.kind === "text" ? "Текст на доске" : "Например, Fтяж";
+    labelInput.maxLength = selected.kind === "formula" ? MAX_FORMULA_SOURCE_LENGTH : selected.kind === "text" ? 80 : selected.kind === "task-card" ? 160 : 24;
+    labelInput.placeholder = selected.kind === "formula" ? "Например, E_k = \\frac{mv^2}{2}" : selected.kind === "text" ? "Текст на доске" : selected.kind === "task-card" ? "Название задачи" : "Например, Fтяж";
   }
-  if (labelCaption) labelCaption.textContent = selected?.kind === "formula" ? "Исходник LaTeX" : selected?.kind === "text" ? "Текст" : "Подпись";
+  if (labelCaption) labelCaption.textContent = selected?.kind === "formula" ? "Исходник LaTeX" : selected?.kind === "text" ? "Текст" : selected?.kind === "task-card" ? "Название" : "Подпись";
   if (editFormulaButton) editFormulaButton.hidden = multiple || selected?.kind !== "formula";
+  if (editSolutionTemplateButton) editSolutionTemplateButton.hidden = multiple || selected?.kind !== "solution-template";
   if (properties) properties.innerHTML = selected && !multiple ? inspectorFields(selected) : "";
   properties?.querySelectorAll<HTMLInputElement>("[data-property]").forEach((input) => input.addEventListener("change", () => {
     if (!selection.primaryId) return;
@@ -831,6 +946,7 @@ function updateInspector() {
       if (!object) return;
       const property = input.dataset.property || "";
       if (scene.entity(object).applyNumericProperty(property, Number(input.value))) {
+        if (object.kind === "solution-template") alignAttachedTaskCard(objects, object.id);
         constrainSelectedEntities();
       }
     });
@@ -843,6 +959,17 @@ function updateInspector() {
 
 function selectedFrame() {
   return scene.frameOf(scene.get(selection.primaryId)) || (embedConfig.embedded ? objects.find((object) => object.kind === "frame") : undefined);
+}
+
+function selectedWorkspace() {
+  let object = scene.get(selection.primaryId);
+  const visited = new Set<string>();
+  while (object && !visited.has(object.id)) {
+    if (object.kind === "frame" || object.kind === "solution-template") return object;
+    visited.add(object.id);
+    object = scene.get(object.parentId);
+  }
+  return undefined;
 }
 
 function simulationSceneLocked() {
@@ -877,6 +1004,7 @@ function setTool(tool: string) {
     return;
   }
   activeTool = tool;
+  canvas.style.cursor = "";
   placementPreview = null;
   snapGuides = [];
   toolButtons.forEach((button) => button.classList.toggle("is-active", button.dataset.tool === tool));
@@ -947,8 +1075,13 @@ function inspectorFields(object: BoardObject) {
   return scene.entity(object).inspectorFields().map(({ label, property, value, min, max, step }) => `<label class="property-field"><span>${label}</span><input data-property="${property}" type="number" step="${step}" min="${min}" max="${max}" value="${value}" /></label>`).join("");
 }
 
-function frameAt(point: Point) {
-  return objects.find((object) => object.kind === "frame" && Math.abs(point.x - finite(object.x)) < finite(object.w, 720) / 2 && Math.abs(point.y - finite(object.y)) < finite(object.h, 460) / 2);
+function workspaceAt(point: Point) {
+  return [...objects].sort((a, b) => Number(b.kind === "solution-template") - Number(a.kind === "solution-template")).find((object) => {
+    if (!['frame', 'solution-template'].includes(object.kind)) return false;
+    const fallbackWidth = object.kind === "frame" ? 720 : 1080;
+    const fallbackHeight = object.kind === "frame" ? 460 : 680;
+    return Math.abs(point.x - finite(object.x)) < finite(object.w, fallbackWidth) / 2 && Math.abs(point.y - finite(object.y)) < finite(object.h, fallbackHeight) / 2;
+  });
 }
 
 function boardCenter(): Point {
@@ -1011,9 +1144,10 @@ function visiblePointerTrail(trail: TimedPointerPoint[]) {
 
 function insertTemplate(template: string) {
   if (!requireEditable()) return;
-  const frame = selectedFrame() || objects.find((item) => item.kind === "frame") || createDefaultFrame(boardCenter(), createId());
-  const frameIsNew = !objects.some((object) => object.id === frame.id);
-  const x = finite(frame.x), y = finite(frame.y);
+  const workspace = selectedWorkspace() || objects.find((item) => item.kind === "solution-template" || item.kind === "frame") || createDefaultFrame(boardCenter(), createId());
+  const workspaceIsNew = !objects.some((object) => object.id === workspace.id);
+  const layout = workspace.kind === "solution-template" ? normalizeTaskSolutionLayout(workspace.solutionLayout, finite(workspace.w, 1080), finite(workspace.h, 680)) : null;
+  const x = finite(workspace.x) + (layout ? (layout.givenWidth + (layout.siCollapsed ? 0 : layout.siWidth)) / 2 : 0), y = finite(workspace.y);
   const movablePulleyId = createId();
   const movableRopeLength = Math.hypot(120, 120) * 2;
   const presets: Record<string, Partial<BoardObject>[]> = {
@@ -1030,8 +1164,8 @@ function insertTemplate(template: string) {
     container: [{ kind: "container", color: "#639bf2", x, y, w: 300, h: 180, temperature: 20 }],
   };
   commit(() => {
-    if (frameIsNew) objects.push(frame);
-    (presets[template] || []).forEach((preset) => objects.push({ id: createId(), color: "#ffffff", parentId: frame.id, ...preset } as BoardObject));
+    if (workspaceIsNew) objects.push(workspace);
+    (presets[template] || []).forEach((preset) => objects.push({ id: createId(), color: "#ffffff", parentId: workspace.id, ...preset } as BoardObject));
   });
   selection.replace(objects.at(-1)?.id ? [objects.at(-1)!.id] : []);
 }
@@ -1046,13 +1180,15 @@ function attachTask(taskId: string) {
   if (!requireEditable()) return;
   const task = TASKS.find((item) => item.id === taskId);
   if (!task) return;
-  const frame = selectedFrame() || objects.find((item) => item.kind === "frame") || createDefaultFrame(boardCenter(), createId());
-  const frameIsNew = !objects.some((object) => object.id === frame.id);
+  const point = boardCenter();
+  const cardId = createId();
   commit(() => {
-    if (frameIsNew) objects.push(frame);
-    objects.push({ id: createId(), kind: "text", color: "#ffffff", text: `(${task.title})`, x: finite(frame.x) - finite(frame.w, 720) / 2 + 40, y: finite(frame.y) - finite(frame.h, 460) / 2 + 80, parentId: frame.id });
+    objects.push({ id: cardId, kind: "task-card", color: "#ffffff", label: task.title, text: task.text, x: point.x, y: point.y, w: 720, h: 180 });
   });
-  tasksDialog?.close(); showToast("Задача прикреплена к фрейму");
+  selection.replace([cardId], cardId);
+  tasksDialog?.close();
+  showToast("Карточка задачи добавлена на доску");
+  render();
 }
 
 function toBoardPoint(event: PointerEvent | WheelEvent): Point {
@@ -1235,6 +1371,7 @@ function syncSimulationObjects() {
 function updateZoom() {
   if (zoomOutput) zoomOutput.value = `${Math.round(renderer.scale * 100)}%`;
   syncFormulaOverlay();
+  syncTaskSolutionOverlay();
 }
 
 function hasCapability(capability: BoardEmbedCapability) {
@@ -1345,6 +1482,100 @@ function syncFormulaOverlay() {
   formulaOverlay.render(objects, selection.ids, renderer.cameraTransform);
 }
 
+function syncTaskSolutionOverlay() {
+  taskSolutionOverlay.render(objects, selection.ids, renderer.cameraTransform);
+}
+
+function openSolutionConfig(id: string | null) {
+  if (!id || !solutionConfigDialog || !hasCapability("edit") || !requireEditable()) return;
+  const object = scene.get(id);
+  if (object?.kind !== "solution-template") return;
+  const data = normalizeTaskSolutionData(object.solution);
+  solutionEditingId = id;
+  if (solutionModeInput) solutionModeInput.value = data.mode;
+  if (solutionExpectedGivenInput) solutionExpectedGivenInput.value = data.expected.given.map((item) => [item.symbol, item.value || "", item.unit || "", item.siValue ?? "", item.siUnit || ""].join(" | ")).join("\n");
+  if (solutionExpectedFindInput) solutionExpectedFindInput.value = data.expected.find.join(", ");
+  if (solutionHintsSourceInput) solutionHintsSourceInput.value = data.hints.join("\n");
+  if (solutionBlocksSourceInput) solutionBlocksSourceInput.value = data.blocks.map((block) => `${block.id} | ${block.kind} | ${block.content}`).join("\n");
+  if (solutionBlockOrderInput) solutionBlockOrderInput.value = data.expected.solutionBlockIds.join(", ");
+  if (solutionExpectedAnswerInput) solutionExpectedAnswerInput.value = data.expected.answer.value;
+  if (solutionExpectedAnswerUnitInput) solutionExpectedAnswerUnitInput.value = data.expected.answer.unit;
+  solutionConfigDialog.showModal();
+}
+
+function saveSolutionConfig() {
+  if (!solutionEditingId) return;
+  const id = solutionEditingId;
+  const expectedGiven = (solutionExpectedGivenInput?.value || "").split(/\n/).flatMap((line) => {
+    const [symbol = "", value = "", unit = "", rawSiValue = "", siUnit = ""] = line.split("|").map((item) => item.trim());
+    if (!symbol) return [];
+    const siValue = rawSiValue ? Number(rawSiValue.replace(",", ".")) : undefined;
+    return [{ symbol, value: value || undefined, unit: unit || undefined, siValue: Number.isFinite(siValue) ? siValue : undefined, siUnit: siUnit || undefined }];
+  });
+  const blocks: SolutionBlock[] = (solutionBlocksSourceInput?.value || "").split(/\n/).flatMap((line, index) => {
+    const [rawId = "", rawKind = "", ...contentParts] = line.split("|");
+    const content = contentParts.join("|").trim();
+    if (!content) return [];
+    return [{ id: rawId.trim() || `block-${index + 1}`, kind: rawKind.trim() === "formula" ? "formula" as const : "text" as const, content }];
+  });
+  commit(() => {
+    const object = scene.get(id);
+    if (object?.kind !== "solution-template") return;
+    const previous = normalizeTaskSolutionData(object.solution);
+    const expectedFind = (solutionExpectedFindInput?.value || "").split(",").map((item) => item.trim()).filter(Boolean);
+    const expectedSymbols = expectedGiven.map((item) => item.symbol);
+    const next = normalizeTaskSolutionData({
+      ...previous,
+      mode: solutionModeInput?.value === "guided" ? "guided" : "sandbox",
+      hints: (solutionHintsSourceInput?.value || "").split(/\n/).map((item) => item.trim()).filter(Boolean),
+      blocks,
+      assembledBlockIds: [],
+      givenRows: expectedSymbols.length ? expectedSymbols.map((symbol) => {
+        const existing = previous.givenRows.find((row) => normalizedSymbol(row.symbol) === normalizedSymbol(symbol));
+        return existing || { id: createId(), symbol, value: "", unit: "" };
+      }) : previous.givenRows,
+      findRows: expectedFind.length ? expectedFind.map((symbol) => {
+        const existing = previous.findRows.find((row) => normalizedSymbol(row.symbol) === normalizedSymbol(symbol));
+        return existing || { id: createId(), symbol };
+      }) : previous.findRows,
+      expected: {
+        given: expectedGiven,
+        find: expectedFind,
+        solutionBlockIds: (solutionBlockOrderInput?.value || "").split(",").map((item) => item.trim()).filter(Boolean),
+        answer: { value: solutionExpectedAnswerInput?.value.trim() || "", unit: solutionExpectedAnswerUnitInput?.value.trim() || "" },
+      },
+    });
+    object.solution = next;
+  });
+  solutionConfigDialog?.close();
+  showToast(solutionModeInput?.value === "guided" ? "Режим проверки настроен" : "Включён режим песочницы");
+}
+
+function openSolutionHints(id: string) {
+  const object = scene.get(id);
+  if (object?.kind !== "solution-template" || !solutionHintsDialog || !solutionHintsList) return;
+  const hints = normalizeTaskSolutionData(object.solution).hints;
+  solutionHintsList.replaceChildren(...(hints.length ? hints : ["Подсказки для этой задачи ещё не подготовлены."]).map((hint) => {
+    const item = document.createElement("li");
+    item.textContent = hint;
+    return item;
+  }));
+  solutionHintsDialog.showModal();
+}
+
+function checkTaskSolution(id: string) {
+  const object = scene.get(id);
+  if (object?.kind !== "solution-template") return;
+  const result = validateTaskSolution(normalizeTaskSolutionData(object.solution));
+  if (!result.configured) showToast("Преподаватель ещё не настроил правильный ответ");
+  else showToast(result.complete ? "Решение заполнено верно" : "Есть ошибки или незаполненные этапы");
+  render();
+}
+
+function normalizedSymbol(value: string) {
+  return value.toLowerCase().replace(/[\s_{}\\]/g, "");
+}
+
 function openFormulaEditor(id: string | null) {
   if (!id || !formulaDialog || !formulaSourceInput || !formulaPreview) return;
   if (embedConfig.embedded && !hasCapability("edit")) return;
@@ -1411,31 +1642,22 @@ function loadBoard() {
   try {
     const saved = localStorage.getItem(STORAGE_KEY);
     if (saved) {
-      return new PhysicsScene(normalizeObjects(readBoardPayload(JSON.parse(saved) as unknown))).validateForces();
+      const normalized = normalizeObjects(readBoardPayload(JSON.parse(saved) as unknown));
+      const loaded = new PhysicsScene(upgradeGuidedFrictionDemo(normalized, createId)).validateForces();
+      if (loaded.length || localStorage.getItem(GUIDED_FRICTION_DEMO_KEY)) return loaded;
     }
   } catch {}
+  try { localStorage.setItem(GUIDED_FRICTION_DEMO_KEY, "1"); } catch {}
   return demoObjects();
 }
 
 function demoObjects(): BoardObject[] {
-  const frameId = createId();
-  const blockId = createId();
-  return [
-    { id: frameId, kind: "frame", color: "#639bf2", label: "Схема сил", x: 800, y: 470, w: 1220, h: 650 },
-    { id: blockId, kind: "block", color: "#639bf2", label: "m", x: 470, y: 480, w: 190, h: 115, parentId: frameId, mass: 1, velocity: { x: 0, y: 0 } },
-    { id: createId(), kind: "vector", color: "#ffffff", label: "Fтяж", forceRole: "gravity", x1: 470, y1: 480, x2: 470, y2: 650, parentId: blockId, force: 5.3 },
-    { id: createId(), kind: "vector", color: "#ffffff", label: "N", forceRole: "external", x1: 470, y1: 480, x2: 470, y2: 320, parentId: blockId, force: 5 },
-    { id: createId(), kind: "surface", color: "#ffffff", x: 470, y: 600, w: 350, friction: .2, staticFriction: .3, parentId: frameId },
-    { id: createId(), kind: "pulley", color: "#ff401c", x: 1030, y: 280, r: 58, parentId: frameId },
-    { id: createId(), kind: "ball", color: "#639bf2", label: "m₂", x: 1030, y: 570, r: 52, parentId: frameId, mass: 1, velocity: { x: 0, y: 0 } },
-    { id: createId(), kind: "rope", color: "#639bf2", x1: 1030, y1: 338, x2: 1030, y2: 518, parentId: frameId },
-    { id: createId(), kind: "formula", color: "#ffffff", text: "F = ma", x: 700, y: 210, parentId: frameId },
-  ];
+  return createGuidedFrictionDemo(createId);
 }
 
 function normalizeObjects(value: unknown): BoardObject[] {
   if (!Array.isArray(value)) return [];
-  const kinds = new Set<ObjectKind>(["frame", "block", "ball", "pulley", "vector", "rope", "path", "formula", "text", "surface", "spring", "dipole", "atom", "orbit", "container"]);
+  const kinds = new Set<ObjectKind>(["frame", "task-card", "solution-template", "block", "ball", "pulley", "vector", "rope", "path", "formula", "text", "surface", "spring", "axes", "dipole", "atom", "orbit", "container"]);
   return value.slice(0, 500).flatMap((raw) => {
     if (!raw || typeof raw !== "object") return [];
     const source = raw as Record<string, unknown>;
@@ -1444,8 +1666,8 @@ function normalizeObjects(value: unknown): BoardObject[] {
       id: typeof source.id === "string" ? source.id.slice(0, 64) : createId(),
       kind: source.kind as ObjectKind,
       color: safeColor(typeof source.color === "string" ? source.color : "#ffffff"),
-      label: typeof source.label === "string" ? source.label.slice(0, 24) : undefined,
-      text: source.kind === "formula" ? normalizeFormulaSource(source.text) : typeof source.text === "string" ? source.text.slice(0, 80) : undefined,
+      label: typeof source.label === "string" ? source.label.slice(0, source.kind === "task-card" ? 160 : 24) : undefined,
+      text: source.kind === "formula" ? normalizeFormulaSource(source.text) : typeof source.text === "string" ? source.text.slice(0, source.kind === "task-card" ? 1200 : 80) : undefined,
       x: numberOrUndefined(source.x), y: numberOrUndefined(source.y), w: numberOrUndefined(source.w), h: numberOrUndefined(source.h), r: numberOrUndefined(source.r), scale: numberOrUndefined(source.scale),
       x1: numberOrUndefined(source.x1), y1: numberOrUndefined(source.y1), x2: numberOrUndefined(source.x2), y2: numberOrUndefined(source.y2),
       parentId: typeof source.parentId === "string" ? source.parentId.slice(0, 64) : undefined,
@@ -1455,6 +1677,8 @@ function normalizeObjects(value: unknown): BoardObject[] {
       targetId: typeof source.targetId === "string" ? source.targetId.slice(0, 64) : undefined,
       pulleyId: typeof source.pulleyId === "string" ? source.pulleyId.slice(0, 64) : undefined,
       movable: source.movable === true,
+      solution: source.kind === "solution-template" ? normalizeTaskSolutionData(source.solution) : undefined,
+      solutionLayout: source.kind === "solution-template" ? normalizeTaskSolutionLayout(source.solutionLayout, typeof source.w === "number" ? source.w : 1080, typeof source.h === "number" ? source.h : 680) : undefined,
     };
     if (source.velocity && typeof source.velocity === "object") {
       const velocity = source.velocity as Record<string, unknown>;

@@ -1,11 +1,12 @@
 import { estimateFormulaSize } from "./formula-model.ts";
+import { normalizeTaskSolutionLayout, type TaskSolutionData, type TaskSolutionLayout } from "./task-solution-model.ts";
 
 export type Point = { x: number; y: number };
 export type Bounds = { left: number; top: number; right: number; bottom: number };
 export type ComputedForceVector = { bodyId: string; kind: "normal" | "friction"; origin: Point; direction: Point; magnitude: number };
 export type BodyTelemetry = { bodyId: string; origin: Point; velocity: Point; acceleration: Point; resultantForce: Point };
 export type ForceRole = "external" | "gravity";
-export type ObjectKind = "frame" | "block" | "ball" | "pulley" | "vector" | "rope" | "path" | "formula" | "text" | "surface" | "spring" | "dipole" | "atom" | "orbit" | "container";
+export type ObjectKind = "frame" | "task-card" | "solution-template" | "block" | "ball" | "pulley" | "vector" | "rope" | "path" | "formula" | "text" | "surface" | "spring" | "axes" | "dipole" | "atom" | "orbit" | "container";
 
 export function forceRoleForLabel(label: string | undefined): ForceRole {
   const normalized = (label || "").toLowerCase().replace(/[\s_{}]/g, "");
@@ -49,6 +50,8 @@ export type BoardObject = {
   protons?: number;
   neutrons?: number;
   electrons?: number;
+  solution?: TaskSolutionData;
+  solutionLayout?: TaskSolutionLayout;
 };
 
 const number = (value: number | undefined, fallback = 0) => Number.isFinite(value) ? value as number : fallback;
@@ -66,7 +69,7 @@ export type InspectorField = {
   step: number;
 };
 
-export type InspectorProperty = "w" | "h" | "r" | "scale" | "mass" | "velocityX" | "velocityY" | "restitution" | "airResistance" | "friction" | "staticFriction" | "angle" | "stiffness" | "restLength" | "temperature" | "protons" | "neutrons" | "electrons";
+export type InspectorProperty = "w" | "h" | "r" | "scale" | "mass" | "velocityX" | "velocityY" | "restitution" | "airResistance" | "friction" | "staticFriction" | "angle" | "stiffness" | "restLength" | "temperature" | "protons" | "neutrons" | "electrons" | "givenWidth" | "siWidth" | "givenHeight" | "answerHeight";
 
 export type ResizeContext = {
   point: Point;
@@ -183,6 +186,50 @@ export abstract class RectangularEntity extends PhysicsEntity {
 
 export class FrameEntity extends RectangularEntity {
   protected sizeConfig() { return { width: { fallback: 720, min: 240, max: 2400 }, height: { fallback: 460, min: 180, max: 1600 } }; }
+}
+
+export class TaskCardEntity extends RectangularEntity {
+  protected sizeConfig() { return { width: { fallback: 720, min: 320, max: 2400 }, height: { fallback: 180, min: 120, max: 720 } }; }
+}
+
+export class TaskSolutionEntity extends RectangularEntity {
+  protected sizeConfig() { return { width: { fallback: 1080, min: 720, max: 2400 }, height: { fallback: 680, min: 480, max: 1800 } }; }
+
+  inspectorFields() {
+    const width = number(this.data.w, 1080), height = number(this.data.h, 680);
+    const layout = normalizeTaskSolutionLayout(this.data.solutionLayout, width, height);
+    return [
+      ...super.inspectorFields(),
+      field("Ширина «Дано / Найти», px", "givenWidth", layout.givenWidth, 190, Math.max(190, width - 430)),
+      field("Ширина «СИ», px", "siWidth", layout.siWidth, 170, Math.max(170, width - layout.givenWidth - 260)),
+      field("Высота «Дано», px", "givenHeight", layout.givenHeight, 170, Math.max(170, height - 150)),
+      field("Область «Ответ», px", "answerHeight", layout.answerHeight, 140, Math.max(140, height - 230)),
+    ];
+  }
+
+  applyNumericProperty(property: string, value: number) {
+    if (!["givenWidth", "siWidth", "givenHeight", "answerHeight"].includes(property)) {
+      const changed = super.applyNumericProperty(property, value);
+      if (changed) this.normalizeLayout();
+      return changed;
+    }
+    const descriptor = this.inspectorFields().find((item) => item.property === property);
+    if (!descriptor || !Number.isFinite(value)) return false;
+    const layout = normalizeTaskSolutionLayout(this.data.solutionLayout, number(this.data.w, 1080), number(this.data.h, 680));
+    (layout as unknown as Record<string, number>)[property] = clampNumber(value, descriptor.min, descriptor.max);
+    this.data.solutionLayout = normalizeTaskSolutionLayout(layout, number(this.data.w, 1080), number(this.data.h, 680));
+    return true;
+  }
+
+  resize(context: ResizeContext) {
+    const resized = super.resize(context);
+    if (resized) this.normalizeLayout();
+    return resized;
+  }
+
+  private normalizeLayout() {
+    this.data.solutionLayout = normalizeTaskSolutionLayout(this.data.solutionLayout, number(this.data.w, 1080), number(this.data.h, 680));
+  }
 }
 
 export class BlockEntity extends RectangularEntity {
@@ -320,6 +367,10 @@ export class ContainerEntity extends RectangularEntity {
   inspectorFields() { return [...super.inspectorFields(), field("Температура, °C", "temperature", number(this.data.temperature, 20), -50, 200)]; }
 }
 
+export class AxesEntity extends RectangularEntity {
+  protected sizeConfig() { return { width: { fallback: 220, min: 80, max: 1200 }, height: { fallback: 160, min: 80, max: 900 } }; }
+}
+
 export abstract class ScaledSymbolEntity extends PhysicsEntity {
   protected abstract intrinsicBounds(): Bounds;
   get capabilities(): EntityCapabilities { return { movable: true, resizable: true, rotatable: false, scalable: true }; }
@@ -381,6 +432,8 @@ export class TextEntity extends PhysicsEntity {
 export function createPhysicsEntity(object: BoardObject): PhysicsEntity {
   switch (object.kind) {
     case "frame": return new FrameEntity(object);
+    case "task-card": return new TaskCardEntity(object);
+    case "solution-template": return new TaskSolutionEntity(object);
     case "block": return new BlockEntity(object);
     case "ball": return new BallEntity(object);
     case "pulley": return new PulleyEntity(object);
@@ -389,6 +442,7 @@ export function createPhysicsEntity(object: BoardObject): PhysicsEntity {
     case "spring": return new SpringEntity(object);
     case "path": return new PathEntity(object);
     case "surface": return new SurfaceEntity(object);
+    case "axes": return new AxesEntity(object);
     case "container": return new ContainerEntity(object);
     case "dipole": return new DipoleEntity(object);
     case "atom": return new AtomEntity(object);
@@ -439,7 +493,7 @@ export class PhysicsScene {
     const selected = new Set(ids);
     for (const object of this.objects) {
       if (!selected.has(object.id)) continue;
-      object.color = ["vector", "formula", "text"].includes(object.kind) ? "#ffffff" : color;
+      object.color = ["vector", "formula", "text", "task-card", "solution-template"].includes(object.kind) ? "#ffffff" : color;
     }
   }
 
@@ -463,7 +517,7 @@ export class PhysicsScene {
       const entity = this.entity(object);
       if (object.kind === "vector" && this.isBody(this.get(object.parentId))) (entity as SegmentEntity).translateEnd(dx, dy);
       else entity.translate(dx, dy);
-      if (object.kind === "frame") {
+      if (object.kind === "frame" || object.kind === "task-card" || object.kind === "solution-template") {
         for (const child of this.descendants(object.id)) this.entity(child).translate(dx, dy);
       } else if (["block", "ball"].includes(object.kind)) {
         for (const force of this.forcesFor(object.id)) this.entity(force).translate(dx, dy);

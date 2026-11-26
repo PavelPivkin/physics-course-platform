@@ -22,7 +22,7 @@ type Alignment = {
   target?: Bounds;
 };
 
-const SNAPPABLE_KINDS = new Set(["frame", "block", "ball", "pulley", "formula", "text", "surface", "dipole", "atom", "orbit", "container"]);
+const SNAPPABLE_KINDS = new Set(["frame", "task-card", "solution-template", "block", "ball", "pulley", "formula", "text", "surface", "axes", "dipole", "atom", "orbit", "container"]);
 const centerX = (bounds: Bounds) => (bounds.left + bounds.right) / 2;
 const centerY = (bounds: Bounds) => (bounds.top + bounds.bottom) / 2;
 const translateBounds = (bounds: Bounds, dx: number, dy: number): Bounds => ({ left: bounds.left + dx, top: bounds.top + dy, right: bounds.right + dx, bottom: bounds.bottom + dy });

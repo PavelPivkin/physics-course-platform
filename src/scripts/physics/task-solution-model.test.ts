@@ -1,0 +1,109 @@
+import assert from "node:assert/strict";
+import test from "node:test";
+import { createTaskSolutionData, identifierToLatex, normalizeTaskSolutionData, normalizeTaskSolutionLayout, validateTaskSolution } from "./task-solution-model.ts";
+
+test("преобразует цифровой суффикс физической величины в индекс KaTeX", () => {
+  assert.equal(identifierToLatex("M1"), "M_{1}");
+  assert.equal(identifierToLatex("v_0"), "v_0");
+});
+
+test("автоматически оставляет одну пустую строку в Дано и Найти", () => {
+  const data = normalizeTaskSolutionData({
+    givenRows: [{ id: "m", symbol: "m", value: "2", unit: "кг" }],
+    findRows: [{ id: "f", symbol: "F" }],
+  });
+  assert.equal(data.givenRows.length, 2);
+  assert.equal(data.findRows.length, 2);
+  assert.equal(data.givenRows.at(-1)?.symbol, "");
+});
+
+test("удаляет пустые величины, сохраняет порядок остальных и переносит кнопку добавления в конец", () => {
+  const data = normalizeTaskSolutionData({
+    givenRows: [
+      { id: "deleted", symbol: "", value: "5", unit: "кг" },
+      { id: "speed", symbol: "v", value: "10", unit: "м/с" },
+      { id: "time", symbol: "t", value: "2", unit: "с" },
+    ],
+    findRows: [
+      { id: "deleted-find", symbol: "" },
+      { id: "distance", symbol: "s" },
+    ],
+  });
+
+  assert.deepEqual(data.givenRows.map((row) => row.symbol), ["v", "t", ""]);
+  assert.deepEqual(data.findRows.map((row) => row.symbol), ["s", ""]);
+
+  const normalizedAgain = normalizeTaskSolutionData(data);
+  assert.equal(normalizedAgain.givenRows.at(-1)?.id, data.givenRows.at(-1)?.id);
+  assert.equal(normalizedAgain.findRows.at(-1)?.id, data.findRows.at(-1)?.id);
+});
+
+test("ограничивает размеры внутренних колонок шаблона", () => {
+  assert.deepEqual(normalizeTaskSolutionLayout({ givenWidth: 10, siWidth: 9999, givenHeight: 10, answerHeight: 9999 }, 900, 600), {
+    givenWidth: 190,
+    siWidth: 450,
+    siCollapsed: false,
+    givenHeight: 170,
+    answerHeight: 370,
+  });
+});
+
+test("сохраняет ширину СИ при сворачивании колонки", () => {
+  const layout = normalizeTaskSolutionLayout({ siWidth: 260, siCollapsed: true });
+  assert.equal(layout.siCollapsed, true);
+  assert.equal(layout.siWidth, 260);
+});
+
+test("проверяет Дано, СИ, порядок блоков и ответ", () => {
+  const data = createTaskSolutionData();
+  data.mode = "guided";
+  data.givenRows = [{ id: "mass", symbol: "m", value: "500", unit: "г" }, { id: "empty", symbol: "", value: "", unit: "" }];
+  data.findRows = [{ id: "force", symbol: "F" }, { id: "empty-find", symbol: "" }];
+  data.siRows = [{ sourceId: "mass", coefficient: "0.5", exponent: 0, unit: "кг" }];
+  data.blocks = [{ id: "law", content: "F=ma", kind: "formula" }, { id: "calc", content: "Подставим значения", kind: "text" }];
+  data.assembledBlockIds = ["law", "calc"];
+  data.answer = { value: "4,9", unit: "Н" };
+  data.expected = {
+    given: [{ symbol: "m", value: "500", unit: "г", siValue: .5, siUnit: "кг" }],
+    find: ["F"],
+    solutionBlockIds: ["law", "calc"],
+    answer: { value: "4.9", unit: "Н" },
+  };
+  const result = validateTaskSolution(data);
+  assert.equal(result.complete, true);
+  assert.equal(result.si.mass, "correct");
+});
+
+test("нормализует шаги решения и оставляет только существующие формульные блоки", () => {
+  const data = normalizeTaskSolutionData({
+    blocks: [{ id: "law", content: "F=ma", kind: "formula" }],
+    solutionSteps: [
+      { id: "model", prompt: "Выберем систему отсчёта" },
+      { id: "law-step", prompt: "Запишем закон", expectedBlockId: "law" },
+      { id: "missing", prompt: "Несуществующий блок", expectedBlockId: "missing" },
+    ],
+  });
+
+  assert.deepEqual(data.solutionSteps, [
+    { id: "model", prompt: "Выберем систему отсчёта", expectedBlockId: undefined },
+    { id: "law-step", prompt: "Запишем закон", expectedBlockId: "law" },
+    { id: "missing", prompt: "Несуществующий блок", expectedBlockId: undefined },
+  ]);
+});
+
+test("сохраняет пустые слоты между перетаскиваемыми формулами", () => {
+  const data = normalizeTaskSolutionData({
+    blocks: [
+      { id: "first", content: "F=ma", kind: "formula" },
+      { id: "third", content: "N=mg", kind: "formula" },
+    ],
+    solutionSteps: [
+      { id: "one", prompt: "Первый шаг", expectedBlockId: "first" },
+      { id: "two", prompt: "Второй шаг", expectedBlockId: "first" },
+      { id: "three", prompt: "Третий шаг", expectedBlockId: "third" },
+    ],
+    assembledBlockIds: ["first", "", "third"],
+  });
+
+  assert.deepEqual(data.assembledBlockIds, ["first", "", "third"]);
+});

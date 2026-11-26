@@ -8,6 +8,13 @@ test("полная доска получает все возможности б�
   assert.equal(config.capabilities.has("collaboration"), true);
 });
 
+test("embed-параметр не скрывает интерфейс при прямом открытии страницы", () => {
+  const config = parseBoardEmbedConfig(new URLSearchParams("embed=1&chrome=none"), false);
+  assert.equal(config.embedded, false);
+  assert.equal(config.chrome, "full");
+  assert.equal(config.capabilities.has("collaboration"), true);
+});
+
 test("встроенная доска принимает только известные возможности", () => {
   const config = parseBoardEmbedConfig(new URLSearchParams("embed=1&chrome=none&capabilities=panZoom,simulate,unknown&frame=demo"));
   assert.equal(config.chrome, "none");

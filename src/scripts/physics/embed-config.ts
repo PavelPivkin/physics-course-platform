@@ -30,8 +30,8 @@ export type BoardEmbedConfig = {
 const ALL_CAPABILITIES = new Set<BoardEmbedCapability>(BOARD_EMBED_CAPABILITIES);
 const DEFAULT_EMBED_CAPABILITIES: BoardEmbedCapability[] = ["panZoom", "select"];
 
-export function parseBoardEmbedConfig(params: URLSearchParams): BoardEmbedConfig {
-  const embedded = params.get("embed") === "1";
+export function parseBoardEmbedConfig(params: URLSearchParams, insideFrame = true): BoardEmbedConfig {
+  const embedded = insideFrame && params.get("embed") === "1";
   if (!embedded) return { embedded: false, sceneUrl: null, frameId: null, chrome: "full", capabilities: ALL_CAPABILITIES };
   const requested = (params.get("capabilities") || "")
     .split(",")
@@ -53,6 +53,6 @@ export function capabilityForTool(tool: string): BoardEmbedCapability | null {
   if (tool === "pan") return "panZoom";
   if (tool === "pen" || tool === "text" || tool === "pointer") return "draw";
   if (tool === "vector") return "forces";
-  if (["frame", "block", "ball", "pulley", "surface", "spring", "rope"].includes(tool)) return "objects";
+  if (["frame", "solution-template", "block", "ball", "pulley", "surface", "axes", "spring", "rope"].includes(tool)) return "objects";
   return null;
 }

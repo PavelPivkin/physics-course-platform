@@ -5,7 +5,23 @@ import { createDefaultFrame, createPlacementObject, isPlacementTool } from "./ob
 test("распознаёт только инструменты размещения", () => {
   assert.equal(isPlacementTool("block"), true);
   assert.equal(isPlacementTool("surface"), true);
+  assert.equal(isPlacementTool("axes"), true);
+  assert.equal(isPlacementTool("solution-template"), true);
   assert.equal(isPlacementTool("vector"), false);
+});
+
+test("создаёт масштабируемые по ширине и высоте координатные оси", () => {
+  assert.deepEqual(createPlacementObject("axes", { x: 30, y: 40 }, "workspace", "axes"), {
+    id: "axes", kind: "axes", color: "#ffffff", x: 30, y: 40, parentId: "workspace", w: 220, h: 160,
+  });
+});
+
+test("создаёт самостоятельный шаблон решения без физического фрейма", () => {
+  const template = createPlacementObject("solution-template", { x: 300, y: 240 }, "ignored", "solution");
+  assert.equal(template.kind, "solution-template");
+  assert.equal(template.parentId, undefined);
+  assert.equal(template.solution?.mode, "sandbox");
+  assert.equal(template.w, 1080);
 });
 
 test("создаёт тело с физическими значениями по умолчанию", () => {

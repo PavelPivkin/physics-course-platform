@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { AtomEntity, BlockEntity, createPhysicsEntity, forceRoleForLabel, PhysicsScene, SurfaceEntity, type BoardObject } from "./model.ts";
+import { AtomEntity, AxesEntity, BlockEntity, createPhysicsEntity, forceRoleForLabel, PhysicsScene, SurfaceEntity, type BoardObject } from "./model.ts";
 
 test("определяет роль силы тяжести по подписи на границе ввода", () => {
   assert.equal(forceRoleForLabel("Fтяж"), "gravity");
@@ -24,6 +24,19 @@ test("перемещение фрейма переносит все дочерн
   assert.deepEqual({ x: scene.get("body")?.x, y: scene.get("body")?.y }, { x: 105, y: 90 });
   assert.deepEqual({ x1: scene.get("force")?.x1, y1: scene.get("force")?.y1, x2: scene.get("force")?.x2, y2: scene.get("force")?.y2 }, { x1: 105, y1: 90, x2: 105, y2: 150 });
   assert.deepEqual({ x1: scene.get("spring")?.x1, y1: scene.get("spring")?.y1, x2: scene.get("spring")?.x2, y2: scene.get("spring")?.y2 }, { x1: 25, y1: 90, x2: 105, y2: 90 });
+});
+
+test("TaskSolutionEntity наследует resize и переносит связанные элементы", () => {
+  const objects: BoardObject[] = [
+    { id: "solution", kind: "solution-template", color: "#fff", x: 500, y: 400, w: 1080, h: 680 },
+    { id: "formula", kind: "formula", color: "#fff", x: 600, y: 450, text: "F=ma", parentId: "solution" },
+  ];
+  const scene = new PhysicsScene(objects);
+  const entity = scene.entity(objects[0]);
+  assert.equal(entity.capabilities.resizable, true);
+  scene.translate(["solution"], 20, -10);
+  assert.equal(objects[1].x, 620);
+  assert.equal(objects[1].y, 440);
 });
 
 test("меняет цвет группы, сохраняя векторы и надписи белыми", () => {
@@ -79,13 +92,16 @@ test("фабрика создаёт специализированные сущ�
   const block = createPhysicsEntity({ id: "block", kind: "block", color: "#fff" });
   const surface = createPhysicsEntity({ id: "surface", kind: "surface", color: "#fff" });
   const atom = createPhysicsEntity({ id: "atom", kind: "atom", color: "#fff" });
+  const axes = createPhysicsEntity({ id: "axes", kind: "axes", color: "#fff" });
 
   assert.ok(block instanceof BlockEntity);
   assert.ok(surface instanceof SurfaceEntity);
   assert.ok(atom instanceof AtomEntity);
+  assert.ok(axes instanceof AxesEntity);
   assert.deepEqual(block.capabilities, { movable: true, resizable: true, rotatable: true, scalable: false });
   assert.equal(surface.capabilities.resizable, true);
   assert.equal(atom.capabilities.scalable, true);
+  assert.equal(axes.capabilities.resizable, true);
 });
 
 test("сущность сама описывает и ограничивает поля inspector", () => {

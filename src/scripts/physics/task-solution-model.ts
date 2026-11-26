@@ -1,0 +1,299 @@
+export type TaskSolutionMode = "sandbox" | "guided";
+export type SiDisplayMode = "decimal" | "scientific";
+
+export type QuantityRow = {
+  id: string;
+  symbol: string;
+  value: string;
+  unit: string;
+};
+
+export type FindRow = {
+  id: string;
+  symbol: string;
+};
+
+export type SiRow = {
+  sourceId: string;
+  coefficient: string;
+  exponent: number;
+  unit: string;
+};
+
+export type SolutionBlock = {
+  id: string;
+  content: string;
+  kind: "text" | "formula";
+};
+
+export type SolutionStep = {
+  id: string;
+  prompt: string;
+  expectedBlockId?: string;
+};
+
+export type ExpectedQuantity = {
+  symbol: string;
+  value?: string;
+  unit?: string;
+  siValue?: number;
+  siUnit?: string;
+};
+
+export type TaskSolutionExpected = {
+  given: ExpectedQuantity[];
+  find: string[];
+  solutionBlockIds: string[];
+  answer: { value: string; unit: string };
+};
+
+export type TaskSolutionData = {
+  mode: TaskSolutionMode;
+  siMode: SiDisplayMode;
+  givenRows: QuantityRow[];
+  findRows: FindRow[];
+  siRows: SiRow[];
+  hints: string[];
+  blocks: SolutionBlock[];
+  solutionSteps: SolutionStep[];
+  diagramHeight: number;
+  assembledBlockIds: string[];
+  answer: { value: string; unit: string };
+  expected: TaskSolutionExpected;
+};
+
+export type TaskSolutionLayout = {
+  givenWidth: number;
+  siWidth: number;
+  siCollapsed: boolean;
+  givenHeight: number;
+  answerHeight: number;
+};
+
+export type TaskSolutionValidation = {
+  configured: boolean;
+  given: Record<string, "correct" | "incorrect" | "empty">;
+  find: Record<string, "correct" | "incorrect" | "empty">;
+  si: Record<string, "correct" | "incorrect" | "empty">;
+  solution: "correct" | "incorrect" | "empty";
+  answer: "correct" | "incorrect" | "empty";
+  complete: boolean;
+};
+
+let rowSequence = 0;
+const nextRowId = () => `row-${Date.now().toString(36)}-${(++rowSequence).toString(36)}`;
+const text = (value: unknown, max = 80) => typeof value === "string" ? value.trim().slice(0, max) : "";
+const finite = (value: unknown, fallback = 0) => typeof value === "number" && Number.isFinite(value) ? value : fallback;
+const clamp = (value: number, min: number, max: number) => Math.min(max, Math.max(min, value));
+
+export function createTaskSolutionData(): TaskSolutionData {
+  return {
+    mode: "sandbox",
+    siMode: "decimal",
+    givenRows: [{ id: nextRowId(), symbol: "", value: "", unit: "" }],
+    findRows: [{ id: nextRowId(), symbol: "" }],
+    siRows: [],
+    hints: [],
+    blocks: [],
+    solutionSteps: [],
+    diagramHeight: 0,
+    assembledBlockIds: [],
+    answer: { value: "", unit: "" },
+    expected: { given: [], find: [], solutionBlockIds: [], answer: { value: "", unit: "" } },
+  };
+}
+
+export function defaultTaskSolutionLayout(): TaskSolutionLayout {
+  return { givenWidth: 270, siWidth: 230, siCollapsed: false, givenHeight: 310, answerHeight: 160 };
+}
+
+export function normalizeTaskSolutionLayout(value: unknown, width = 1080, height = 680): TaskSolutionLayout {
+  const source = value && typeof value === "object" ? value as Record<string, unknown> : {};
+  const givenWidth = clamp(finite(source.givenWidth, 270), 190, Math.max(190, width - 430));
+  const siWidth = clamp(finite(source.siWidth, 230), 170, Math.max(170, width - givenWidth - 260));
+  return {
+    givenWidth,
+    siWidth,
+    siCollapsed: source.siCollapsed === true,
+    givenHeight: clamp(finite(source.givenHeight, 310), 170, Math.max(170, height - 150)),
+    answerHeight: clamp(finite(source.answerHeight, 160), 140, Math.max(140, height - 230)),
+  };
+}
+
+export function identifierToLatex(value: unknown) {
+  const normalized = text(value, 48).replace(/\s+/g, "");
+  if (!normalized) return "\\vphantom{x}";
+  if (/[_\\{}^]/.test(normalized)) return normalized;
+  const match = normalized.match(/^([^0-9]+)([0-9]+)$/u);
+  return match ? `${match[1]}_{${match[2]}}` : normalized;
+}
+
+export function valueToLatex(value: unknown) {
+  const normalized = text(value, 64).replace(",", ".");
+  if (!normalized) return "\\vphantom{x}";
+  if (/^[+-]?(?:\d+(?:\.\d*)?|\.\d+)$/.test(normalized)) return normalized.replace(".", "{,}");
+  return identifierToLatex(normalized);
+}
+
+export function normalizeTaskSolutionData(value: unknown): TaskSolutionData {
+  const source = value && typeof value === "object" ? value as Record<string, unknown> : {};
+  const givenRows = normalizeGivenRows(source.givenRows);
+  const findRows = normalizeFindRows(source.findRows);
+  const rowIds = new Set(givenRows.map((row) => row.id));
+  const siRows = Array.isArray(source.siRows) ? source.siRows.flatMap((raw) => {
+    if (!raw || typeof raw !== "object") return [];
+    const row = raw as Record<string, unknown>;
+    const sourceId = text(row.sourceId, 64);
+    if (!rowIds.has(sourceId)) return [];
+    return [{ sourceId, coefficient: text(row.coefficient, 32), exponent: clamp(Math.round(finite(row.exponent)), -24, 24), unit: text(row.unit, 24) }];
+  }) : [];
+  for (const row of givenRows.filter((item) => item.symbol || item.value || item.unit)) {
+    if (!siRows.some((item) => item.sourceId === row.id)) siRows.push({ sourceId: row.id, coefficient: "", exponent: 0, unit: "" });
+  }
+  const blocks = normalizeBlocks(source.blocks);
+  const blockIds = new Set(blocks.map((block) => block.id));
+  const solutionSteps = normalizeSolutionSteps(source.solutionSteps, blockIds);
+  const assembledBlockIds = normalizeAssembledBlocks(source.assembledBlockIds, blockIds, solutionSteps);
+  const expectedSource = source.expected && typeof source.expected === "object" ? source.expected as Record<string, unknown> : {};
+  return {
+    mode: source.mode === "guided" ? "guided" : "sandbox",
+    siMode: source.siMode === "scientific" ? "scientific" : "decimal",
+    givenRows,
+    findRows,
+    siRows,
+    hints: Array.isArray(source.hints) ? source.hints.map((item) => text(item, 300)).filter(Boolean).slice(0, 12) : [],
+    blocks,
+    solutionSteps,
+    diagramHeight: clamp(finite(source.diagramHeight), 0, 600),
+    assembledBlockIds,
+    answer: normalizeAnswer(source.answer),
+    expected: {
+      given: normalizeExpectedGiven(expectedSource.given),
+      find: Array.isArray(expectedSource.find) ? expectedSource.find.map((item) => text(item, 48)).filter(Boolean).slice(0, 20) : [],
+      solutionBlockIds: Array.isArray(expectedSource.solutionBlockIds) ? expectedSource.solutionBlockIds.map((id) => text(id, 64)).filter((id) => blockIds.has(id)).slice(0, 40) : [],
+      answer: normalizeAnswer(expectedSource.answer),
+    },
+  };
+}
+
+export function validateTaskSolution(data: TaskSolutionData): TaskSolutionValidation {
+  const expected = data.expected;
+  const configured = Boolean(expected.given.length || expected.find.length || expected.solutionBlockIds.length || expected.answer.value);
+  const result: TaskSolutionValidation = { configured, given: {}, find: {}, si: {}, solution: "empty", answer: "empty", complete: false };
+  if (!configured) return result;
+
+  for (const row of data.givenRows) {
+    if (!row.symbol && !row.value) { result.given[row.id] = "empty"; continue; }
+    const target = expected.given.find((item) => normalizedSymbol(item.symbol) === normalizedSymbol(row.symbol));
+    result.given[row.id] = target && (!target.value || normalizedValue(target.value) === normalizedValue(row.value)) && (!target.unit || normalizedUnit(target.unit) === normalizedUnit(row.unit)) ? "correct" : "incorrect";
+    const si = data.siRows.find((item) => item.sourceId === row.id);
+    if (!si?.coefficient) { result.si[row.id] = "empty"; continue; }
+    const actual = Number(si.coefficient.replace(",", ".")) * 10 ** si.exponent;
+    const tolerance = Math.max(1e-9, Math.abs(target?.siValue || 0) * 1e-6);
+    result.si[row.id] = target?.siValue !== undefined && Math.abs(actual - target.siValue) <= tolerance && (!target.siUnit || normalizedUnit(si.unit) === normalizedUnit(target.siUnit)) ? "correct" : "incorrect";
+  }
+  for (const row of data.findRows) {
+    if (!row.symbol) { result.find[row.id] = "empty"; continue; }
+    result.find[row.id] = expected.find.some((symbol) => normalizedSymbol(symbol) === normalizedSymbol(row.symbol)) ? "correct" : "incorrect";
+  }
+  result.solution = data.assembledBlockIds.length ? arraysEqual(data.assembledBlockIds, expected.solutionBlockIds) ? "correct" : "incorrect" : "empty";
+  result.answer = data.answer.value ? normalizedValue(data.answer.value) === normalizedValue(expected.answer.value) && normalizedUnit(data.answer.unit) === normalizedUnit(expected.answer.unit) ? "correct" : "incorrect" : "empty";
+  const expectedGivenSymbols = new Set(expected.given.map((item) => normalizedSymbol(item.symbol)));
+  const actualGivenSymbols = new Set(data.givenRows.filter((row) => row.symbol).map((row) => normalizedSymbol(row.symbol)));
+  const expectedFindSymbols = new Set(expected.find.map(normalizedSymbol));
+  const actualFindSymbols = new Set(data.findRows.filter((row) => row.symbol).map((row) => normalizedSymbol(row.symbol)));
+  result.complete = setsEqual(expectedGivenSymbols, actualGivenSymbols)
+    && setsEqual(expectedFindSymbols, actualFindSymbols)
+    && Object.values(result.given).filter((state) => state !== "empty").every((state) => state === "correct")
+    && expected.given.every((item) => item.siValue === undefined || [...actualGivenSymbols].includes(normalizedSymbol(item.symbol)) && Object.entries(result.si).some(([id, state]) => state === "correct" && normalizedSymbol(data.givenRows.find((row) => row.id === id)?.symbol || "") === normalizedSymbol(item.symbol)))
+    && (!expected.solutionBlockIds.length || result.solution === "correct")
+    && (!expected.answer.value || result.answer === "correct");
+  return result;
+}
+
+function normalizeGivenRows(value: unknown): QuantityRow[] {
+  const sourceRows = Array.isArray(value) ? value.flatMap((raw) => {
+    if (!raw || typeof raw !== "object") return [];
+    const row = raw as Record<string, unknown>;
+    return [{ id: text(row.id, 64) || nextRowId(), symbol: text(row.symbol, 48), value: text(row.value, 64), unit: text(row.unit, 24) }];
+  }) : [];
+  const emptyId = sourceRows.findLast((row) => !row.symbol)?.id || nextRowId();
+  const rows = sourceRows.filter((row) => row.symbol).slice(0, 19);
+  rows.push({ id: emptyId, symbol: "", value: "", unit: "" });
+  return rows;
+}
+
+function normalizeFindRows(value: unknown): FindRow[] {
+  const sourceRows = Array.isArray(value) ? value.flatMap((raw) => {
+    if (!raw || typeof raw !== "object") return [];
+    const row = raw as Record<string, unknown>;
+    return [{ id: text(row.id, 64) || nextRowId(), symbol: text(row.symbol, 48) }];
+  }) : [];
+  const emptyId = sourceRows.findLast((row) => !row.symbol)?.id || nextRowId();
+  const rows = sourceRows.filter((row) => row.symbol).slice(0, 19);
+  rows.push({ id: emptyId, symbol: "" });
+  return rows;
+}
+
+function normalizeBlocks(value: unknown): SolutionBlock[] {
+  if (!Array.isArray(value)) return [];
+  const ids = new Set<string>();
+  return value.flatMap((raw, index) => {
+    if (!raw || typeof raw !== "object") return [];
+    const block = raw as Record<string, unknown>;
+    let id = text(block.id, 64) || `block-${index + 1}`;
+    while (ids.has(id)) id = `${id}-${index + 1}`;
+    ids.add(id);
+    const content = text(block.content, 300);
+    return content ? [{ id, content, kind: block.kind === "formula" ? "formula" as const : "text" as const }] : [];
+  }).slice(0, 40);
+}
+
+function normalizeSolutionSteps(value: unknown, blockIds: Set<string>): SolutionStep[] {
+  if (!Array.isArray(value)) return [];
+  const ids = new Set<string>();
+  return value.flatMap((raw, index) => {
+    if (!raw || typeof raw !== "object") return [];
+    const step = raw as Record<string, unknown>;
+    let id = text(step.id, 64) || `step-${index + 1}`;
+    while (ids.has(id)) id = `${id}-${index + 1}`;
+    ids.add(id);
+    const prompt = text(step.prompt, 500);
+    const expectedBlockId = text(step.expectedBlockId, 64);
+    if (!prompt) return [];
+    return [{ id, prompt, expectedBlockId: blockIds.has(expectedBlockId) ? expectedBlockId : undefined }];
+  }).slice(0, 20);
+}
+
+function normalizeAssembledBlocks(value: unknown, blockIds: Set<string>, steps: SolutionStep[]): string[] {
+  if (!Array.isArray(value)) return [];
+  const slotCount = steps.filter((step) => step.expectedBlockId).length;
+  if (!slotCount) return value.map((id) => text(id, 64)).filter((id) => blockIds.has(id)).slice(0, 40);
+  const result = value.slice(0, slotCount).map((id) => {
+    const blockId = text(id, 64);
+    return blockIds.has(blockId) ? blockId : "";
+  });
+  while (result.at(-1) === "") result.pop();
+  return result;
+}
+
+function normalizeExpectedGiven(value: unknown): ExpectedQuantity[] {
+  if (!Array.isArray(value)) return [];
+  return value.flatMap((raw) => {
+    if (!raw || typeof raw !== "object") return [];
+    const item = raw as Record<string, unknown>;
+    const symbol = text(item.symbol, 48);
+    return symbol ? [{ symbol, value: text(item.value, 64) || undefined, unit: text(item.unit, 24) || undefined, siValue: typeof item.siValue === "number" && Number.isFinite(item.siValue) ? item.siValue : undefined, siUnit: text(item.siUnit, 24) || undefined }] : [];
+  }).slice(0, 20);
+}
+
+function normalizeAnswer(value: unknown) {
+  const source = value && typeof value === "object" ? value as Record<string, unknown> : {};
+  return { value: text(source.value, 80), unit: text(source.unit, 24) };
+}
+
+const normalizedSymbol = (value: string) => value.toLowerCase().replace(/[\s_{}\\]/g, "");
+const normalizedValue = (value: string) => value.trim().toLowerCase().replace(",", ".").replace(/\s+/g, "");
+const normalizedUnit = (value: string) => value.trim().toLowerCase().replace(/\s+/g, "");
+const arraysEqual = (a: string[], b: string[]) => a.length === b.length && a.every((value, index) => value === b[index]);
+const setsEqual = (a: Set<string>, b: Set<string>) => a.size === b.size && [...a].every((value) => b.has(value));

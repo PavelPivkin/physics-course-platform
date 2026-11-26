@@ -1,6 +1,8 @@
 import Konva from "konva";
 import { createPhysicsEntity, type BoardObject, type BodyTelemetry, type Bounds, type ComputedForceVector, type Point } from "./model";
+import type { SelectionHandle } from "./selection-controller.ts";
 import type { SnapGuide } from "./snap-controller";
+import { normalizeTaskSolutionLayout } from "./task-solution-model.ts";
 
 export type BoardRenderState = {
   objects: BoardObject[];
@@ -21,10 +23,16 @@ export type BoardRenderState = {
 export type BoardHit = {
   objectId: string | null;
   frameSimulate: string | null;
-  handle: "start" | "end" | "resize" | null;
+  handle: SelectionHandle | null;
 };
 
 const finite = (value: unknown, fallback = 0) => typeof value === "number" && Number.isFinite(value) ? value : fallback;
+const SI_COLUMN_ANIMATION_MS = 220;
+const animatedWidth = (transition: { from: number; to: number; startedAt: number }, now: number) => {
+  const progress = Math.min(1, Math.max(0, (now - transition.startedAt) / SI_COLUMN_ANIMATION_MS));
+  const eased = 1 - (1 - progress) ** 3;
+  return transition.from + (transition.to - transition.from) * eased;
+};
 const PALETTE = {
   surface: "#0d2239",
   navy: "#0b1e33",
@@ -47,6 +55,10 @@ export class KonvaBoardRenderer {
   private readonly observer: ResizeObserver;
   private camera = { x: 0, y: 0, scale: 1 };
   private objectLookup = new Map<string, BoardObject>();
+  private readonly solutionSiTransitions = new Map<string, { from: number; to: number; startedAt: number; collapsed: boolean }>();
+  private lastState: BoardRenderState | null = null;
+  private animationFrame: number | null = null;
+  private solutionAnimationActive = false;
 
   constructor(private readonly container: HTMLDivElement) {
     this.stage = new Konva.Stage({ container, width: container.clientWidth || 1, height: container.clientHeight || 1 });
@@ -61,6 +73,7 @@ export class KonvaBoardRenderer {
   }
 
   destroy() {
+    if (this.animationFrame !== null) cancelAnimationFrame(this.animationFrame);
     this.observer.disconnect();
     this.stage.destroy();
   }
@@ -73,12 +86,16 @@ export class KonvaBoardRenderer {
   }
 
   render(state: BoardRenderState) {
+    this.lastState = state;
+    this.solutionAnimationActive = false;
     this.refreshPalette();
     this.objectLookup = new Map(state.objects.map((object) => [object.id, object]));
     this.content.destroyChildren();
     this.overlay.destroyChildren();
-    const priority = (object: BoardObject) => object.kind === "frame" ? 0 : object.kind === "rope" ? 1 : object.kind === "pulley" ? 3 : 2;
+    const priority = (object: BoardObject) => object.kind === "frame" || object.kind === "task-card" || object.kind === "solution-template" ? 0 : object.kind === "rope" ? 1 : object.kind === "pulley" ? 3 : 2;
     const ordered = [...state.objects].sort((a, b) => priority(a) - priority(b));
+    const solutionIds = new Set(ordered.filter((object) => object.kind === "solution-template").map((object) => object.id));
+    for (const id of this.solutionSiTransitions.keys()) if (!solutionIds.has(id)) this.solutionSiTransitions.delete(id);
     for (const object of ordered) this.content.add(this.objectNode(object, state.selectedIds.has(object.id), state.simulatingFrameId, false, state.showFrameSimulationControls));
     for (const object of ordered.filter((item) => state.selectedIds.has(item.id))) {
       const point = createPhysicsEntity(object).resizeHandle();
@@ -100,6 +117,40 @@ export class KonvaBoardRenderer {
     this.gridLayer.batchDraw();
     this.contentLayer.batchDraw();
     this.overlayLayer.batchDraw();
+    this.scheduleSolutionAnimation();
+  }
+
+  private scheduleSolutionAnimation() {
+    if (!this.solutionAnimationActive) {
+      if (this.animationFrame !== null) cancelAnimationFrame(this.animationFrame);
+      this.animationFrame = null;
+      return;
+    }
+    if (this.animationFrame !== null) return;
+    this.animationFrame = requestAnimationFrame(() => {
+      this.animationFrame = null;
+      if (this.lastState) this.render(this.lastState);
+    });
+  }
+
+  private animatedSolutionSiWidth(id: string, target: number, collapsed: boolean) {
+    const now = performance.now();
+    const reducedMotion = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+    let transition = this.solutionSiTransitions.get(id);
+    if (!transition) {
+      transition = { from: target, to: target, startedAt: now - SI_COLUMN_ANIMATION_MS, collapsed };
+      this.solutionSiTransitions.set(id, transition);
+    } else if (transition.collapsed !== collapsed) {
+      const current = animatedWidth(transition, now);
+      transition = { from: current, to: target, startedAt: reducedMotion ? now - SI_COLUMN_ANIMATION_MS : now, collapsed };
+      this.solutionSiTransitions.set(id, transition);
+    } else if (transition.to !== target) {
+      transition = { from: target, to: target, startedAt: now - SI_COLUMN_ANIMATION_MS, collapsed };
+      this.solutionSiTransitions.set(id, transition);
+    }
+    const progress = Math.min(1, Math.max(0, (now - transition.startedAt) / SI_COLUMN_ANIMATION_MS));
+    if (progress < 1) this.solutionAnimationActive = true;
+    return { width: animatedWidth(transition, now), active: progress < 1 };
   }
 
   toWorldPoint(clientX: number, clientY: number): Point {
@@ -250,6 +301,59 @@ export class KonvaBoardRenderer {
       }
       return group;
     }
+    if (object.kind === "task-card") {
+      const w = finite(object.w, 720), h = finite(object.h, 180);
+      const left = x - w / 2, top = y - h / 2;
+      const attached = [...this.objectLookup.values()].some((candidate) => candidate.kind === "solution-template" && candidate.parentId === object.id);
+      const corners = attached ? [18, 18, 0, 0] : 18;
+      const light = document.documentElement.dataset.theme === "physics-light";
+      group.add(
+        new Konva.Rect({ x: left, y: top, width: w, height: h, cornerRadius: corners, fill: light ? "rgba(255,255,255,.72)" : "rgba(16,40,67,.72)", shadowColor: light ? "#214485" : "#000000", shadowBlur: attached ? 0 : 12, shadowOpacity: .08, shadowOffsetY: 3, listening: false }),
+        new Konva.Rect({ x: left, y: top, width: w, height: h, cornerRadius: corners, stroke: PALETTE.white, strokeWidth: 1, opacity: .42 }),
+        new Konva.Text({ x: left + 28, y: top + 24, width: w - 56, text: object.label || "Задача", fill: PALETTE.white, fontFamily: "Rubik", fontSize: 19, fontStyle: "bold", listening: false }),
+        new Konva.Text({ x: left + 28, y: top + 62, width: w - 56, height: h - 80, text: object.text || "", fill: PALETTE.white, opacity: .86, fontFamily: "Rubik", fontSize: 17, lineHeight: 1.42, wrap: "word", listening: false }),
+      );
+      if (selected) group.add(this.selectionRect(left - 9, top - 9, w + 18, h + 18, 10));
+      return group;
+    }
+    if (object.kind === "solution-template") {
+      const w = finite(object.w, 1080), h = finite(object.h, 680);
+      const left = x - w / 2, top = y - h / 2;
+      const layout = normalizeTaskSolutionLayout(object.solutionLayout, w, h);
+      const siTransition = this.animatedSolutionSiWidth(object.id, layout.siCollapsed ? 0 : layout.siWidth, layout.siCollapsed);
+      const siWidth = siTransition.width;
+      const siOpacity = layout.siWidth > 0 ? Math.min(1, Math.max(0, siWidth / layout.siWidth)) : 0;
+      const solutionX = left + layout.givenWidth + siWidth;
+      const answerY = top + h - layout.answerHeight;
+      const light = document.documentElement.dataset.theme === "physics-light";
+      const attached = this.objectLookup.get(object.parentId || "")?.kind === "task-card";
+      const corners = attached ? [0, 0, 18, 18] : 18;
+      group.add(new Konva.Rect({ x: left, y: top, width: w, height: h, cornerRadius: corners, fill: light ? "rgba(255,255,255,.58)" : "rgba(16,40,67,.55)", shadowColor: light ? "#214485" : "#000000", shadowBlur: attached ? 0 : 12, shadowOpacity: .08, shadowOffsetY: 3, listening: false }));
+      group.add(new Konva.Rect({ x: left, y: top, width: w, height: h, cornerRadius: corners, stroke: PALETTE.white, strokeWidth: 1, opacity: .42, listening: false }));
+      group.add(new Konva.Rect({ x: left, y: top, width: w, height: h, cornerRadius: corners, fill: "rgba(0,0,0,.001)", hitStrokeWidth: 18 }));
+      group.add(new Konva.Line({ points: [left + layout.givenWidth, top, left + layout.givenWidth, top + h], stroke: PALETTE.white, opacity: .78, strokeWidth: 1, listening: false }));
+      group.add(new Konva.Line({ points: [left + layout.givenWidth, top, left + layout.givenWidth, top + h], stroke: "rgba(0,0,0,.001)", strokeWidth: 1, hitStrokeWidth: 18, boardHandle: "given-width" }));
+      if (siWidth > .5) {
+        group.add(new Konva.Line({ points: [solutionX, top, solutionX, top + h], stroke: PALETTE.white, opacity: .78, strokeWidth: 1, listening: false }));
+        if (!layout.siCollapsed && !siTransition.active) group.add(new Konva.Line({ points: [solutionX, top, solutionX, top + h], stroke: "rgba(0,0,0,.001)", strokeWidth: 1, hitStrokeWidth: 18, boardHandle: "si-width" }));
+      }
+      group.add(new Konva.Line({ points: [left, top + layout.givenHeight, left + layout.givenWidth, top + layout.givenHeight], stroke: PALETTE.white, opacity: .78, strokeWidth: 1, listening: false }));
+      const heading = (hx: number, hy: number, width: number, label: string) => new Konva.Text({ x: hx, y: hy, width, text: label, align: "center", fill: PALETTE.white, fontFamily: "Rubik", fontSize: 17, fontStyle: "bold", letterSpacing: 1, listening: false });
+      group.add(
+        heading(left, top + 18, layout.givenWidth, "Дано"),
+        heading(left, top + layout.givenHeight + 18, layout.givenWidth, "Найти"),
+        heading(solutionX, top + 18, w - layout.givenWidth - siWidth, "Решение"),
+        heading(left, answerY + 18, layout.givenWidth, "Ответ"),
+      );
+      if (siWidth > .5) {
+        const siHeading = heading(left + layout.givenWidth, top + 18, siWidth, "СИ");
+        siHeading.opacity(siOpacity);
+        group.add(siHeading);
+      }
+      if (object.solution?.mode === "guided") group.add(new Konva.Text({ x: left + 14, y: top + 14, text: "ПРОВЕРКА", fill: PALETTE.orange, fontFamily: "Rubik", fontSize: 11, listening: false }));
+      if (selected) group.add(this.selectionRect(left - 9, top - 9, w + 18, h + 18, 5));
+      return group;
+    }
     if (object.kind === "block") {
       const w = finite(object.w, 170), h = finite(object.h, 105);
       const body = new Konva.Group({ x, y, rotation: finite(object.angle) });
@@ -300,6 +404,19 @@ export class KonvaBoardRenderer {
       }
       return group;
     }
+    if (object.kind === "axes") {
+      const w = finite(object.w, 220), h = finite(object.h, 160);
+      const originX = x - w / 2 + 22, originY = y + h / 2 - 22;
+      group.add(
+        new Konva.Arrow({ points: [originX, originY, x + w / 2, originY], stroke: color, fill: color, strokeWidth: 3, pointerLength: 10, pointerWidth: 9, hitStrokeWidth: 18 }),
+        new Konva.Arrow({ points: [originX, originY, originX, y - h / 2], stroke: color, fill: color, strokeWidth: 3, pointerLength: 10, pointerWidth: 9, hitStrokeWidth: 18 }),
+        new Konva.Text({ x: x + w / 2 - 18, y: originY + 8, text: "x", fill: color, fontFamily: "Georgia", fontStyle: "italic", fontSize: 20, listening: false }),
+        new Konva.Text({ x: originX - 22, y: y - h / 2 - 2, text: "y", fill: color, fontFamily: "Georgia", fontStyle: "italic", fontSize: 20, listening: false }),
+        new Konva.Text({ x: originX - 18, y: originY + 6, text: "O", fill: color, fontFamily: "Georgia", fontStyle: "italic", fontSize: 16, listening: false }),
+      );
+      if (selected) group.add(this.selectionRect(x - w / 2 - 8, y - h / 2 - 8, w + 16, h + 16, 6));
+      return group;
+    }
     if (object.kind === "surface") {
       const w = finite(object.w, 330), angle = finite(object.angle), rough = finite(object.friction) > 0;
       const surface = new Konva.Group({ x, y, rotation: angle });
@@ -308,7 +425,8 @@ export class KonvaBoardRenderer {
       if (rough) for (let i = 0; i < 14; i++) { const sx = -w / 2 + i * (w / 13); surface.add(new Konva.Line({ points: [sx, 0, sx - 10, 12], stroke: PALETTE.muted, strokeWidth: 2, listening: false })); }
       if (selected) surface.add(this.selectionRect(-w / 2 - 10, -24, w + 20, 48, 5));
       const kinetic = finite(object.friction), staticCoefficient = finite(object.staticFriction, kinetic * 1.25);
-      group.add(surface, this.centeredText(x, y - 28, `μₛ = ${staticCoefficient.toFixed(2)} · μₖ = ${kinetic.toFixed(2)}`, 16, PALETTE.white));
+      group.add(surface);
+      if (object.label !== "") group.add(this.centeredText(x, y - 28, `μₛ = ${staticCoefficient.toFixed(2)} · μₖ = ${kinetic.toFixed(2)}`, 16, PALETTE.white));
       return group;
     }
     if (object.kind === "spring") {
@@ -407,7 +525,7 @@ export class KonvaBoardRenderer {
     return new Konva.Rect({ x, y, width, height, cornerRadius: radius, stroke: PALETTE.orange, strokeWidth: 2, dash: [8, 6], listening: false });
   }
 
-  private handle(x: number, y: number, boardHandle: "start" | "end" | "resize") {
+  private handle(x: number, y: number, boardHandle: SelectionHandle) {
     return new Konva.Circle({ x, y, radius: 10, fill: PALETTE.orange, stroke: PALETTE.navy, strokeWidth: 3, boardHandle });
   }
 
