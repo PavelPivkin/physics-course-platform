@@ -13,6 +13,7 @@ import { SelectionController } from "./physics/selection-controller";
 import { SnapController, type SnapGuide } from "./physics/snap-controller";
 import { createBoardDocument, readBoardPayload, SCENE_SCHEMA_VERSION, selectFrameObjects, STORAGE_KEY } from "./physics/scene-storage";
 import { TaskSolutionOverlay } from "./physics/task-solution-overlay";
+import { coupleEmbeddedFrameResize, coupleSolutionTemplateResize, syncAllSolutionFrameLayouts, syncSolutionFrameLayout } from "./physics/task-solution-frame-layout";
 import { normalizeTaskSolutionData, normalizeTaskSolutionLayout, validateTaskSolution, type SolutionBlock } from "./physics/task-solution-model";
 import { createGuidedFrictionDemo, GUIDED_FRICTION_DEMO_KEY, upgradeGuidedFrictionDemo } from "./physics/task-solution-demo";
 import { alignAttachedTaskCard, attachTaskCardNear, detachSolutionFromTask } from "./physics/task-card-layout";
@@ -91,6 +92,7 @@ const embedConfig = parseBoardEmbedConfig(params, window.self !== window.top);
 type TimedPointerPoint = Point & { createdAt: number; strokeId: number };
 
 let objects: BoardObject[] = embedConfig.embedded ? [] : loadBoard();
+syncAllSolutionFrameLayouts(objects);
 let scene = new PhysicsScene(objects);
 const selection = new SelectionController();
 let activeTool = embedConfig.embedded ? "none" : "select";
@@ -141,8 +143,28 @@ const taskSolutionOverlay = new TaskSolutionOverlay(taskSolutionOverlayRoot, {
   onLayoutCommit: (objectId, layout) => {
     commit(() => {
       const object = scene.get(objectId);
-      if (object?.kind === "solution-template") object.solutionLayout = normalizeTaskSolutionLayout(layout, finite(object.w, 1080), finite(object.h, 680));
+      if (object?.kind === "solution-template") {
+        object.solutionLayout = normalizeTaskSolutionLayout(layout, finite(object.w, 1080), finite(object.h, 680));
+        syncSolutionFrameLayout(objects, object.id);
+        alignAttachedTaskCard(objects, object.id);
+      }
     });
+  },
+  onContentHeight: (objectId, requiredHeight) => {
+    const object = scene.get(objectId);
+    if (object?.kind !== "solution-template") return;
+    const currentHeight = finite(object.h, 680);
+    const nextHeight = clamp(Math.ceil(requiredHeight), 480, 4800);
+    if (nextHeight <= currentHeight + 1) return;
+    const top = finite(object.y) - currentHeight / 2;
+    object.h = nextHeight;
+    object.y = top + nextHeight / 2;
+    object.solutionLayout = normalizeTaskSolutionLayout(object.solutionLayout, finite(object.w, 1080), nextHeight);
+    syncSolutionFrameLayout(objects, object.id);
+    alignAttachedTaskCard(objects, object.id);
+    scene = new PhysicsScene(objects);
+    saveAndSync();
+    render();
   },
   onHints: openSolutionHints,
   onCheck: checkTaskSolution,
@@ -548,7 +570,11 @@ function handlePointerDown(event: PointerEvent) {
   }
 
   if (activeTool === "frame") {
-    const host = workspaceAt(point);
+    let host = workspaceAt(point);
+    if (host?.kind === "frame") {
+      const parent = objects.find((object) => object.id === host?.parentId);
+      if (parent?.kind === "solution-template") host = parent;
+    }
     const frameId = createId();
     let width = 720, height = 460, parentId: string | undefined;
     if (host?.kind === "solution-template") {
@@ -557,7 +583,13 @@ function handlePointerDown(event: PointerEvent) {
       height = 280;
       parentId = host.id;
     }
-    commit(() => objects.push({ id: frameId, kind: "frame", color: "#639bf2", label: parentId ? "Схема" : "Физическая модель", x: point.x, y: point.y, w: width, h: height, parentId }));
+    commit(() => {
+      objects.push({ id: frameId, kind: "frame", color: "#639bf2", label: parentId ? "Схема" : "Физическая модель", x: point.x, y: point.y, w: width, h: height, parentId });
+      if (parentId) {
+        syncSolutionFrameLayout(objects, parentId);
+        alignAttachedTaskCard(objects, parentId);
+      }
+    });
     selection.replace([frameId], frameId);
     setTool("select");
     render();
@@ -708,7 +740,11 @@ function handlePointerMove(event: PointerEvent) {
         if (object.kind === "rope") object.sourceId = undefined;
       } else if (object && selection.handle === "resize") {
         scene.entity(object).resize({ point, original: selection.dragOriginal, proportional: event.shiftKey });
-        if (object.kind === "solution-template") alignAttachedTaskCard(objects, object.id);
+        if (object.kind === "frame") coupleEmbeddedFrameResize(objects, object.id, finite(selection.dragOriginal.h, 460));
+        if (object.kind === "solution-template") {
+          coupleSolutionTemplateResize(objects, object.id, finite(selection.dragOriginal.h, 680));
+          alignAttachedTaskCard(objects, object.id);
+        }
       } else if (object?.kind === "solution-template" && (selection.handle === "given-width" || selection.handle === "si-width")) {
         const original = selection.dragOriginal;
         const width = finite(original.w, 1080), height = finite(original.h, 680);
@@ -717,6 +753,7 @@ function handlePointerMove(event: PointerEvent) {
         object.solutionLayout = normalizeTaskSolutionLayout(selection.handle === "given-width"
           ? { ...layout, givenWidth: point.x - left }
           : { ...layout, siWidth: point.x - left - layout.givenWidth }, width, height);
+        syncSolutionFrameLayout(objects, object.id);
       } else if (object) {
         const movingIds = selection.topLevel(scene);
         const snapped = snapController.snapTranslation(scene, movingIds, dx, dy, 8 / renderer.scale);
@@ -831,6 +868,8 @@ function handlePointerUp(event: PointerEvent) {
 }
 
 function render() {
+  syncAllSolutionFrameLayouts(objects);
+  for (const template of objects.filter((object) => object.kind === "solution-template")) alignAttachedTaskCard(objects, template.id);
   anchorForces();
   syncFormulaOverlay();
   syncTaskSolutionOverlay();
@@ -958,8 +997,14 @@ function updateInspector() {
       const object = objects.find((item) => item.id === selection.primaryId);
       if (!object) return;
       const property = input.dataset.property || "";
+      const originalHeight = finite(object.h, object.kind === "solution-template" ? 680 : 460);
       if (scene.entity(object).applyNumericProperty(property, Number(input.value))) {
-        if (object.kind === "solution-template") alignAttachedTaskCard(objects, object.id);
+        if (object.kind === "frame") coupleEmbeddedFrameResize(objects, object.id, originalHeight);
+        if (object.kind === "solution-template") {
+          if (property === "h") coupleSolutionTemplateResize(objects, object.id, originalHeight);
+          else syncSolutionFrameLayout(objects, object.id);
+          alignAttachedTaskCard(objects, object.id);
+        }
         constrainSelectedEntities();
       }
     });
@@ -1085,7 +1130,10 @@ function clearBoard() {
 }
 
 function inspectorFields(object: BoardObject) {
-  return scene.entity(object).inspectorFields().map(({ label, property, value, min, max, step }) => `<label class="property-field"><span>${label}</span><input data-property="${property}" type="number" step="${step}" min="${min}" max="${max}" value="${value}" /></label>`).join("");
+  const embeddedFrame = object.kind === "frame" && scene.get(object.parentId)?.kind === "solution-template";
+  return scene.entity(object).inspectorFields()
+    .filter(({ property }) => !embeddedFrame || property !== "w")
+    .map(({ label, property, value, min, max, step }) => `<label class="property-field"><span>${label}</span><input data-property="${property}" type="number" step="${step}" min="${min}" max="${max}" value="${value}" /></label>`).join("");
 }
 
 function workspaceAt(point: Point) {

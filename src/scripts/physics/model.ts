@@ -193,7 +193,7 @@ export class TaskCardEntity extends RectangularEntity {
 }
 
 export class TaskSolutionEntity extends RectangularEntity {
-  protected sizeConfig() { return { width: { fallback: 1080, min: 720, max: 2400 }, height: { fallback: 680, min: 480, max: 1800 } }; }
+  protected sizeConfig() { return { width: { fallback: 1080, min: 720, max: 2400 }, height: { fallback: 680, min: 480, max: 4800 } }; }
 
   inspectorFields() {
     const width = number(this.data.w, 1080), height = number(this.data.h, 680);

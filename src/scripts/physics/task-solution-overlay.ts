@@ -15,6 +15,7 @@ export type TaskSolutionOverlayCallbacks = {
   editable: () => boolean;
   onCommit: (objectId: string, data: TaskSolutionData) => void;
   onLayoutCommit: (objectId: string, layout: TaskSolutionLayout) => void;
+  onContentHeight: (objectId: string, requiredHeight: number) => void;
   onHints: (objectId: string) => void;
   onCheck: (objectId: string) => void;
 };
@@ -26,6 +27,7 @@ export class TaskSolutionOverlay {
   private readonly layouts = new Map<string, TaskSolutionLayout>();
   private readonly collapsedStates = new Map<string, boolean>();
   private readonly collapseTimers = new Map<string, number>();
+  private readonly measurementFrames = new Map<string, number>();
 
   constructor(private readonly root: HTMLElement, private readonly callbacks: TaskSolutionOverlayCallbacks) {
     this.world.className = "task-solution-overlay-world";
@@ -44,6 +46,9 @@ export class TaskSolutionOverlay {
       const timer = this.collapseTimers.get(id);
       if (timer !== undefined) window.clearTimeout(timer);
       this.collapseTimers.delete(id);
+      const measurementFrame = this.measurementFrames.get(id);
+      if (measurementFrame !== undefined) window.cancelAnimationFrame(measurementFrame);
+      this.measurementFrames.delete(id);
       node.remove();
       this.nodes.delete(id);
     }
@@ -60,7 +65,7 @@ export class TaskSolutionOverlay {
     if (childFrames.length) {
       const contentTop = finite(object.y) - height / 2 + 58;
       const bottom = Math.max(...childFrames.map((frame) => finite(frame.y) + finite(frame.h, 460) / 2));
-      data.diagramHeight = Math.min(600, Math.max(0, Math.ceil(bottom - contentTop + 18)));
+      data.diagramHeight = Math.min(4800, Math.max(0, Math.ceil(bottom - contentTop + 18)));
     } else data.diagramHeight = 0;
     object.solution = data;
     object.solutionLayout = layout;
@@ -97,6 +102,7 @@ export class TaskSolutionOverlay {
     const signature = JSON.stringify(data);
     if (node.dataset.signature === signature) {
       updateCollapseButton(node, layout.siCollapsed);
+      this.scheduleContentMeasurement(object.id, node);
       return;
     }
     node.dataset.signature = signature;
@@ -106,6 +112,20 @@ export class TaskSolutionOverlay {
     node.innerHTML = templateMarkup(data, layout);
     updateCollapseButton(node, layout.siCollapsed);
     this.bindTemplate(node, object.id, data, layout, binding.signal);
+    this.scheduleContentMeasurement(object.id, node);
+  }
+
+  private scheduleContentMeasurement(objectId: string, node: HTMLDivElement) {
+    const previous = this.measurementFrames.get(objectId);
+    if (previous !== undefined) window.cancelAnimationFrame(previous);
+    const frame = window.requestAnimationFrame(() => {
+      this.measurementFrames.delete(objectId);
+      const section = node.querySelector<HTMLElement>(".solution-section");
+      const content = section?.querySelector<HTMLElement>(".solution-guided-tools");
+      if (!section || !content) return;
+      this.callbacks.onContentHeight(objectId, Math.ceil(content.offsetTop + content.scrollHeight + 14));
+    });
+    this.measurementFrames.set(objectId, frame);
   }
 
   private bindTemplate(node: HTMLElement, objectId: string, current: TaskSolutionData, layout: TaskSolutionLayout, signal: AbortSignal) {

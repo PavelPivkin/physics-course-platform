@@ -164,7 +164,7 @@ export function normalizeTaskSolutionData(value: unknown): TaskSolutionData {
     hints: Array.isArray(source.hints) ? source.hints.map((item) => text(item, 300)).filter(Boolean).slice(0, 12) : [],
     blocks,
     solutionSteps,
-    diagramHeight: clamp(finite(source.diagramHeight), 0, 600),
+    diagramHeight: clamp(finite(source.diagramHeight), 0, 4800),
     assembledBlockIds,
     answer: normalizeAnswer(source.answer),
     expected: {
