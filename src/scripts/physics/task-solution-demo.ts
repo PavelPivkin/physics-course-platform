@@ -12,20 +12,26 @@ export function upgradeGuidedFrictionDemo(objects: BoardObject[], idFactory: () 
     && (() => {
       const data = normalizeTaskSolutionData(object.solution);
       const attachedToTask = objects.find((candidate) => candidate.id === object.parentId)?.kind === "task-card";
+      const hasDiagramFrame = objects.some((candidate) => candidate.kind === "frame" && candidate.parentId === object.id);
       const hasLegacyTaskText = objects.some((candidate) => candidate.kind === "text" && candidate.parentId === object.id
         && ["Задача.", "по горизонтальной", "Удлинение"].some((prefix) => candidate.text?.startsWith(prefix)));
-      return data.expected.solutionBlockIds.includes("calculation") || data.diagramHeight < 250 || data.solutionSteps.some((step) => step.prompt.includes("самостоятельно")) || !attachedToTask || hasLegacyTaskText;
+      return data.expected.solutionBlockIds.includes("calculation") || data.diagramHeight < 250 || data.solutionSteps.some((step) => step.prompt.includes("самостоятельно")) || !attachedToTask || !hasDiagramFrame || hasLegacyTaskText;
     })());
   if (!legacy) return objects;
   const replacement = createGuidedFrictionDemo(idFactory).find((object) => object.kind === "solution-template");
   if (!replacement?.solution) return objects;
   const taskCardId = idFactory();
   const hasTaskCard = objects.find((object) => object.id === legacy.parentId)?.kind === "task-card";
+  const hasDiagramFrame = objects.some((object) => object.kind === "frame" && object.parentId === legacy.id);
+  const legacyDiagramRoots = new Set(hasDiagramFrame ? [] : objects
+    .filter((object) => object.parentId === legacy.id && ["axes", "surface", "block", "path", "spring"].includes(object.kind))
+    .map((object) => object.id));
   const upgraded = objects
+    .filter((object) => !legacyDiagramRoots.has(object.id) && !(object.parentId && legacyDiagramRoots.has(object.parentId)))
     .filter((object) => !(object.kind === "text" && object.parentId === legacy.id && ["Задача.", "по горизонтальной", "Удлинение"].some((prefix) => object.text?.startsWith(prefix))))
     .map((object) => object.id === legacy.id ? { ...object, parentId: hasTaskCard ? object.parentId : taskCardId, solution: replacement.solution } : object);
   if (!hasTaskCard) upgraded.unshift(createDemoTaskCard(taskCardId, legacy.x || 760, legacy.y || 450, legacy.w || 1080, legacy.h || 680));
-  if (objects.some((object) => object.kind === "axes" && object.parentId === legacy.id)) return upgraded;
+  if (hasDiagramFrame) return upgraded;
   return [...upgraded, ...createFrictionDiagram(legacy.id, idFactory, legacy.x || 760, legacy.y || 450)];
 }
 
@@ -120,6 +126,7 @@ function createDemoTaskCard(id: string, solutionX = 760, solutionY = 450, soluti
 
 function createFrictionDiagram(templateId: string, idFactory: () => string, centerX = 760, centerY = 450): BoardObject[] {
   const dx = centerX - 760, dy = centerY - 450;
+  const frameId = idFactory();
   const blockId = idFactory();
   const blockCenter = { x: 1000 + dx, y: 280 + dy };
   const vector = (label: string, x2: number, y2: number, forceRole: "external" | "gravity" = "external"): BoardObject => ({
@@ -127,11 +134,12 @@ function createFrictionDiagram(templateId: string, idFactory: () => string, cent
     x1: blockCenter.x, y1: blockCenter.y, x2: x2 + dx, y2: y2 + dy, parentId: blockId,
   });
   return [
-    { id: idFactory(), kind: "axes", color: "#ffffff", x: 800 + dx, y: 235 + dy, w: 150, h: 130, parentId: templateId },
-    { id: idFactory(), kind: "surface", color: "#ffffff", label: "", x: 1010 + dx, y: 330 + dy, w: 500, angle: 0, friction: 0, staticFriction: 0, parentId: templateId },
-    { id: blockId, kind: "block", color: "#639bf2", label: "m", x: blockCenter.x, y: blockCenter.y, w: 120, h: 80, mass: 10, parentId: templateId },
-    { id: idFactory(), kind: "path", color: "#ffffff", points: [{ x: 1245 + dx, y: 205 + dy }, { x: 1245 + dx, y: 330 + dy }], parentId: templateId },
-    { id: idFactory(), kind: "spring", color: "#ffffff", x1: 1245 + dx, y1: blockCenter.y, x2: 1060 + dx, y2: blockCenter.y, stiffness: 200, targetId: blockId, parentId: templateId },
+    { id: frameId, kind: "frame", color: "#639bf2", label: "Схема", x: 1010 + dx, y: 255 + dy, w: 540, h: 280, parentId: templateId },
+    { id: idFactory(), kind: "axes", color: "#ffffff", x: 820 + dx, y: 235 + dy, w: 140, h: 130, parentId: frameId },
+    { id: idFactory(), kind: "surface", color: "#ffffff", label: "", x: 1010 + dx, y: 330 + dy, w: 500, angle: 0, friction: 0, staticFriction: 0, parentId: frameId },
+    { id: blockId, kind: "block", color: "#639bf2", label: "m", x: blockCenter.x, y: blockCenter.y, w: 120, h: 80, mass: 10, parentId: frameId },
+    { id: idFactory(), kind: "path", color: "#ffffff", points: [{ x: 1245 + dx, y: 205 + dy }, { x: 1245 + dx, y: 330 + dy }], parentId: frameId },
+    { id: idFactory(), kind: "spring", color: "#ffffff", x1: 1245 + dx, y1: blockCenter.y, x2: 1060 + dx, y2: blockCenter.y, stiffness: 200, targetId: blockId, parentId: frameId },
     vector("N", 1000, 180),
     vector("Fтяж", 1000, 390, "gravity"),
     vector("Fтр", 885, 280),

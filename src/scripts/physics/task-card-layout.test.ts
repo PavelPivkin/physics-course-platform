@@ -18,14 +18,11 @@ test("скрепляет карточку с верхней границей ш�
   assert.equal((objects[0].y || 0) + (objects[0].h || 0) / 2, (objects[1].y || 0) - (objects[1].h || 0) / 2);
 });
 
-test("использует увеличенную область прилипания в обе стороны", () => {
-  const byCard = fixture();
-  byCard[0].y = 0;
-  assert.equal(attachTaskCardNear(byCard, "task"), true);
-
-  const bySolution = fixture();
-  bySolution[0].y = 0;
-  assert.equal(attachTaskCardNear(bySolution, "solution"), true);
+test("не примагничивает карточку за пределами компактной области прилипания", () => {
+  const objects = fixture();
+  objects[0].y = 0;
+  assert.equal(attachTaskCardNear(objects, "task"), false);
+  assert.equal(objects[1].parentId, undefined);
 });
 
 test("перемещение карточки переносит шаблон и его содержимое", () => {

@@ -350,7 +350,6 @@ export class KonvaBoardRenderer {
         siHeading.opacity(siOpacity);
         group.add(siHeading);
       }
-      if (object.solution?.mode === "guided") group.add(new Konva.Text({ x: left + 14, y: top + 14, text: "ПРОВЕРКА", fill: PALETTE.orange, fontFamily: "Rubik", fontSize: 11, listening: false }));
       if (selected) group.add(this.selectionRect(left - 9, top - 9, w + 18, h + 18, 5));
       return group;
     }

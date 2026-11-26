@@ -2,7 +2,7 @@ import type { BoardObject } from "./model.ts";
 
 const finite = (value: number | undefined, fallback: number) => Number.isFinite(value) ? value as number : fallback;
 
-export function attachTaskCardNear(objects: BoardObject[], movingId: string, threshold = 130) {
+export function attachTaskCardNear(objects: BoardObject[], movingId: string, threshold = 72) {
   const moving = objects.find((object) => object.id === movingId);
   if (!moving || !["task-card", "solution-template"].includes(moving.kind)) return false;
   if (moving.kind === "solution-template" && moving.parentId) return false;
@@ -17,7 +17,7 @@ export function attachTaskCardNear(objects: BoardObject[], movingId: string, thr
     const solutionTop = finite(pair.solution.y, 0) - finite(pair.solution.h, 680) / 2;
     const vertical = Math.abs(cardBottom - solutionTop);
     const horizontal = Math.abs(finite(pair.card.x, 0) - finite(pair.solution.x, 0));
-    const horizontalLimit = Math.max(160, Math.min(finite(pair.card.w, 720), finite(pair.solution.w, 1080)) * .6);
+    const horizontalLimit = Math.max(100, Math.min(finite(pair.card.w, 720), finite(pair.solution.w, 1080)) * .45);
     return { ...pair, vertical, horizontal, horizontalLimit, score: vertical + horizontal * .3 };
   }).filter((pair) => pair.vertical <= threshold && pair.horizontal <= pair.horizontalLimit).sort((a, b) => a.score - b.score)[0];
   if (!nearest) return false;

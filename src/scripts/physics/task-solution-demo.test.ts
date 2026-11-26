@@ -20,7 +20,9 @@ test("демо-задача о трении содержит подсказки 
   assert.equal(data.blocks.find((block) => block.id === "substitution")?.content.includes("0{,}4"), false);
   assert.equal(data.expected.answer.value, "0,4");
   assert.equal(validateTaskSolution(data).complete, false);
-  assert.ok(objects.some((object) => object.kind === "axes" && object.parentId === template.id));
+  const diagramFrame = objects.find((object) => object.kind === "frame" && object.parentId === template.id);
+  assert.ok(diagramFrame);
+  assert.ok(objects.some((object) => object.kind === "axes" && object.parentId === diagramFrame.id));
   assert.equal(objects.find((object) => object.id === template.parentId)?.kind, "task-card");
 
   for (const row of data.givenRows) {

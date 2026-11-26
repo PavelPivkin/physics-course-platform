@@ -549,8 +549,9 @@
 }
 
 .solution-guided-tools { display: grid; gap: 12px; pointer-events: none; }
-.solution-toolbar { display: flex; justify-content: flex-end; gap: 8px; margin-top: -44px; pointer-events: auto; }
+.solution-toolbar { position: absolute; z-index: 5; top: 14px; right: 16px; display: flex; justify-content: flex-end; gap: 8px; pointer-events: auto; }
 .solution-toolbar button { min-height: 30px; border: 1px solid rgb(99 155 242 / 42%); border-radius: 5px; background: #0b1e33; color: #f8fbff; padding: 4px 9px; font: 13px Rubik, sans-serif; cursor: pointer; }
+.solution-toolbar .solution-hint-button { width: 30px; min-width: 30px; height: 30px; border-radius: 50%; padding: 0; font-size: 15px; }
 .assembled-solution, .available-solution-blocks { display: flex; flex-wrap: wrap; align-content: flex-start; gap: 8px; min-height: 66px; border: 1px dashed rgb(99 155 242 / 38%); border-radius: 7px; padding: 10px; color: #9eb0c4; font-size: 14px; pointer-events: auto; }
 .available-solution-blocks { min-height: 48px; border-style: solid; background: rgb(11 30 51 / 48%); }
 .assembled-solution[data-state="correct"] { border-color: #63d8a0; background: rgb(99 216 160 / 4%); }

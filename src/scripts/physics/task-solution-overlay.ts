@@ -47,15 +47,21 @@ export class TaskSolutionOverlay {
       node.remove();
       this.nodes.delete(id);
     }
-    for (const object of templates) this.renderTemplate(object, selectedIds.has(object.id));
+    for (const object of templates) this.renderTemplate(object, selectedIds.has(object.id), objects);
     this.world.style.transform = `translate(${camera.x}px, ${camera.y}px) scale(${camera.scale})`;
   }
 
-  private renderTemplate(object: BoardObject, selected: boolean) {
+  private renderTemplate(object: BoardObject, selected: boolean, objects: BoardObject[]) {
     const width = finite(object.w, 1080), height = finite(object.h, 680);
     const layout = normalizeTaskSolutionLayout(object.solutionLayout, width, height);
     this.layouts.set(object.id, layout);
     const data = normalizeTaskSolutionData(object.solution);
+    const childFrames = objects.filter((candidate) => candidate.kind === "frame" && candidate.parentId === object.id);
+    if (childFrames.length) {
+      const contentTop = finite(object.y) - height / 2 + 58;
+      const bottom = Math.max(...childFrames.map((frame) => finite(frame.y) + finite(frame.h, 460) / 2));
+      data.diagramHeight = Math.min(600, Math.max(0, Math.ceil(bottom - contentTop + 18)));
+    } else data.diagramHeight = 0;
     object.solution = data;
     object.solutionLayout = layout;
     let node = this.nodes.get(object.id);
@@ -265,7 +271,7 @@ function templateMarkup(data: TaskSolutionData, layout: TaskSolutionLayout) {
   }).join("");
   const assembledContent = solutionSteps || assembledBlocks || `<span>Соберите решение из блоков</span>`;
   const guided = data.mode === "guided" ? `<div class="solution-guided-tools"${data.diagramHeight ? ` style="padding-top:${data.diagramHeight}px"` : ""}>
-    <div class="solution-toolbar"><button type="button" data-solution-hints aria-label="Открыть подсказки">? Подсказка</button><button type="button" data-solution-check>✓ Проверить</button></div>
+    <div class="solution-toolbar"><button class="solution-hint-button" type="button" data-solution-hints aria-label="Открыть подсказки" title="Подсказка">?</button><button type="button" data-solution-check>Проверить</button></div>
     <div class="assembled-solution${solutionSteps ? " has-steps" : ""}" data-state="${validation?.solution || "empty"}">${assembledContent}</div>
     <div class="available-solution-blocks">${availableBlocks || `<span>Преподаватель ещё не добавил блоки</span>`}</div>
   </div>` : "";

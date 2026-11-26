@@ -548,8 +548,17 @@ function handlePointerDown(event: PointerEvent) {
   }
 
   if (activeTool === "frame") {
-    commit(() => objects.push({ id: createId(), kind: "frame", color: "#639bf2", label: "Физическая модель", x: point.x, y: point.y, w: 720, h: 460 }));
-    selection.replace(objects.at(-1)?.id ? [objects.at(-1)!.id] : []);
+    const host = workspaceAt(point);
+    const frameId = createId();
+    let width = 720, height = 460, parentId: string | undefined;
+    if (host?.kind === "solution-template") {
+      const layout = normalizeTaskSolutionLayout(host.solutionLayout, finite(host.w, 1080), finite(host.h, 680));
+      width = Math.max(320, Math.min(720, finite(host.w, 1080) - layout.givenWidth - (layout.siCollapsed ? 0 : layout.siWidth) - 36));
+      height = 280;
+      parentId = host.id;
+    }
+    commit(() => objects.push({ id: frameId, kind: "frame", color: "#639bf2", label: parentId ? "Схема" : "Физическая модель", x: point.x, y: point.y, w: width, h: height, parentId }));
+    selection.replace([frameId], frameId);
     setTool("select");
     render();
     return;
@@ -714,6 +723,10 @@ function handlePointerMove(event: PointerEvent) {
         snapGuides = snapped.guides;
         scene.translate(movingIds, snapped.dx, snapped.dy);
         if (constrainSelectedEntities()) snapGuides = [];
+        const startedAttached = object.kind === "solution-template"
+          && objects.find((item) => item.id === selection.dragOriginal?.parentId)?.kind === "task-card";
+        if (!startedAttached && ["task-card", "solution-template"].includes(object.kind)
+          && attachTaskCardNear(objects, object.id)) snapGuides = [];
       }
       render();
       sendBoardState();
@@ -1076,7 +1089,7 @@ function inspectorFields(object: BoardObject) {
 }
 
 function workspaceAt(point: Point) {
-  return [...objects].sort((a, b) => Number(b.kind === "solution-template") - Number(a.kind === "solution-template")).find((object) => {
+  return [...objects].sort((a, b) => Number(a.kind === "solution-template") - Number(b.kind === "solution-template")).find((object) => {
     if (!['frame', 'solution-template'].includes(object.kind)) return false;
     const fallbackWidth = object.kind === "frame" ? 720 : 1080;
     const fallbackHeight = object.kind === "frame" ? 460 : 680;
