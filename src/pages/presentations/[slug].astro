@@ -23,8 +23,129 @@ const base = import.meta.env.BASE_URL.replace(/\/?$/, "/");
         <h1>{deck.title}</h1>
         <p>{deck.description}</p>
       </div>
-      <div class="presentation-help"><span>Управление</span><p>← → шаги · F полный экран · O обзор · S заметки</p></div>
     </section>
-    <PresentationDeck deck={deck} client:load />
+    <PresentationDeck deck={deck} />
   </main>
+
+  <script>
+    import Reveal from "reveal.js";
+
+    const stage = document.querySelector<HTMLElement>("[data-presentation-stage]");
+    const root = stage?.querySelector<HTMLElement>(".physics-reveal");
+    if (stage && root) {
+      const fullscreenButton = stage.querySelector<HTMLButtonElement>('[data-presentation-action="fullscreen"]');
+      const overviewButton = stage.querySelector<HTMLButtonElement>('[data-presentation-action="overview"]');
+      const notesButton = stage.querySelector<HTMLButtonElement>('[data-presentation-action="notes"]');
+      const overviewPanel = stage.querySelector<HTMLElement>(".presentation-overview-panel");
+      const notesPanel = stage.querySelector<HTMLElement>(".presentation-notes-panel");
+      const notesIndex = stage.querySelector<HTMLElement>("[data-notes-index]");
+      const notesText = stage.querySelector<HTMLElement>("[data-notes-text]");
+      const thumbnails = Array.from(stage.querySelectorAll<HTMLButtonElement>("[data-slide-index]"));
+
+      let reveal: InstanceType<typeof Reveal>;
+
+      const refreshLayout = () => requestAnimationFrame(() => reveal?.layout());
+
+      const updateCurrentSlide = () => {
+        const currentSlide = reveal?.getCurrentSlide();
+        const currentIndex = reveal?.getIndices().h ?? 0;
+        const note = currentSlide?.querySelector<HTMLElement>("aside.notes")?.textContent?.trim();
+
+        thumbnails.forEach((thumbnail, index) => {
+          if (index === currentIndex) thumbnail.setAttribute("aria-current", "true");
+          else thumbnail.removeAttribute("aria-current");
+        });
+
+        if (notesIndex) notesIndex.textContent = String(currentIndex + 1);
+        if (notesText) notesText.textContent = note || "Заметки к этому слайду не добавлены.";
+
+        if (stage.classList.contains("is-overview-open")) {
+          thumbnails[currentIndex]?.scrollIntoView({ block: "nearest" });
+        }
+      };
+
+      const toggleOverview = () => {
+        const open = !stage.classList.contains("is-overview-open");
+        stage.classList.toggle("is-overview-open", open);
+        overviewButton?.setAttribute("aria-pressed", String(open));
+        overviewPanel?.setAttribute("aria-hidden", String(!open));
+        if (open) {
+          updateCurrentSlide();
+          requestAnimationFrame(() => thumbnails[reveal.getIndices().h]?.focus());
+        }
+        refreshLayout();
+      };
+
+      const toggleNotes = () => {
+        const open = !stage.classList.contains("is-notes-open");
+        stage.classList.toggle("is-notes-open", open);
+        notesButton?.setAttribute("aria-pressed", String(open));
+        notesPanel?.setAttribute("aria-hidden", String(!open));
+        if (open) updateCurrentSlide();
+        refreshLayout();
+      };
+
+      const toggleFullscreen = async () => {
+        if (document.fullscreenElement === stage) await document.exitFullscreen();
+        else await stage.requestFullscreen();
+      };
+
+      fullscreenButton?.addEventListener("click", toggleFullscreen);
+      overviewButton?.addEventListener("click", toggleOverview);
+      notesButton?.addEventListener("click", toggleNotes);
+      document.addEventListener("keydown", (event) => {
+        if (event.metaKey || event.ctrlKey || event.altKey) return;
+        if (event.target instanceof HTMLInputElement || event.target instanceof HTMLTextAreaElement) return;
+
+        const focusedThumbnail = event.target instanceof Element
+          ? event.target.closest<HTMLButtonElement>(".presentation-thumbnail")
+          : null;
+        if (focusedThumbnail && (event.key === "ArrowUp" || event.key === "ArrowDown")) {
+          event.preventDefault();
+          event.stopImmediatePropagation();
+
+          const currentIndex = Number(focusedThumbnail.dataset.slideIndex);
+          const offset = event.key === "ArrowUp" ? -1 : 1;
+          const targetIndex = Math.max(0, Math.min(thumbnails.length - 1, currentIndex + offset));
+          thumbnails[targetIndex]?.focus();
+          reveal.slide(targetIndex);
+          return;
+        }
+
+        const action = event.key.toLowerCase();
+        if (!["f", "o", "s"].includes(action)) return;
+
+        event.preventDefault();
+        event.stopImmediatePropagation();
+        if (action === "f") void toggleFullscreen();
+        if (action === "o") toggleOverview();
+        if (action === "s") toggleNotes();
+      }, true);
+      thumbnails.forEach((thumbnail) => {
+        thumbnail.addEventListener("click", () => reveal.slide(Number(thumbnail.dataset.slideIndex)));
+      });
+      document.addEventListener("fullscreenchange", () => {
+        const active = document.fullscreenElement === stage;
+        fullscreenButton?.setAttribute("aria-pressed", String(active));
+        fullscreenButton?.setAttribute("aria-label", active ? "Выйти из полноэкранного режима" : "На полный экран");
+        refreshLayout();
+      });
+
+      reveal = new Reveal(root, {
+        embedded: true,
+        hash: true,
+        controls: true,
+        progress: true,
+        center: false,
+        transition: "fade",
+        backgroundTransition: "fade",
+        width: 1440,
+        height: 900,
+        margin: 0.045,
+      });
+      reveal.on("ready", updateCurrentSlide);
+      reveal.on("slidechanged", updateCurrentSlide);
+      reveal.initialize();
+    }
+  </script>
 </BaseLayout>

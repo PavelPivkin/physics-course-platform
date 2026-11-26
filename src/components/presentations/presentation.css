@@ -1,7 +1,140 @@
+.presentation-stage {
+  position: relative;
+  width: 100%;
+  background: #0b1e33;
+}
+
+.presentation-toolbar {
+  position: absolute;
+  z-index: 40;
+  top: 14px;
+  right: 14px;
+  display: flex;
+  gap: 4px;
+  padding: 5px;
+  border: 1px solid rgb(99 155 242 / 28%);
+  border-radius: 10px;
+  background: rgb(11 30 51 / 88%);
+  box-shadow: 0 8px 24px rgb(0 0 0 / 24%);
+  backdrop-filter: blur(12px);
+}
+
+.presentation-toolbar button {
+  display: grid;
+  width: 36px;
+  height: 36px;
+  padding: 0;
+  place-items: center;
+  border: 0;
+  border-radius: 7px;
+  background: transparent;
+  color: #a8b6c7;
+  cursor: pointer;
+  transition: background-color .18s ease, color .18s ease;
+}
+
+.presentation-toolbar button:hover,
+.presentation-toolbar button:focus-visible,
+.presentation-toolbar button[aria-pressed="true"] {
+  outline: none;
+  background: rgb(99 155 242 / 18%);
+  color: #fff;
+}
+
+.presentation-toolbar button:focus-visible { box-shadow: 0 0 0 2px #639bf2; }
+.presentation-toolbar .toolbar-icon { width: 19px; height: 19px; fill: none; stroke: currentColor; stroke-linecap: round; stroke-linejoin: round; stroke-width: 1.8; }
+.presentation-toolbar .toolbar-icon-collapse { display: none; }
+.presentation-stage:fullscreen .toolbar-icon-expand { display: none; }
+.presentation-stage:fullscreen .toolbar-icon-collapse { display: block; }
+
+.presentation-workspace {
+  display: grid;
+  grid-template-columns: 0 minmax(0, 1fr);
+  overflow: hidden;
+  transition: grid-template-columns .24s ease;
+}
+
+.presentation-stage.is-overview-open .presentation-workspace { grid-template-columns: minmax(220px, 260px) minmax(0, 1fr); }
+.presentation-main { min-width: 0; }
+
+.presentation-overview-panel {
+  min-width: 0;
+  height: min(78svh, 900px);
+  min-height: 560px;
+  overflow: hidden;
+  border: 1px solid rgb(99 155 242 / 30%);
+  border-right: 0;
+  background: #102843;
+  color: #d8e1ec;
+  opacity: 0;
+  pointer-events: none;
+  transition: opacity .16s ease;
+}
+
+.presentation-stage.is-overview-open .presentation-overview-panel { opacity: 1; pointer-events: auto; }
+.presentation-overview-heading { height: 58px; padding: 20px 18px 0; color: #639bf2; text-transform: uppercase; letter-spacing: .14em; font-size: 11px; }
+.presentation-overview-list { height: calc(100% - 58px); padding: 0 12px 18px; overflow-y: auto; overscroll-behavior: contain; scrollbar-color: #214485 transparent; }
+
+.presentation-thumbnail {
+  position: relative;
+  display: flex;
+  align-items: flex-start;
+  flex-direction: column;
+  width: 100%;
+  aspect-ratio: 16 / 9;
+  margin: 0 0 10px;
+  padding: 18px 14px 13px 38px;
+  overflow: hidden;
+  border: 1px solid rgb(168 182 199 / 20%);
+  border-radius: 7px;
+  background-color: #0b1e33;
+  background-image: linear-gradient(rgb(99 155 242 / 6%) 1px, transparent 1px), linear-gradient(90deg, rgb(99 155 242 / 6%) 1px, transparent 1px);
+  background-size: 24px 24px;
+  color: #d8e1ec;
+  text-align: left;
+  cursor: pointer;
+  transition: border-color .16s ease, background-color .16s ease, transform .16s ease;
+}
+
+.presentation-thumbnail:hover { border-color: rgb(99 155 242 / 65%); transform: translateY(-1px); }
+.presentation-thumbnail:focus-visible { outline: 2px solid #639bf2; outline-offset: 2px; }
+.presentation-thumbnail[aria-current="true"] { border-color: #639bf2; background-color: #132f50; box-shadow: inset 3px 0 0 #639bf2; }
+.presentation-thumbnail-number { position: absolute; top: 15px; left: 13px; color: #639bf2; font-size: 10px; letter-spacing: .08em; }
+.presentation-thumbnail-kicker { margin-bottom: 8px; color: #639bf2; text-transform: uppercase; letter-spacing: .1em; font-size: 8px; line-height: 1.2; }
+.presentation-thumbnail strong { display: -webkit-box; overflow: hidden; color: #fff; font-size: 12px; font-weight: 400; line-height: 1.25; -webkit-box-orient: vertical; -webkit-line-clamp: 3; }
+
+.presentation-notes-panel {
+  display: none;
+  max-height: 190px;
+  padding: 18px 24px 20px;
+  overflow-y: auto;
+  border: 1px solid rgb(99 155 242 / 30%);
+  border-top: 0;
+  background: #102843;
+  color: #d8e1ec;
+}
+
+.presentation-stage.is-notes-open .presentation-notes-panel { display: block; }
+.presentation-notes-heading { margin-bottom: 8px; color: #639bf2; text-transform: uppercase; letter-spacing: .13em; font-size: 11px; }
+.presentation-notes-panel p { max-width: 900px; margin: 0; font-size: 15px; line-height: 1.55; }
+
+.presentation-stage:fullscreen {
+  display: flex;
+  width: 100vw;
+  height: 100vh;
+  flex-direction: column;
+  background: #0b1e33;
+}
+
+.presentation-stage:fullscreen .presentation-workspace { min-height: 0; flex: 1; }
+.presentation-stage:fullscreen .presentation-main { display: grid; min-height: 0; grid-template-rows: minmax(0, 1fr) auto; }
+.presentation-stage:fullscreen .presentation-overview-panel { height: 100%; min-height: 0; }
+.presentation-stage:fullscreen .physics-reveal { height: 100%; min-height: 0; }
+
 .physics-reveal {
   --r-background-color: #0b1e33;
   --r-main-color: #fff;
-  --r-heading-color: #fff;
+  --r-heading-color: #639bf2;
   --r-link-color: #639bf2;
   width: 100%;
   height: min(78svh, 900px);
@@ -17,16 +150,17 @@
 .physics-reveal .slides section { box-sizing: border-box; height: 100%; padding: 72px 82px; background-image: linear-gradient(rgb(99 155 242 / 7%) 1px, transparent 1px), linear-gradient(90deg, rgb(99 155 242 / 7%) 1px, transparent 1px); background-size: 64px 64px; }
 .physics-reveal .slide-index { position: absolute; top: 36px; right: 46px; color: #639bf2; font-size: 17px; letter-spacing: .12em; }
 .physics-reveal .slide-kicker { margin: 0 0 26px; color: #639bf2; text-transform: uppercase; letter-spacing: .18em; font-size: 18px; }
-.physics-reveal h2 { max-width: 1180px; margin: 0 0 44px; text-transform: uppercase; font-size: 58px; font-weight: 300; line-height: 1.02; letter-spacing: -.035em; }
+.physics-reveal h2 { max-width: 1180px; margin: 0 0 44px; color: #639bf2; text-transform: uppercase; font-size: 58px; font-weight: 300; line-height: 1.02; letter-spacing: -.035em; }
+.physics-reveal .controls { color: #639bf2; }
 .physics-reveal .slide-grid { display: grid; grid-template-columns: minmax(0, 1fr) minmax(420px, .85fr); align-items: center; gap: 56px; }
 .physics-reveal .slide-single { max-width: 1050px; }
 .physics-reveal .slide-body { max-width: 980px; color: #a8b6c7; font-size: 29px; line-height: 1.55; }
 .physics-reveal ul { margin: 12px 0 0; padding: 0; list-style: none; }
 .physics-reveal li { position: relative; margin: 0; padding: 14px 0 14px 34px; border-bottom: 1px solid rgb(255 255 255 / 10%); color: #d8e1ec; font-size: 25px; line-height: 1.35; }
 .physics-reveal li::before { position: absolute; left: 0; color: #ff401c; content: "→"; }
-.physics-reveal .slide-formula { margin-top: 34px; padding: 24px 32px; border-left: 4px solid #ff401c; background: rgb(16 40 67 / 88%); font-size: 30px; }
+.physics-reveal .slide-formula { margin-top: 34px; padding: 24px 32px; border-left: 4px solid #ff401c; background: rgb(16 40 67 / 88%); color: #d8e1ec; font-size: 30px; }
 .physics-reveal .slide-formula .katex-display { margin: 0; text-align: left; }
-.physics-reveal .slide-answer { margin-top: 32px; padding: 22px 28px; border: 1px solid #ff401c; background: rgb(255 64 28 / 8%); }
+.physics-reveal .slide-answer { margin-top: 32px; padding: 22px 28px; border: 1px solid #639bf2; background: rgb(99 155 242 / 10%); }
 .physics-reveal .slide-answer span { display: block; margin-bottom: 10px; color: #639bf2; text-transform: uppercase; letter-spacing: .14em; font-size: 15px; }
 .physics-reveal .slide-answer strong { color: #fff; font-size: 28px; font-weight: 300; }
 .physics-reveal .slide-diagram { width: 100%; max-height: 420px; overflow: visible; fill: none; stroke: #214485; stroke-width: 3; }
@@ -37,10 +171,34 @@
 .physics-reveal .slide-diagram text { fill: #fff; stroke: none; font-family: "Rubik", sans-serif; font-size: 30px; }
 .physics-reveal .particles circle { fill: #639bf2; stroke: none; }
 .physics-reveal .particles path { stroke: #ff401c; stroke-width: 2; opacity: .65; }
+.physics-reveal .slide-diagram .liquid-fill { fill: rgb(99 155 242 / 18%); stroke: none; }
+.physics-reveal .slide-diagram .liquid-particles circle,
+.physics-reveal .slide-diagram .vapor-particles circle { fill: #639bf2; stroke: none; }
+.physics-reveal .slide-diagram .vapor-particles circle { fill: #fff; opacity: .82; }
+.physics-reveal .slide-diagram .cold-surface { fill: rgb(99 155 242 / 18%); stroke: #639bf2; stroke-width: 4; }
+.physics-reveal .slide-diagram .capacity-line { stroke: #639bf2; stroke-dasharray: 12 12; stroke-width: 3; opacity: .7; }
+.physics-reveal .slide-diagram .capacity-particles circle { fill: none; stroke: #214485; stroke-dasharray: 4 4; stroke-width: 3; }
+.physics-reveal .slide-diagram .boiling-bubbles circle,
+.physics-reveal .slide-diagram .boiling-bubble { fill: rgb(11 30 51 / 72%); stroke: #ff401c; stroke-width: 4; }
+.physics-reveal .slide-diagram .heat-wave { fill: none; stroke: #ff401c; stroke-width: 4; }
 .physics-reveal .power-steps { display: flex; flex-wrap: wrap; align-items: center; justify-content: center; gap: 24px; min-height: 260px; color: #fff; font-family: KaTeX_Main, serif; font-size: 34px; }
 .physics-reveal .power-steps i { color: #639bf2; font-style: normal; }
 .physics-reveal .power-steps strong { color: #ff401c; font-size: 44px; font-weight: 300; }
 
 @media (max-width: 900px) {
   .physics-reveal { height: 72svh; min-height: 500px; }
+  .presentation-overview-panel { height: 72svh; min-height: 500px; }
+  .presentation-stage.is-overview-open .presentation-workspace { grid-template-columns: minmax(180px, 34vw) minmax(0, 1fr); }
+}
+
+@media (max-width: 560px) {
+  .presentation-toolbar { top: 8px; right: 8px; }
+  .presentation-toolbar button { width: 34px; height: 34px; }
+  .presentation-stage.is-overview-open .presentation-workspace { grid-template-columns: minmax(145px, 42vw) minmax(0, 1fr); }
+  .presentation-overview-list { padding-right: 8px; padding-left: 8px; }
+  .presentation-thumbnail { padding: 13px 9px 9px 29px; }
+  .presentation-thumbnail-number { top: 11px; left: 9px; }
+  .presentation-thumbnail-kicker { margin-bottom: 5px; font-size: 7px; }
+  .presentation-thumbnail strong { font-size: 10px; -webkit-line-clamp: 2; }
+  .presentation-notes-panel { max-height: 36svh; padding: 16px; }
 }

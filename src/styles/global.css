@@ -630,9 +630,6 @@ h1, h2, h3, strong { font-weight: 300; }
 .presentation-heading { display: grid; grid-template-columns: 1fr auto; align-items: end; gap: 3rem; padding-top: 4rem; padding-bottom: 2rem; }
 .presentation-heading h1 { max-width: 1000px; margin-bottom: 1rem; text-transform: uppercase; font-size: clamp(2.8rem, 5vw, 5.5rem); line-height: .95; letter-spacing: -.045em; }
 .presentation-heading > div:first-child > p:last-child { max-width: 760px; color: var(--muted); line-height: 1.6; }
-.presentation-help { max-width: 270px; padding: 1rem; border-left: 2px solid var(--orange); background: var(--panel-soft); }
-.presentation-help span { color: var(--blue-text); text-transform: uppercase; letter-spacing: .12em; font-size: .64rem; }
-.presentation-help p { margin: .5rem 0 0; color: var(--muted); font-size: .75rem; line-height: 1.5; }
 
 [hidden] { display: none !important; }
 
@@ -664,7 +661,6 @@ h1, h2, h3, strong { font-weight: 300; }
   .intensive-module nav { grid-column: 2; }
   .source-notice { grid-template-columns: 1fr; }
   .presentation-heading { grid-template-columns: 1fr; }
-  .presentation-help { max-width: none; }
 }
 
 @media (max-width: 680px) {
