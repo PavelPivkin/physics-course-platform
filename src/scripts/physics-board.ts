@@ -6,6 +6,7 @@ import { blockAnchorPoint, nearestBlockAnchor, type BodyAnchor } from "./physics
 import { capabilityForTool, parseBoardEmbedConfig, type BoardEmbedCapability } from "./physics/embed-config";
 import { MAX_FORMULA_SOURCE_LENGTH, normalizeFormulaSource } from "./physics/formula-model";
 import { FormulaOverlay, renderFormula } from "./physics/formula-overlay";
+import { nextIndexedForceLabel } from "./physics/force-label.ts";
 import { MatterFrameEngine } from "./physics/matter-frame-engine";
 import { forceRoleForLabel, PhysicsScene, type BoardObject, type Bounds, type ObjectKind, type Point, type ResizeHandle } from "./physics/model";
 import { createDefaultFrame, createPlacementObject, isPlacementTool } from "./physics/object-factory";
@@ -97,10 +98,11 @@ syncAllSolutionFrameLayouts(objects);
 let scene = new PhysicsScene(objects);
 const selection = new SelectionController();
 let activeTool = embedConfig.embedded ? "none" : "select";
-let activeForce = "Fтяж";
+let activeForce: string | null = null;
 let pointerStart: Point | null = null;
 let draftObject: BoardObject | null = null;
 let placementPreview: BoardObject | null = null;
+let hoveredObjectId: string | null = null;
 let selectionBox: { start: Point; end: Point } | null = null;
 const history = new SceneHistory();
 const snapController = new SnapController();
@@ -232,11 +234,11 @@ toolButtons.forEach((button) => {
 
 document.querySelectorAll<HTMLButtonElement>("[data-force]").forEach((button) => {
   button.addEventListener("click", () => {
-    activeForce = button.dataset.force || "F";
+    activeForce = button.dataset.force === "auto" ? null : button.dataset.force || null;
     document.querySelectorAll("[data-force]").forEach((item) => item.classList.remove("is-active"));
     button.classList.add("is-active");
     setTool("vector");
-    showToast(`Сила ${activeForce}: протяните стрелку от тела`);
+    showToast(activeForce ? `Сила ${activeForce}: протяните стрелку от тела` : "Автонумерация сил: F₁, F₂, F₃…");
   });
 });
 
@@ -327,6 +329,11 @@ forceScale?.addEventListener("change", () => {
   forceUnit = Number(forceScale.value) || 1;
   render();
 });
+gravityInput?.addEventListener("change", () => {
+  const frame = selectedFrame();
+  if (!frame || !requireEditable()) return;
+  commit(() => { frame.gravityEnabled = gravityInput.checked; });
+});
 
 document.querySelectorAll<HTMLButtonElement>("[data-template]").forEach((button) => {
   button.addEventListener("click", () => insertTemplate(button.dataset.template || ""));
@@ -392,6 +399,10 @@ canvas.addEventListener("pointerup", handlePointerUp);
 canvas.addEventListener("pointercancel", handlePointerUp);
 canvas.addEventListener("pointerleave", () => {
   if (!pointerStart) canvas.style.cursor = "";
+  if (!pointerStart && hoveredObjectId) {
+    hoveredObjectId = null;
+    render();
+  }
   if (!pointerStart && placementPreview) {
     placementPreview = null;
     render();
@@ -585,7 +596,7 @@ function handlePointerDown(event: PointerEvent) {
       parentId = host.id;
     }
     commit(() => {
-      objects.push({ id: frameId, kind: "frame", color: "#639bf2", label: parentId ? "Схема" : "Физическая модель", x: point.x, y: point.y, w: width, h: height, parentId });
+      objects.push({ id: frameId, kind: "frame", color: "#639bf2", label: parentId ? "Схема" : "Физическая модель", x: point.x, y: point.y, w: width, h: height, parentId, gravityEnabled: false });
       if (parentId) {
         syncSolutionFrameLayout(objects, parentId);
         alignAttachedTaskCard(objects, parentId);
@@ -634,12 +645,16 @@ function handlePointerDown(event: PointerEvent) {
     }
     pendingAutoFrame = autoFrame;
     const start = body ? { x: finite(body.x), y: finite(body.y) } : point;
+    const frameId = scene.frameOf(body)?.id;
+    const forceLabel = activeTool === "vector" ? activeForce || nextIndexedForceLabel(objects
+      .filter((object) => object.kind === "vector" && (!frameId || scene.frameOf(object)?.id === frameId))
+      .map((object) => object.label)) : undefined;
     draftObject = {
       id: createId(),
       kind: activeTool,
       color: activeTool === "vector" ? "#ffffff" : "#639bf2",
-      label: activeTool === "vector" ? activeForce : undefined,
-      forceRole: activeTool === "vector" ? forceRoleForLabel(activeForce) : undefined,
+      label: forceLabel,
+      forceRole: activeTool === "vector" ? forceRoleForLabel(forceLabel) : undefined,
       x1: start.x,
       y1: start.y,
       x2: point.x,
@@ -690,7 +705,13 @@ function handlePointerMove(event: PointerEvent) {
   }
   const point = toBoardPoint(event);
   if (!pointerStart && activeTool === "select") {
-    const hoverHandle = renderer.hitAt(event.clientX, event.clientY).handle;
+    const hover = renderer.hitAt(event.clientX, event.clientY);
+    const nextHoveredId = hover.objectId && ["vector", "spring", "rope"].includes(scene.get(hover.objectId)?.kind || "") ? hover.objectId : null;
+    if (nextHoveredId !== hoveredObjectId) {
+      hoveredObjectId = nextHoveredId;
+      render();
+    }
+    const hoverHandle = renderer.hitAt(event.clientX, event.clientY).handle || hover.handle;
     canvas.style.cursor = cursorForHandle(hoverHandle);
   }
   if (activeTool === "pointer") {
@@ -878,6 +899,7 @@ function render() {
   renderer.render({
     objects,
     selectedIds: new Set(selection.ids),
+    hoveredObjectId,
     draftObject: draftObject || placementPreview,
     selectionBox,
     snapGuides,
@@ -988,7 +1010,7 @@ function updateInspector() {
   if (labelInput && selected) {
     labelInput.value = selected.kind === "formula" || selected.kind === "text" ? selected.text || "" : selected.label || "";
     labelInput.maxLength = selected.kind === "formula" ? MAX_FORMULA_SOURCE_LENGTH : selected.kind === "text" ? 80 : selected.kind === "task-card" ? 160 : 24;
-    labelInput.placeholder = selected.kind === "formula" ? "Например, E_k = \\frac{mv^2}{2}" : selected.kind === "text" ? "Текст на доске" : selected.kind === "task-card" ? "Название задачи" : "Например, Fтяж";
+    labelInput.placeholder = selected.kind === "formula" ? "Например, E_k = \\frac{mv^2}{2}" : selected.kind === "text" ? "Текст на доске" : selected.kind === "task-card" ? "Название задачи" : "Например, F1";
   }
   if (labelCaption) labelCaption.textContent = selected?.kind === "formula" ? "Исходник LaTeX" : selected?.kind === "text" ? "Текст" : selected?.kind === "task-card" ? "Название" : "Подпись";
   if (editFormulaButton) editFormulaButton.hidden = multiple || selected?.kind !== "formula";
@@ -1013,6 +1035,7 @@ function updateInspector() {
     });
   }));
   const frame = selectedFrame();
+  if (gravityInput) gravityInput.checked = Boolean(frame?.gravityEnabled);
   if (simulationState) simulationState.textContent = simulatingFrameId === frame?.id && simulating ? "идёт" : simulatingFrameId === frame?.id && simulationPaused ? "пауза" : frame ? "готов" : "выберите фрейм";
   setSimulationButtonText(simulatingFrameId === frame?.id && simulating ? "❚❚ Пауза" : simulatingFrameId === frame?.id && simulationPaused ? "▷ Продолжить" : "▷ Запустить выбранный");
   setSimulationStepEnabled(Boolean(frame) && !simulating);
@@ -1054,7 +1077,7 @@ function updateEditingAvailability() {
   toolButtons.forEach((button) => { button.disabled = locked && !isInspectionTool(button.dataset.tool || ""); });
   document.querySelectorAll<HTMLButtonElement>("[data-action], [data-force], [data-formula], [data-template], [data-open-tasks]").forEach((button) => { button.disabled = locked; });
   selectionFields?.querySelectorAll<HTMLInputElement | HTMLButtonElement>("input, button").forEach((control) => { control.disabled = locked || !hasCapability("edit"); });
-  if (gravityInput) gravityInput.disabled = locked;
+  if (gravityInput) gravityInput.disabled = locked || !selectedFrame() || !hasCapability("edit");
 }
 
 function setTool(tool: string) {
@@ -1065,6 +1088,7 @@ function setTool(tool: string) {
     return;
   }
   activeTool = tool;
+  if (tool !== "select") hoveredObjectId = null;
   canvas.style.cursor = "";
   placementPreview = null;
   snapGuides = [];
@@ -1140,6 +1164,7 @@ function inspectorFields(object: BoardObject) {
 }
 
 function cursorForHandle(handle: string | null) {
+  if (handle === "start" || handle === "end") return "grab";
   if (handle === "given-width" || handle === "si-width" || handle === "resize-e" || handle === "resize-w") return "ew-resize";
   if (handle === "resize-n" || handle === "resize-s") return "ns-resize";
   if (handle === "resize-ne" || handle === "resize-sw") return "nesw-resize";
@@ -1372,7 +1397,7 @@ function prepareSimulation(frame: BoardObject) {
   selection.replace([frame.id], frame.id);
   simulatingFrameId = frame.id;
   simulationSnapshot = JSON.stringify(objects);
-  matterEngine = new MatterFrameEngine(frame, objects, Boolean(gravityInput?.checked), boardSettings.physicsEpsilon);
+  matterEngine = new MatterFrameEngine(frame, objects, Boolean(frame.gravityEnabled), boardSettings.physicsEpsilon);
   simulationClock.reset();
 }
 
@@ -1756,6 +1781,7 @@ function normalizeObjects(value: unknown): BoardObject[] {
       targetAnchor: isBodyAnchor(source.targetAnchor) ? source.targetAnchor : undefined,
       pulleyId: typeof source.pulleyId === "string" ? source.pulleyId.slice(0, 64) : undefined,
       movable: source.movable === true,
+      gravityEnabled: source.kind === "frame" && source.gravityEnabled === true,
       solution: source.kind === "solution-template" ? normalizeTaskSolutionData(source.solution) : undefined,
       solutionLayout: source.kind === "solution-template" ? normalizeTaskSolutionLayout(source.solutionLayout, typeof source.w === "number" ? source.w : 1080, typeof source.h === "number" ? source.h : 680) : undefined,
     };

@@ -123,7 +123,7 @@ const homeUrl = import.meta.env.BASE_URL.replace(/\/?$/, "/");
           <p class="selection-summary" data-selection-summary hidden></p>
           <label data-single-selection>
             <span data-object-label-caption>Подпись</span>
-            <input type="text" maxlength="80" data-object-label placeholder="Например, Fтяж" />
+            <input type="text" maxlength="80" data-object-label placeholder="Например, F1" />
           </label>
           <button class="formula-edit-button" type="button" data-edit-formula data-single-selection hidden>Редактировать формулу</button>
           <button class="formula-edit-button" type="button" data-edit-solution-template data-single-selection hidden>Настроить шаблон решения</button>
@@ -141,6 +141,7 @@ const homeUrl = import.meta.env.BASE_URL.replace(/\/?$/, "/");
       <section class="panel-section" data-panel-capability="forces">
         <div class="panel-heading"><p>Силы</p></div>
         <div class="force-grid">
+          <button class="is-active" type="button" data-force="auto">F<sub>1, 2, 3…</sub></button>
           <button type="button" data-force="Fтяж">F<sub>тяж</sub></button>
           <button type="button" data-force="N">N</button>
           <button type="button" data-force="Fтр">F<sub>тр</sub></button>
@@ -170,7 +171,7 @@ const homeUrl = import.meta.env.BASE_URL.replace(/\/?$/, "/");
         <div class="panel-heading"><p>Симуляция фрейма</p><span data-simulation-state>выберите фрейм</span></div>
         <div class="simulation-actions"><button type="button" data-simulation="toggle">▷ Запустить</button><button type="button" data-simulation="step" title="Один физический шаг" disabled>+ Δt</button><button type="button" data-simulation="reset">↺ Сброс</button></div>
         <label class="simulation-speed-field"><span>Скорость времени</span><select data-simulation-speed><option value="0.25">0,25×</option><option value="0.5">0,5×</option><option value="1" selected>1×</option><option value="2">2×</option></select></label>
-        <label class="toggle-field"><input type="checkbox" data-gravity checked /> <span>Сила тяжести</span></label>
+        <label class="toggle-field"><input type="checkbox" data-gravity /> <span>Сила тяжести</span></label>
         <p class="panel-hint" data-simulation-hint>Выберите фрейм или тело внутри него. Одновременно запускается только выбранный фрейм.</p>
       </section>
 

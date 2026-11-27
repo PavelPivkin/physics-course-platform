@@ -37,6 +37,6 @@ test("создаёт тело с физическими значениями п�
 test("создаёт физический фрейм независимо от DOM", () => {
   assert.deepEqual(createDefaultFrame({ x: 400, y: 300 }, "frame"), {
     id: "frame", kind: "frame", color: "#639bf2", label: "Физическая модель",
-    x: 400, y: 300, w: 720, h: 460,
+    x: 400, y: 300, w: 720, h: 460, gravityEnabled: false,
   });
 });

@@ -7,6 +7,7 @@ import { normalizeTaskSolutionLayout } from "./task-solution-model.ts";
 export type BoardRenderState = {
   objects: BoardObject[];
   selectedIds: Set<string>;
+  hoveredObjectId: string | null;
   draftObject: BoardObject | null;
   selectionBox: { start: Point; end: Point } | null;
   snapGuides: SnapGuide[];
@@ -96,20 +97,22 @@ export class KonvaBoardRenderer {
     const ordered = [...state.objects].sort((a, b) => priority(a) - priority(b));
     const solutionIds = new Set(ordered.filter((object) => object.kind === "solution-template").map((object) => object.id));
     for (const id of this.solutionSiTransitions.keys()) if (!solutionIds.has(id)) this.solutionSiTransitions.delete(id);
-    for (const object of ordered) this.content.add(this.objectNode(object, state.selectedIds.has(object.id), state.simulatingFrameId, false, state.showFrameSimulationControls));
+    for (const object of ordered) this.content.add(this.objectNode(object, state.selectedIds.has(object.id), object.id === state.hoveredObjectId, state.simulatingFrameId, false, state.showFrameSimulationControls));
     for (const object of ordered.filter((item) => state.selectedIds.has(item.id))) {
       const handleGroup = new Konva.Group({ objectId: object.id });
       for (const target of this.resizeHitTargets(object)) handleGroup.add(target);
       if (!handleGroup.getChildren().length) continue;
       this.content.add(handleGroup);
     }
-    if (state.draftObject) this.content.add(this.objectNode(state.draftObject, false, null, true));
+    if (state.draftObject) this.content.add(this.objectNode(state.draftObject, false, false, null, true));
     for (const guide of state.snapGuides) this.overlay.add(this.snapGuideNode(guide));
     for (const force of state.computedForces) this.overlay.add(this.computedForceNode(force));
     for (const telemetry of state.motionTelemetry) this.overlay.add(this.telemetryNode(telemetry));
     if (state.selectionBox) this.overlay.add(this.marqueeNode(state.selectionBox));
     this.drawTrail(state.localTrail, PALETTE.blue);
     this.drawTrail(state.remoteTrail, PALETTE.orange);
+    for (const body of state.objects.filter((object) => object.kind === "block" || object.kind === "ball")) this.overlay.add(this.centerOfMassNode(body));
+    if (state.draftObject?.kind === "block" || state.draftObject?.kind === "ball") this.overlay.add(this.centerOfMassNode(state.draftObject));
     if (state.localCursor) this.overlay.add(this.cursorNode(state.localCursor, "указка", PALETTE.blue));
     if (state.remoteCursor) this.overlay.add(this.cursorNode(state.remoteCursor, "ученик", PALETTE.orange));
     this.applyCamera();
@@ -279,7 +282,7 @@ export class KonvaBoardRenderer {
     ctx.stroke();
   }
 
-  private objectNode(object: BoardObject, selected: boolean, simulatingFrameId: string | null, preview = false, showFrameSimulationControls = true) {
+  private objectNode(object: BoardObject, selected: boolean, hovered: boolean, simulatingFrameId: string | null, preview = false, showFrameSimulationControls = true) {
     const group = new Konva.Group({ objectId: object.id, opacity: preview ? .7 : 1 });
     const color = object.color || PALETTE.white;
     const x = finite(object.x), y = finite(object.y);
@@ -351,7 +354,6 @@ export class KonvaBoardRenderer {
       const w = finite(object.w, 170), h = finite(object.h, 105);
       const body = new Konva.Group({ x, y, rotation: finite(object.angle) });
       body.add(new Konva.Rect({ x: -w / 2, y: -h / 2, width: w, height: h, cornerRadius: 7, fill: "rgba(99,155,242,.14)", stroke: selected ? PALETTE.orange : color, strokeWidth: 3 }));
-      body.add(new Konva.Circle({ x: 0, y: 0, radius: 6, fill: PALETTE.orange, listening: false }));
       body.add(this.centeredText(0, -32, object.label || "", 22));
       group.add(body);
       return group;
@@ -359,7 +361,6 @@ export class KonvaBoardRenderer {
     if (object.kind === "ball") {
       const r = finite(object.r, 58);
       group.add(new Konva.Circle({ x, y, radius: r, fill: "rgba(99,155,242,.14)", stroke: selected ? PALETTE.orange : color, strokeWidth: 3 }));
-      group.add(new Konva.Circle({ x, y, radius: 6, fill: PALETTE.orange, listening: false }));
       group.add(this.centeredText(x, y - 32, object.label || "", 22));
       return group;
     }
@@ -379,12 +380,12 @@ export class KonvaBoardRenderer {
       const x1 = finite(object.x1), y1 = finite(object.y1), x2 = finite(object.x2), y2 = finite(object.y2);
       if (object.kind === "vector") {
         group.add(new Konva.Arrow({ points: [x1, y1, x2, y2], stroke: PALETTE.white, fill: PALETTE.white, strokeWidth: 3.75, pointerLength: 15, pointerWidth: 9.75, hitStrokeWidth: 24 }));
-        if (selected) group.add(this.handle(x2, y2, "end"));
+        if (selected || hovered) group.add(this.handle(x2, y2, "end"));
       } else {
         const pulley = this.objectLookup.get(object.pulleyId || "");
         const points = pulley?.kind === "pulley" ? [x1, y1, finite(pulley.x), finite(pulley.y), x2, y2] : [x1, y1, x2, y2];
         group.add(new Konva.Line({ points, stroke: color, strokeWidth: 4, lineCap: "round", lineJoin: "round", dash: [3, 3], hitStrokeWidth: 28 }));
-        if (selected) {
+        if (selected || hovered) {
           const xs = points.filter((_, index) => index % 2 === 0), ys = points.filter((_, index) => index % 2 === 1);
           const left = Math.min(...xs), top = Math.min(...ys), right = Math.max(...xs), bottom = Math.max(...ys);
           group.add(this.selectionRect(left - 10, top - 10, Math.max(right - left, 4) + 20, Math.max(bottom - top, 4) + 20, 5));
@@ -422,7 +423,7 @@ export class KonvaBoardRenderer {
       const points = springPoints(finite(object.x1), finite(object.y1), finite(object.x2), finite(object.y2));
       group.add(new Konva.Line({ points, stroke: PALETTE.blue, strokeWidth: 2, lineJoin: "round", hitStrokeWidth: 20 }));
       group.add(this.centeredText((finite(object.x1) + finite(object.x2)) / 2, (finite(object.y1) + finite(object.y2)) / 2 - 30, `k = ${finite(object.stiffness, 20)} Н/м`, 16, PALETTE.white));
-      if (selected) {
+      if (selected || hovered) {
         group.add(this.handle(finite(object.x1), finite(object.y1), "start"));
         group.add(this.handle(finite(object.x2), finite(object.y2), "end"));
       }
@@ -513,7 +514,10 @@ export class KonvaBoardRenderer {
   }
 
   private handle(x: number, y: number, boardHandle: SelectionHandle) {
-    return new Konva.Rect({ x: x - 5, y: y - 5, width: 10, height: 10, cornerRadius: 2, fill: PALETTE.navy, stroke: PALETTE.orange, strokeWidth: 2, hitStrokeWidth: 12, boardHandle });
+    return new Konva.Circle({
+      x, y, radius: 6.5, fill: "#c7d8f6", stroke: "#5278ad", strokeWidth: 1.5,
+      shadowColor: "#071525", shadowBlur: 5, shadowOpacity: .22, hitStrokeWidth: 14, boardHandle,
+    });
   }
 
   private resizeHitTargets(object: BoardObject): Konva.Shape[] {
@@ -610,6 +614,18 @@ export class KonvaBoardRenderer {
       listening: false,
     }));
     return group;
+  }
+
+  private centerOfMassNode(body: BoardObject) {
+    return new Konva.Circle({
+      x: finite(body.x),
+      y: finite(body.y),
+      radius: 6,
+      fill: PALETTE.orange,
+      stroke: PALETTE.navy,
+      strokeWidth: 1.5,
+      listening: false,
+    });
   }
 
   private telemetryNode(telemetry: BodyTelemetry) {

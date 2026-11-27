@@ -49,6 +49,7 @@ export type BoardObject = {
   targetAnchor?: BodyAnchor;
   pulleyId?: string;
   movable?: boolean;
+  gravityEnabled?: boolean;
   temperature?: number;
   velocity?: Point;
   protons?: number;

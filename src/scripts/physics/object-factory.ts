@@ -21,5 +21,5 @@ export function createPlacementObject(tool: PlacementTool, point: Point, parentI
 }
 
 export function createDefaultFrame(point: Point, id: string): BoardObject {
-  return { id, kind: "frame", color: "#639bf2", label: "Физическая модель", x: point.x, y: point.y, w: 720, h: 460 };
+  return { id, kind: "frame", color: "#639bf2", label: "Физическая модель", x: point.x, y: point.y, w: 720, h: 460, gravityEnabled: false };
 }
