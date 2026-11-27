@@ -149,7 +149,7 @@ function createFrictionDiagram(templateId: string, idFactory: () => string, cent
     { id: idFactory(), kind: "surface", color: "#ffffff", label: "", x: 1010 + dx, y: 330 + dy, w: 500, angle: 0, friction: 0, staticFriction: 0, parentId: frameId },
     { id: blockId, kind: "block", color: "#639bf2", label: "m", x: blockCenter.x, y: blockCenter.y, w: 120, h: 80, mass: 10, parentId: frameId },
     { id: idFactory(), kind: "path", color: "#ffffff", points: [{ x: 1245 + dx, y: 205 + dy }, { x: 1245 + dx, y: 330 + dy }], parentId: frameId },
-    { id: idFactory(), kind: "spring", color: "#ffffff", x1: 1245 + dx, y1: blockCenter.y, x2: 1060 + dx, y2: blockCenter.y, stiffness: 200, targetId: blockId, targetAnchor: "right", parentId: frameId },
+    { id: idFactory(), kind: "spring", color: "#639bf2", x1: 1245 + dx, y1: blockCenter.y, x2: 1060 + dx, y2: blockCenter.y, stiffness: 200, targetId: blockId, targetAnchor: "right", parentId: frameId },
     vector("N", 1000, 180),
     vector("Fтяж", 1000, 390, "gravity"),
     vector("Fтр", 885, 280),

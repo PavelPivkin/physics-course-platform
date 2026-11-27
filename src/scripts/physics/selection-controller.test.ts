@@ -27,13 +27,13 @@ test("хранит неизменяемый снимок drag-сессии и о
   const selection = new SelectionController();
   const source = objects();
   selection.replace(["body"]);
-  selection.beginDrag("body", "resize", source, false);
+  selection.beginDrag("body", "resize-se", source, false);
   source[1].x = 500;
 
   const restored = selection.restoreDragScene();
   assert.equal(restored?.[1].x, undefined);
   assert.equal(selection.dragOriginal?.x, undefined);
-  assert.equal(selection.handle, "resize");
+  assert.equal(selection.handle, "resize-se");
   assert.equal(selection.markMoved(3), true);
 
   selection.endDrag();

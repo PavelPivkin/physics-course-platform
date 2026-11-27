@@ -1,6 +1,6 @@
-import { PhysicsScene, type BoardObject } from "./model.ts";
+import { PhysicsScene, type BoardObject, type ResizeHandle } from "./model.ts";
 
-export type SelectionHandle = "start" | "end" | "resize" | "given-width" | "si-width";
+export type SelectionHandle = "start" | "end" | ResizeHandle | "given-width" | "si-width";
 
 export class SelectionController {
   private primary: string | null = null;

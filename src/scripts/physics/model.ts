@@ -4,6 +4,8 @@ import type { BodyAnchor } from "./diagram-geometry.ts";
 
 export type Point = { x: number; y: number };
 export type Bounds = { left: number; top: number; right: number; bottom: number };
+export type ResizeHandle = "resize-n" | "resize-ne" | "resize-e" | "resize-se" | "resize-s" | "resize-sw" | "resize-w" | "resize-nw";
+export type ResizeHandlePoint = { point: Point; handle: ResizeHandle };
 export type ComputedForceVector = { bodyId: string; kind: "normal" | "friction"; origin: Point; direction: Point; magnitude: number };
 export type BodyTelemetry = { bodyId: string; origin: Point; velocity: Point; acceleration: Point; resultantForce: Point };
 export type ForceRole = "external" | "gravity";
@@ -77,6 +79,7 @@ export type ResizeContext = {
   point: Point;
   original: BoardObject;
   proportional: boolean;
+  handle?: ResizeHandle;
 };
 
 export type EntityCapabilities = {
@@ -112,6 +115,11 @@ export abstract class PhysicsEntity {
   resize(_context: ResizeContext) { return false; }
 
   resizeHandle(): Point | null { return null; }
+
+  resizeHandles(): ResizeHandlePoint[] {
+    const point = this.resizeHandle();
+    return point ? [{ point, handle: "resize-se" }] : [];
+  }
 
   applyNumericProperty(property: string, value: number) {
     const descriptor = this.inspectorFields().find((item) => item.property === property);
@@ -168,20 +176,48 @@ export abstract class RectangularEntity extends PhysicsEntity {
     );
   }
 
-  resize({ point, original, proportional }: ResizeContext) {
+  resizeHandles() {
+    const config = this.sizeConfig();
+    return rectangularResizeHandles(
+      number(this.data.x),
+      number(this.data.y),
+      number(this.data.w, config.width.fallback),
+      number(this.data.h, config.height.fallback),
+      number(this.data.angle),
+    );
+  }
+
+  resize({ point, original, proportional, handle = "resize-se" }: ResizeContext) {
     const config = this.sizeConfig(), angle = number(original.angle) * Math.PI / 180;
     const dx = point.x - number(original.x), dy = point.y - number(original.y);
     const localX = Math.cos(angle) * dx + Math.sin(angle) * dy;
     const localY = -Math.sin(angle) * dx + Math.cos(angle) * dy;
-    let width = Math.abs(localX) * 2, height = Math.abs(localY) * 2;
+    const originalWidth = number(original.w, config.width.fallback), originalHeight = number(original.h, config.height.fallback);
+    const direction = handle.slice("resize-".length);
+    const horizontal = direction.includes("e") ? 1 : direction.includes("w") ? -1 : 0;
+    const vertical = direction.includes("s") ? 1 : direction.includes("n") ? -1 : 0;
+    let width = horizontal ? horizontal * (localX + horizontal * originalWidth / 2) : originalWidth;
+    let height = vertical ? vertical * (localY + vertical * originalHeight / 2) : originalHeight;
     if (proportional) {
-      const originalWidth = number(original.w, config.width.fallback), originalHeight = number(original.h, config.height.fallback);
-      const factor = Math.max(width / originalWidth, height / originalHeight);
-      width = originalWidth * factor;
-      height = originalHeight * factor;
+      const widthFactor = horizontal ? width / originalWidth : 0;
+      const heightFactor = vertical ? height / originalHeight : 0;
+      const factor = horizontal && vertical
+        ? (Math.abs(widthFactor - 1) >= Math.abs(heightFactor - 1) ? widthFactor : heightFactor)
+        : horizontal ? widthFactor : heightFactor;
+      const minFactor = Math.max(config.width.min / originalWidth, config.height.min / originalHeight);
+      const maxFactor = Math.min(config.width.max / originalWidth, config.height.max / originalHeight);
+      width = originalWidth * Math.min(maxFactor, Math.max(minFactor, factor));
+      height = originalHeight * Math.min(maxFactor, Math.max(minFactor, factor));
+    } else {
+      width = clampNumber(width, config.width.min, config.width.max);
+      height = clampNumber(height, config.height.min, config.height.max);
     }
-    this.data.w = clampNumber(width, config.width.min, config.width.max);
-    this.data.h = clampNumber(height, config.height.min, config.height.max);
+    const centerLocalX = horizontal ? horizontal * (width - originalWidth) / 2 : 0;
+    const centerLocalY = vertical ? vertical * (height - originalHeight) / 2 : 0;
+    this.data.x = cleanNumber(number(original.x) + Math.cos(angle) * centerLocalX - Math.sin(angle) * centerLocalY);
+    this.data.y = cleanNumber(number(original.y) + Math.sin(angle) * centerLocalX + Math.cos(angle) * centerLocalY);
+    this.data.w = cleanNumber(width);
+    this.data.h = cleanNumber(height);
     return true;
   }
 }
@@ -257,6 +293,17 @@ export abstract class RadialEntity extends PhysicsEntity {
   resizeHandle() {
     const r = number(this.data.r, this.radiusConfig().fallback) / Math.SQRT2;
     return cleanPoint(number(this.data.x) + r, number(this.data.y) + r);
+  }
+
+  resizeHandles() {
+    const bounds = this.bounds();
+    return rectangularResizeHandles(
+      (bounds.left + bounds.right) / 2,
+      (bounds.top + bounds.bottom) / 2,
+      bounds.right - bounds.left,
+      bounds.bottom - bounds.top,
+      0,
+    );
   }
 
   resize({ point }: ResizeContext) {
@@ -345,6 +392,11 @@ export class SurfaceEntity extends PhysicsEntity {
   resizeHandle() {
     const angle = number(this.data.angle) * Math.PI / 180, half = number(this.data.w, 330) / 2;
     return cleanPoint(number(this.data.x) + Math.cos(angle) * half, number(this.data.y) + Math.sin(angle) * half);
+  }
+
+  resizeHandles(): ResizeHandlePoint[] {
+    const point = this.resizeHandle();
+    return [{ point, handle: "resize-e" }];
   }
 
   resize({ point, original }: ResizeContext) {
@@ -453,6 +505,25 @@ export function createPhysicsEntity(object: BoardObject): PhysicsEntity {
     case "text": return new TextEntity(object);
     default: return assertNever(object.kind);
   }
+}
+
+function rectangularResizeHandles(x: number, y: number, width: number, height: number, angleDegrees: number): ResizeHandlePoint[] {
+  const angle = angleDegrees * Math.PI / 180;
+  const rotate = (localX: number, localY: number): Point => cleanPoint(
+    x + Math.cos(angle) * localX - Math.sin(angle) * localY,
+    y + Math.sin(angle) * localX + Math.cos(angle) * localY,
+  );
+  const halfWidth = width / 2, halfHeight = height / 2;
+  return [
+    { point: rotate(0, -halfHeight), handle: "resize-n" },
+    { point: rotate(halfWidth, -halfHeight), handle: "resize-ne" },
+    { point: rotate(halfWidth, 0), handle: "resize-e" },
+    { point: rotate(halfWidth, halfHeight), handle: "resize-se" },
+    { point: rotate(0, halfHeight), handle: "resize-s" },
+    { point: rotate(-halfWidth, halfHeight), handle: "resize-sw" },
+    { point: rotate(-halfWidth, 0), handle: "resize-w" },
+    { point: rotate(-halfWidth, -halfHeight), handle: "resize-nw" },
+  ];
 }
 
 export class PhysicsScene {

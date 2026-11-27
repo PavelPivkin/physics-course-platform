@@ -119,11 +119,31 @@ test("повёрнутый прямоугольный объект изменя�
   const block: BoardObject = { id: "block", kind: "block", color: "#fff", x: 0, y: 0, w: 100, h: 50, angle: 90 };
   const entity = createPhysicsEntity(block);
 
-  entity.resize({ point: { x: -50, y: 100 }, original: structuredClone(block), proportional: false });
+  entity.resize({ point: { x: -50, y: 100 }, original: structuredClone(block), proportional: false, handle: "resize-se" });
 
-  assert.equal(block.w, 200);
-  assert.equal(block.h, 100);
-  assert.deepEqual(entity.resizeHandle(), { x: -50, y: 100 });
+  assert.equal(block.w, 150);
+  assert.equal(block.h, 75);
+  assert.deepEqual({ x: block.x, y: block.y }, { x: -12.5, y: 25 });
+});
+
+test("изменяет прямоугольник за сторону относительно противоположного края", () => {
+  const block: BoardObject = { id: "block", kind: "block", color: "#fff", x: 100, y: 100, w: 100, h: 60 };
+  const entity = createPhysicsEntity(block);
+
+  entity.resize({ point: { x: 180, y: 100 }, original: structuredClone(block), proportional: false, handle: "resize-e" });
+
+  assert.deepEqual({ x: block.x, y: block.y, w: block.w, h: block.h }, { x: 115, y: 100, w: 130, h: 60 });
+});
+
+test("Shift сохраняет пропорции при изменении размера за угол", () => {
+  const block: BoardObject = { id: "block", kind: "block", color: "#fff", x: 100, y: 100, w: 100, h: 50 };
+  const entity = createPhysicsEntity(block);
+
+  entity.resize({ point: { x: 200, y: 145 }, original: structuredClone(block), proportional: true, handle: "resize-se" });
+
+  assert.equal(block.w, 150);
+  assert.equal(block.h, 75);
+  assert.deepEqual({ x: block.x, y: block.y }, { x: 125, y: 112.5 });
 });
 
 test("масштабируемая схема инкапсулирует пропорциональный resize", () => {

@@ -7,7 +7,7 @@ import { capabilityForTool, parseBoardEmbedConfig, type BoardEmbedCapability } f
 import { MAX_FORMULA_SOURCE_LENGTH, normalizeFormulaSource } from "./physics/formula-model";
 import { FormulaOverlay, renderFormula } from "./physics/formula-overlay";
 import { MatterFrameEngine } from "./physics/matter-frame-engine";
-import { forceRoleForLabel, PhysicsScene, type BoardObject, type Bounds, type ObjectKind, type Point } from "./physics/model";
+import { forceRoleForLabel, PhysicsScene, type BoardObject, type Bounds, type ObjectKind, type Point, type ResizeHandle } from "./physics/model";
 import { createDefaultFrame, createPlacementObject, isPlacementTool } from "./physics/object-factory";
 import { SceneHistory } from "./physics/scene-history";
 import { SelectionController } from "./physics/selection-controller";
@@ -637,7 +637,7 @@ function handlePointerDown(event: PointerEvent) {
     draftObject = {
       id: createId(),
       kind: activeTool,
-      color: activeTool === "vector" ? "#ffffff" : activeTool === "rope" ? "#639bf2" : "#ff401c",
+      color: activeTool === "vector" ? "#ffffff" : "#639bf2",
       label: activeTool === "vector" ? activeForce : undefined,
       forceRole: activeTool === "vector" ? forceRoleForLabel(activeForce) : undefined,
       x1: start.x,
@@ -691,7 +691,7 @@ function handlePointerMove(event: PointerEvent) {
   const point = toBoardPoint(event);
   if (!pointerStart && activeTool === "select") {
     const hoverHandle = renderer.hitAt(event.clientX, event.clientY).handle;
-    canvas.style.cursor = hoverHandle === "given-width" || hoverHandle === "si-width" ? "col-resize" : "";
+    canvas.style.cursor = cursorForHandle(hoverHandle);
   }
   if (activeTool === "pointer") {
     sharedPointer = point;
@@ -740,8 +740,8 @@ function handlePointerMove(event: PointerEvent) {
       } else if (object && selection.handle === "start" && ["spring", "rope"].includes(object.kind)) {
         object.x1 = snap(point.x); object.y1 = snap(point.y);
         if (object.kind === "rope") object.sourceId = undefined;
-      } else if (object && selection.handle === "resize") {
-        scene.entity(object).resize({ point, original: selection.dragOriginal, proportional: event.shiftKey });
+      } else if (object && selection.handle?.startsWith("resize-")) {
+        scene.entity(object).resize({ point, original: selection.dragOriginal, proportional: event.shiftKey, handle: selection.handle as ResizeHandle });
         if (object.kind === "frame") coupleEmbeddedFrameResize(objects, object.id, finite(selection.dragOriginal.h, 460));
         if (object.kind === "solution-template") {
           coupleSolutionTemplateResize(objects, object.id, finite(selection.dragOriginal.h, 680));
@@ -1135,8 +1135,16 @@ function clearBoard() {
 function inspectorFields(object: BoardObject) {
   const embeddedFrame = object.kind === "frame" && scene.get(object.parentId)?.kind === "solution-template";
   return scene.entity(object).inspectorFields()
-    .filter(({ property }) => !embeddedFrame || property !== "w")
+    .filter(({ property }) => !["w", "h", "r", "scale"].includes(property) && (!embeddedFrame || property !== "w"))
     .map(({ label, property, value, min, max, step }) => `<label class="property-field"><span>${label}</span><input data-property="${property}" type="number" step="${step}" min="${min}" max="${max}" value="${value}" /></label>`).join("");
+}
+
+function cursorForHandle(handle: string | null) {
+  if (handle === "given-width" || handle === "si-width" || handle === "resize-e" || handle === "resize-w") return "ew-resize";
+  if (handle === "resize-n" || handle === "resize-s") return "ns-resize";
+  if (handle === "resize-ne" || handle === "resize-sw") return "nesw-resize";
+  if (handle === "resize-nw" || handle === "resize-se") return "nwse-resize";
+  return "";
 }
 
 function workspaceAt(point: Point) {
@@ -1548,7 +1556,8 @@ async function importBoardJson() {
 }
 
 function syncFormulaOverlay() {
-  formulaOverlay.render(objects, selection.ids, renderer.cameraTransform, matterEngine?.computedForces() || [], matterEngine?.motionTelemetry() || []);
+  const editedVectorId = selection.handle === "end" && selection.moved && scene.get(selection.primaryId)?.kind === "vector" ? selection.primaryId : null;
+  formulaOverlay.render(objects, selection.ids, renderer.cameraTransform, matterEngine?.computedForces() || [], matterEngine?.motionTelemetry() || [], editedVectorId);
 }
 
 function syncTaskSolutionOverlay() {

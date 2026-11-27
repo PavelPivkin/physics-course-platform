@@ -33,7 +33,7 @@ export class FormulaOverlay {
     this.root.replaceChildren(this.world);
   }
 
-  render(objects: BoardObject[], selectedIds: ReadonlySet<string>, camera: CameraTransform, computedForces: ComputedForceVector[] = [], telemetry: BodyTelemetry[] = []) {
+  render(objects: BoardObject[], selectedIds: ReadonlySet<string>, camera: CameraTransform, computedForces: ComputedForceVector[] = [], telemetry: BodyTelemetry[] = [], editedVectorId: string | null = null) {
     const formulas = objects.filter((object) => object.kind === "formula");
     const visibleIds = new Set(formulas.map((object) => object.id));
     for (const [id, node] of this.nodes) {
@@ -61,7 +61,7 @@ export class FormulaOverlay {
         formula.h = height;
       }
     }
-    const labels = vectorLabels(objects, computedForces, telemetry);
+    const labels = vectorLabels(objects, computedForces, telemetry, editedVectorId);
     const visibleVectorIds = new Set(labels.map((label) => label.id));
     for (const [id, node] of this.vectorNodes) {
       if (visibleVectorIds.has(id)) continue;
@@ -93,10 +93,10 @@ export class FormulaOverlay {
 
 type VectorLabel = { id: string; point: Point; source: string; opacity: number };
 
-function vectorLabels(objects: BoardObject[], computedForces: ComputedForceVector[], telemetry: BodyTelemetry[]): VectorLabel[] {
+function vectorLabels(objects: BoardObject[], computedForces: ComputedForceVector[], telemetry: BodyTelemetry[], editedVectorId: string | null): VectorLabel[] {
   const labels: VectorLabel[] = objects.filter((object) => object.kind === "vector").map((object) => {
     const start = { x: finite(object.x1), y: finite(object.y1) }, end = { x: finite(object.x2), y: finite(object.y2) };
-    return { id: `vector:${object.id}`, point: forceLabelPoint(start, end), source: vectorValueLatex(object.label || "F", object.force), opacity: 1 };
+    return { id: `vector:${object.id}`, point: forceLabelPoint(start, end), source: vectorValueLatex(object.label || "F", object.id === editedVectorId ? object.force : undefined), opacity: 1 };
   });
   for (const force of computedForces) {
     const length = Math.min(120, 30 + Math.log1p(force.magnitude) * 28);
