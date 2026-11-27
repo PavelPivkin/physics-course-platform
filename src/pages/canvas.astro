@@ -77,6 +77,9 @@ const homeUrl = import.meta.env.BASE_URL.replace(/\/?$/, "/");
       <button class="tool-button" type="button" data-tool="pointer" aria-label="Общая указка" title="Общая указка">
         <span class="tool-icon">⌖</span><span>Указка</span>
       </button>
+      <button class="tool-button" type="button" data-toggle-formula-palette data-formula-capability aria-label="Открыть палитру формул" aria-expanded="false" title="Формулы">
+        <span class="tool-icon">Σ</span><span>Формулы</span>
+      </button>
       <button class="tool-button" type="button" data-tool="frame" aria-label="Физический фрейм" title="Физический фрейм">
         <span class="tool-icon">▣</span><span>Фрейм</span>
       </button>
@@ -108,6 +111,24 @@ const homeUrl = import.meta.env.BASE_URL.replace(/\/?$/, "/");
       <button class="tool-button" type="button" data-tool="text" aria-label="Добавить подпись" title="Подпись (T)">
         <span class="tool-icon">T</span><span>Текст</span>
       </button>
+    </aside>
+
+    <aside class="formula-palette-drawer" data-formula-palette hidden aria-label="Палитра формул">
+      <div class="formula-palette-heading">
+        <div><p>Формулы</p><span>Добавить на доску</span></div>
+        <button type="button" data-close-formula-palette aria-label="Закрыть палитру формул">×</button>
+      </div>
+      <div class="formula-list">
+        <button type="button" data-formula="F = ma"><i>F</i> = <i>ma</i></button>
+        <button type="button" data-formula="F_{\text{тяж}} = mg"><i>F</i><sub>тяж</sub> = <i>mg</i></button>
+        <button type="button" data-formula="F_{\text{упр}} = k\Delta \ell"><i>F</i><sub>упр</sub> = <i>kΔℓ</i></button>
+        <button type="button" data-formula="F_A = \rho gV"><i>F</i><sub>A</sub> = <i>ρgV</i></button>
+        <button type="button" data-formula="E_k = \frac{mv^2}{2}"><i>E</i><sub>к</sub> = <i>mv²</i>/2</button>
+        <button type="button" data-formula="E_p = mgh"><i>E</i><sub>п</sub> = <i>mgh</i></button>
+        <button type="button" data-formula="p = mv"><i>p</i> = <i>mv</i></button>
+        <button type="button" data-formula="P = UI"><i>P</i> = <i>UI</i></button>
+        <button class="formula-custom" type="button" data-formula="x = \frac{-b \pm \sqrt{b^2 - 4ac}}{2a}" data-formula-custom>Своя LaTeX-формула</button>
+      </div>
     </aside>
 
     <aside class="physics-panel" aria-label="Палитра физики">
@@ -175,20 +196,6 @@ const homeUrl = import.meta.env.BASE_URL.replace(/\/?$/, "/");
         <p class="panel-hint" data-simulation-hint>Выберите фрейм или тело внутри него. Одновременно запускается только выбранный фрейм.</p>
       </section>
 
-      <section class="panel-section formula-section" data-panel-capability="formulas">
-        <div class="panel-heading"><p>Формулы</p><span>вставить</span></div>
-        <div class="formula-list">
-          <button type="button" data-formula="F = ma"><i>F</i> = <i>ma</i></button>
-          <button type="button" data-formula="F_{\text{тяж}} = mg"><i>F</i><sub>тяж</sub> = <i>mg</i></button>
-          <button type="button" data-formula="F_{\text{упр}} = k\Delta \ell"><i>F</i><sub>упр</sub> = <i>kΔℓ</i></button>
-          <button type="button" data-formula="F_A = \rho gV"><i>F</i><sub>A</sub> = <i>ρgV</i></button>
-          <button type="button" data-formula="E_k = \frac{mv^2}{2}"><i>E</i><sub>к</sub> = <i>mv²</i>/2</button>
-          <button type="button" data-formula="E_p = mgh"><i>E</i><sub>п</sub> = <i>mgh</i></button>
-          <button type="button" data-formula="p = mv"><i>p</i> = <i>mv</i></button>
-          <button type="button" data-formula="P = UI"><i>P</i> = <i>UI</i></button>
-          <button class="formula-custom" type="button" data-formula="x = \frac{-b \pm \sqrt{b^2 - 4ac}}{2a}" data-formula-custom>Своя LaTeX-формула</button>
-        </div>
-      </section>
     </aside>
 
     <section class="board-workspace" aria-label="Рабочая область физической доски">

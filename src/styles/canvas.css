@@ -264,6 +264,30 @@
   background: var(--navy);
 }
 
+.formula-palette-drawer {
+  position: fixed;
+  z-index: 19;
+  top: 4.5rem;
+  left: 5.25rem;
+  width: min(20rem, calc(100vw - 6.25rem));
+  max-height: calc(100svh - 5.5rem);
+  overflow-y: auto;
+  border-right: 1px solid var(--board-line);
+  border-bottom: 1px solid var(--board-line);
+  border-radius: 0 0 .45rem 0;
+  background: color-mix(in srgb, var(--navy) 94%, transparent);
+  box-shadow: 1rem 1rem 2.5rem rgb(0 0 0 / 24%);
+  padding: 1rem;
+  backdrop-filter: blur(12px);
+}
+
+.formula-palette-drawer[hidden] { display: none; }
+.formula-palette-heading { display: flex; align-items: flex-start; justify-content: space-between; gap: 1rem; margin-bottom: .9rem; }
+.formula-palette-heading p { margin: 0 0 .2rem; color: var(--white); font-size: .76rem; letter-spacing: .14em; text-transform: uppercase; }
+.formula-palette-heading span { color: var(--board-muted); font-size: .67rem; }
+.formula-palette-heading button { display: grid; width: 2rem; height: 2rem; place-items: center; border: 1px solid var(--board-line); border-radius: 50%; background: transparent; color: var(--board-muted); padding: 0 0 2px; font: 1.2rem/1 Rubik, sans-serif; cursor: pointer; }
+.formula-palette-heading button:hover { border-color: var(--light-blue); color: var(--white); }
+
 .panel-section {
   padding: 1.15rem;
   border-bottom: 1px solid var(--board-line);
@@ -933,6 +957,8 @@
     transition: transform 180ms ease;
   }
 
+  .formula-palette-drawer { left: 4.75rem; }
+
   .physics-panel:hover,
   .physics-panel:focus-within {
     transform: translateX(0);
@@ -1009,6 +1035,16 @@
   .physics-panel {
     top: 9.4rem;
     bottom: 0;
+  }
+
+  .formula-palette-drawer {
+    top: 9.4rem;
+    right: .5rem;
+    left: .5rem;
+    width: auto;
+    max-height: calc(100svh - 10.4rem);
+    border: 1px solid var(--board-line);
+    border-radius: .45rem;
   }
 
   .canvas-tip {

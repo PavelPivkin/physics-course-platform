@@ -51,6 +51,8 @@ const formulaSourceInput = document.querySelector<HTMLTextAreaElement>("[data-fo
 const formulaPreview = document.querySelector<HTMLElement>("[data-formula-preview]");
 const saveFormulaButton = document.querySelector<HTMLButtonElement>("[data-save-formula]");
 const formulaSnippetButtons = [...document.querySelectorAll<HTMLButtonElement>("[data-formula-snippet]")];
+const formulaPalette = document.querySelector<HTMLElement>("[data-formula-palette]");
+const formulaPaletteToggle = document.querySelector<HTMLButtonElement>("[data-toggle-formula-palette]");
 const toast = document.querySelector<HTMLElement>("[data-board-toast]");
 const zoomOutput = document.querySelector<HTMLOutputElement>("[data-zoom-value]");
 const statusPill = document.querySelector<HTMLElement>("[data-connection-status]");
@@ -232,6 +234,19 @@ if (roomId && signalInput?.value) {
 
 toolButtons.forEach((button) => {
   button.addEventListener("click", () => setTool(button.dataset.tool || "select"));
+});
+
+function setFormulaPaletteOpen(open: boolean) {
+  if (!formulaPalette || !formulaPaletteToggle) return;
+  formulaPalette.hidden = !open;
+  formulaPaletteToggle.classList.toggle("is-active", open);
+  formulaPaletteToggle.setAttribute("aria-expanded", String(open));
+}
+
+formulaPaletteToggle?.addEventListener("click", () => setFormulaPaletteOpen(Boolean(formulaPalette?.hidden)));
+document.querySelector("[data-close-formula-palette]")?.addEventListener("click", () => setFormulaPaletteOpen(false));
+document.addEventListener("keydown", (event) => {
+  if (event.key === "Escape" && formulaPalette && !formulaPalette.hidden && !formulaDialog?.open) setFormulaPaletteOpen(false);
 });
 
 document.querySelectorAll<HTMLButtonElement>("[data-force]").forEach((button) => {
@@ -1615,6 +1630,7 @@ function applyEmbedConfiguration() {
     ["[data-open-board-settings]", "settings"],
     ["[data-open-collaboration]", "collaboration"],
     ["[data-open-tasks]", "tasks"],
+    ["[data-formula-capability]", "formulas"],
     ["[data-panel-capability]", "inspector"],
     [".zoom-controls", "panZoom"],
     [".mobile-simulation-controls", "simulate"],
