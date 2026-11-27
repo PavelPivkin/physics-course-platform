@@ -297,6 +297,29 @@
 }
 
 .formula-palette-drawer[hidden], .physics-palette-drawer[hidden] { display: none; }
+.pen-popover { width: min(20rem, calc(100vw - 6.25rem)); }
+.pen-popover .board-setting-field { margin: 0; padding: .75rem; }
+.pen-popover .board-epsilon-field .board-epsilon-control { grid-template-columns: minmax(0, 1fr) auto; }
+.pen-popover .board-epsilon-field output { min-width: 0; }
+[data-pen-toggle] .tool-icon { border-bottom: 3px solid var(--pen-color, transparent); line-height: 1.1; }
+.pen-colors { display: grid; gap: .5rem; margin-bottom: .75rem; }
+.pen-colors-title { color: var(--board-muted); font-size: .67rem; text-transform: uppercase; letter-spacing: .06em; }
+.pen-colors-list { display: flex; flex-wrap: wrap; gap: .5rem; }
+.pen-color {
+  position: relative;
+  width: 2.25rem;
+  height: 2.25rem;
+  border: 2px solid var(--board-line);
+  border-radius: 50%;
+  background: var(--swatch, var(--white));
+  cursor: pointer;
+}
+/* «Цвет темы»: половина кружка светлая, половина тёмная, чтобы читалось как «авто». */
+.pen-color:not([style]) { background: linear-gradient(135deg, var(--white) 50%, var(--navy) 50%); }
+.pen-color[aria-pressed="true"] { border-color: var(--orange); box-shadow: 0 0 0 2px var(--board-surface), 0 0 0 4px var(--orange); }
+.pen-color:focus-visible { outline: 2px solid var(--blue-text); outline-offset: 3px; }
+.pen-popover-toggle { margin-top: 1rem; }
+.pen-popover-hint { display: block; margin-top: .5rem; color: var(--board-muted); font-size: .7rem; line-height: 1.45; }
 .formula-palette-heading { display: flex; align-items: flex-start; justify-content: space-between; gap: 1rem; margin-bottom: .9rem; }
 .formula-palette-heading p { margin: 0 0 .2rem; color: var(--white); font-size: .76rem; letter-spacing: .14em; text-transform: uppercase; }
 .formula-palette-heading span { color: var(--board-muted); font-size: .67rem; }
@@ -1127,4 +1150,56 @@
     height: 4.6rem;
   }
   .board-app[data-embed="true"][data-embed-chrome="compact"] .board-workspace { grid-column: 1; grid-row: 2; }
+}
+
+/* Рукопись на всей доске */
+.ink-overlay { position: absolute; z-index: 2; inset: 0; overflow: hidden; pointer-events: none; color: var(--white); font-family: Rubik, system-ui, sans-serif; }
+.ink-layer-canvas { position: absolute; inset: 0; display: block; pointer-events: none; }
+.ink-selection-panel {
+  position: absolute;
+  z-index: 3;
+  display: grid;
+  gap: 8px;
+  width: max-content;
+  max-width: calc(100% - 16px);
+  pointer-events: auto;
+  touch-action: manipulation;
+}
+.ink-selection-panel[hidden] { display: none; }
+.ink-selection-bar {
+  display: flex;
+  gap: 4px;
+  border: 1px solid var(--board-line);
+  border-radius: 10px;
+  background: var(--board-panel);
+  box-shadow: 0 8px 22px rgb(0 0 0 / 22%);
+  padding: 4px;
+}
+.ink-selection-bar button { font: 400 14px/1 Rubik, system-ui, sans-serif; }
+.ink-selection-bar button {
+  min-width: 40px;
+  min-height: 40px;
+  border: 0;
+  border-radius: 7px;
+  background: transparent;
+  color: var(--white);
+  padding: 0 10px;
+  cursor: pointer;
+  white-space: nowrap;
+}
+.ink-selection-bar button:hover:not(:disabled) { background: var(--board-surface); }
+.ink-selection-bar button:disabled { opacity: .4; cursor: not-allowed; }
+.ink-selection-bar button[hidden] { display: none; }
+[data-physics-canvas][data-tool="eraser"] { cursor: cell; }
+
+.board-setting-field select {
+  min-height: 2.6rem;
+  width: 100%;
+  max-width: 18rem;
+  border: 1px solid var(--board-line);
+  border-radius: .25rem;
+  background: var(--navy);
+  color: var(--white);
+  padding: .45rem .65rem;
+  font: inherit;
 }

@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { createBoardDocument, readBoardPayload, SCENE_FORMAT, SCENE_SCHEMA_VERSION, selectFrameObjects } from "./scene-storage.ts";
+import { createBoardDocument, readBoardInk, readBoardPayload, SCENE_FORMAT, SCENE_SCHEMA_VERSION, selectFrameObjects, serializeBoardDocument } from "./scene-storage.ts";
 import type { BoardObject } from "./model.ts";
 
 const objects: BoardObject[] = [{ id: "frame", kind: "frame", color: "#639bf2", x: 10, y: 20 }];
@@ -32,4 +32,28 @@ test("выбирает фрейм вместе со всеми вложенны�
     { id: "body-b", kind: "ball", color: "#fff", parentId: "frame-b" },
   ];
   assert.deepEqual(selectFrameObjects(scene, "frame-a").map((object) => object.id), ["frame-a", "body-a", "force-a"]);
+});
+
+test("документ может содержать рукопись, а файл без неё остаётся валидным", () => {
+  const ink = [{ id: "s1", pts: [0, 0, .5, 10, 10, .5] }];
+  const document = createBoardDocument(objects, ink);
+  assert.deepEqual(readBoardInk(document), ink);
+  assert.equal(readBoardInk(createBoardDocument(objects)), null);
+  assert.deepEqual(readBoardPayload(document), objects);
+});
+
+test("экспорт пишет штрихи по одному на строку и читается обратно", () => {
+  const ink = [{ id: "s1", pts: [0, 0, .5, 10, 10, .5] }, { id: "s2", pts: [5, 5, .5] }];
+  const text = serializeBoardDocument(createBoardDocument(objects, ink));
+  const parsed = JSON.parse(text) as unknown;
+  assert.deepEqual(readBoardInk(parsed), ink);
+  assert.deepEqual(readBoardPayload(parsed), objects);
+  assert.ok(text.split("\n").length < 40);
+  assert.deepEqual(readBoardInk(JSON.parse(serializeBoardDocument(createBoardDocument(objects, [])))), []);
+  assert.equal(readBoardInk(JSON.parse(serializeBoardDocument(createBoardDocument(objects)))), null);
+});
+
+test("мусор в поле рукописи отбрасывается", () => {
+  const document = { ...createBoardDocument(objects), ink: [{ id: "x", pts: [1, 2] }, "строка", { id: "ok", pts: [1, 2, .5] }] };
+  assert.deepEqual(readBoardInk(document)?.map((stroke) => stroke.id), ["ok"]);
 });

@@ -51,7 +51,7 @@ export function parseBoardEmbedConfig(params: URLSearchParams, insideFrame = tru
 export function capabilityForTool(tool: string): BoardEmbedCapability | null {
   if (tool === "select") return "select";
   if (tool === "pan") return "panZoom";
-  if (tool === "pen" || tool === "text" || tool === "pointer") return "draw";
+  if (tool === "pen" || tool === "eraser" || tool === "lasso" || tool === "text" || tool === "pointer") return "draw";
   if (tool === "vector") return "forces";
   if (["frame", "solution-template", "block", "ball", "pulley", "surface", "axes", "spring", "rope"].includes(tool)) return "objects";
   return null;

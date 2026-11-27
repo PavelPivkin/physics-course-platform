@@ -1,6 +1,7 @@
 import { estimateFormulaSize } from "./formula-model.ts";
 import { normalizeTaskSolutionLayout, type TaskSolutionData, type TaskSolutionLayout } from "./task-solution-model.ts";
 import type { BodyAnchor, FrameAnchor } from "./diagram-geometry.ts";
+import type { InkStroke } from "./ink/ink-model.ts";
 
 export type Point = { x: number; y: number };
 export type Bounds = { left: number; top: number; right: number; bottom: number };
@@ -9,7 +10,7 @@ export type ResizeHandlePoint = { point: Point; handle: ResizeHandle };
 export type ComputedForceVector = { bodyId: string; kind: "normal" | "friction"; origin: Point; direction: Point; magnitude: number };
 export type BodyTelemetry = { bodyId: string; origin: Point; velocity: Point; acceleration: Point; resultantForce: Point };
 export type ForceRole = "external" | "gravity";
-export type ObjectKind = "frame" | "task-card" | "solution-template" | "block" | "ball" | "pulley" | "vector" | "rope" | "path" | "formula" | "text" | "surface" | "spring" | "axes" | "dipole" | "atom" | "orbit" | "container";
+export type ObjectKind = "frame" | "task-card" | "solution-template" | "block" | "ball" | "pulley" | "vector" | "rope" | "path" | "formula" | "text" | "surface" | "spring" | "axes" | "dipole" | "atom" | "orbit" | "container" | "ink-group";
 
 export function forceRoleForLabel(label: string | undefined): ForceRole {
   const normalized = (label || "").toLowerCase().replace(/[\s_{}]/g, "");
@@ -60,6 +61,8 @@ export type BoardObject = {
   electrons?: number;
   solution?: TaskSolutionData;
   solutionLayout?: TaskSolutionLayout;
+  /** Для `ink-group`: штрихи рукописи в координатах относительно центра объекта. */
+  strokes?: InkStroke[];
 };
 
 const number = (value: number | undefined, fallback = 0) => Number.isFinite(value) ? value as number : fallback;
@@ -464,6 +467,21 @@ export class AtomEntity extends ScaledSymbolEntity {
   }
 }
 
+/** Слой рукописи: границы задают `w` и `h`, масштаб — `scale` (штрихи хранятся относительно центра). */
+export class InkGroupEntity extends ScaledSymbolEntity {
+  protected intrinsicBounds(): Bounds {
+    const w = number(this.data.w, 80) / 2, h = number(this.data.h, 40) / 2;
+    return { left: -w, top: -h, right: w, bottom: h };
+  }
+  inspectorFields() { return [field("Масштаб", "scale", number(this.data.scale, 1), .25, 4, .05)]; }
+  resize({ point }: ResizeContext) {
+    const intrinsic = this.intrinsicBounds();
+    const baseDistance = Math.hypot(intrinsic.right, intrinsic.bottom) || 1;
+    this.data.scale = clampNumber(Math.hypot(point.x - number(this.data.x), point.y - number(this.data.y)) / baseDistance, .25, 4);
+    return true;
+  }
+}
+
 export class OrbitEntity extends ScaledSymbolEntity {
   protected intrinsicBounds(): Bounds { return { left: -112, top: -112, right: 112, bottom: 140 }; }
 }
@@ -504,6 +522,7 @@ export function createPhysicsEntity(object: BoardObject): PhysicsEntity {
     case "container": return new ContainerEntity(object);
     case "dipole": return new DipoleEntity(object);
     case "atom": return new AtomEntity(object);
+    case "ink-group": return new InkGroupEntity(object);
     case "orbit": return new OrbitEntity(object);
     case "formula": return new FormulaEntity(object);
     case "text": return new TextEntity(object);
@@ -570,7 +589,7 @@ export class PhysicsScene {
     const selected = new Set(ids);
     for (const object of this.objects) {
       if (!selected.has(object.id)) continue;
-      object.color = ["vector", "formula", "text", "task-card", "solution-template"].includes(object.kind) ? "#ffffff" : color;
+      object.color = ["vector", "formula", "text", "task-card", "solution-template", "ink-group"].includes(object.kind) ? "#ffffff" : color;
     }
   }
 
@@ -607,6 +626,10 @@ export class PhysicsScene {
           }
           if (rope.targetId === object.id) ropeEntity.translateEnd(dx, dy);
         }
+      }
+      // Слои рукописи, прикреплённые к объекту, двигаются вместе с ним (у контейнеров это уже учтено выше).
+      if (!["frame", "task-card", "solution-template", "ink-group"].includes(object.kind)) {
+        for (const layer of this.objects) if (layer.kind === "ink-group" && layer.parentId === object.id) this.entity(layer).translate(dx, dy);
       }
     }
   }

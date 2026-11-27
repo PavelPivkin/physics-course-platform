@@ -448,6 +448,13 @@ export class KonvaBoardRenderer {
       }
       return group;
     }
+    if (object.kind === "ink-group") {
+      // Сами штрихи рисует слой чернил (`InkCanvasLayer`); здесь — область для выбора и рамка.
+      const scale = finite(object.scale, 1), w = finite(object.w, 80) * scale, h = finite(object.h, 40) * scale;
+      group.add(new Konva.Rect({ x: x - w / 2 - 6, y: y - h / 2 - 6, width: w + 12, height: h + 12, fill: "rgba(0,0,0,.001)" }));
+      if (selected) group.add(this.selectionRect(x - w / 2 - 6, y - h / 2 - 6, w + 12, h + 12, 6));
+      return group;
+    }
     if (object.kind === "dipole") {
       const scale = finite(object.scale, 1);
       group.add(new Konva.Circle({ x: x - 42 * scale, y, radius: 30 * scale, fill: "rgba(255,64,28,.2)", stroke: PALETTE.orange, strokeWidth: 3 * scale }));

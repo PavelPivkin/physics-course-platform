@@ -1,4 +1,6 @@
 import type { Point } from "./model";
+import { normalizeInkColor } from "./ink/ink-model.ts";
+import { DEFAULT_INK_SMOOTHING, normalizeInkSmoothing } from "./ink/smoothing.ts";
 
 export const BOARD_SETTINGS_KEY = "physics-board-settings";
 export const PHYSICS_EPSILON_LEVELS = [1e-6, 1e-3, 1] as const;
@@ -10,6 +12,12 @@ export type BoardSettings = {
   simulationSpeed: number;
   allowJsonImport: boolean;
   allowJsonExport: boolean;
+  /** Сглаживание рукописного штриха, 0-5. */
+  inkSmoothing: number;
+  /** Цвет карандаша из `INK_COLORS`; пусто — цвет темы. */
+  inkColor: string;
+  /** Удержание пера в конце штриха превращает его в ровную фигуру. */
+  inkShapeSnap: boolean;
 };
 
 export const DEFAULT_BOARD_SETTINGS: BoardSettings = {
@@ -18,6 +26,9 @@ export const DEFAULT_BOARD_SETTINGS: BoardSettings = {
   simulationSpeed: 1,
   allowJsonImport: false,
   allowJsonExport: false,
+  inkSmoothing: DEFAULT_INK_SMOOTHING,
+  inkColor: "",
+  inkShapeSnap: true,
 };
 
 export function normalizeBoardSettings(value: unknown): BoardSettings {
@@ -31,6 +42,9 @@ export function normalizeBoardSettings(value: unknown): BoardSettings {
     simulationSpeed: SIMULATION_SPEEDS.reduce((best, candidate) => Math.abs(candidate - rawSpeed) < Math.abs(best - rawSpeed) ? candidate : best, SIMULATION_SPEEDS[0]),
     allowJsonImport: source.allowJsonImport === true,
     allowJsonExport: source.allowJsonExport === true,
+    inkSmoothing: normalizeInkSmoothing(source.inkSmoothing),
+    inkColor: normalizeInkColor(source.inkColor) ?? "",
+    inkShapeSnap: source.inkShapeSnap !== false,
   };
 }
 

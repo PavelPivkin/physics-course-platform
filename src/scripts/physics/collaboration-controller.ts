@@ -11,6 +11,10 @@ type CollaborationOptions = {
   onDialogStatus: (text: string, isError?: boolean) => void;
   onConnected: () => void;
   onShareLink: (room: string, signalUrl: string) => void;
+  /** Сообщения чернил (`ink-op`, `ink-state`): контроллер лишь передаёт их, формат знает доска. */
+  onInk?: (message: Record<string, unknown>) => void;
+  /** Канал открылся и мы — хозяин комнаты: можно отправить гостю чернила. */
+  onHostChannelOpen?: () => void;
 };
 
 type SignalData = {
@@ -62,6 +66,17 @@ export class CollaborationController {
   sendState() {
     if (this.channel?.readyState !== "open") return;
     this.channel.send(JSON.stringify({ type: "state", schemaVersion: this.options.schemaVersion, objects: this.options.getState() }));
+  }
+
+  /** Отправляет произвольное сообщение, если канал открыт. Возвращает false, если отправить нельзя. */
+  sendMessage(message: Record<string, unknown>) {
+    if (this.channel?.readyState !== "open") return false;
+    try {
+      this.channel.send(JSON.stringify(message));
+      return true;
+    } catch {
+      return false;
+    }
   }
 
   sendCursor(point: Point, drawing = false, strokeStart = false) {
@@ -151,7 +166,10 @@ export class CollaborationController {
     this.channel = channel;
     channel.addEventListener("open", () => {
       this.options.onConnectionStatus("online", "Ученик на доске");
-      if (this.peerRole === "host") this.sendState();
+      if (this.peerRole === "host") {
+        this.sendState();
+        this.options.onHostChannelOpen?.();
+      }
     });
     channel.addEventListener("message", (event) => {
       let message: Record<string, any>;
@@ -162,6 +180,10 @@ export class CollaborationController {
           return;
         }
         this.options.onState(message.objects);
+      }
+      if ((message.type === "ink-op" || message.type === "ink-state") && this.options.onInk) {
+        this.options.onInk(message);
+        return;
       }
       if (message.type === "cursor" && Number.isFinite(message.x) && Number.isFinite(message.y)) {
         this.options.onCursor({ x: message.x, y: message.y }, message.drawing === true, message.strokeStart === true);

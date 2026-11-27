@@ -27,3 +27,8 @@ test("сопоставляет инструменты с возможностя�
   assert.equal(capabilityForTool("block"), "objects");
   assert.equal(capabilityForTool("pen"), "draw");
 });
+
+test("ластик и лассо доступны вместе с рисованием", () => {
+  assert.equal(capabilityForTool("eraser"), "draw");
+  assert.equal(capabilityForTool("lasso"), "draw");
+});

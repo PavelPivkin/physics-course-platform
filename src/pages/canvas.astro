@@ -2,6 +2,7 @@
 import BaseLayout from "../layouts/BaseLayout.astro";
 import "../styles/canvas.css";
 import "katex/dist/katex.min.css";
+import { INK_COLORS } from "../scripts/physics/ink/ink-model";
 
 const homeUrl = import.meta.env.BASE_URL.replace(/\/?$/, "/");
 ---
@@ -65,8 +66,14 @@ const homeUrl = import.meta.env.BASE_URL.replace(/\/?$/, "/");
       <button class="tool-button" type="button" data-tool="pan" aria-label="Перемещение бесконечной доски" title="Перемещение доски (H)">
         <span class="tool-icon">✋</span><span>Доска</span>
       </button>
-      <button class="tool-button" type="button" data-tool="pen" aria-label="Карандаш" title="Карандаш (P)">
+      <button class="tool-button" type="button" data-tool="pen" data-pen-toggle aria-haspopup="true" aria-expanded="false" aria-label="Карандаш: нажмите ещё раз, чтобы открыть настройки" title="Карандаш (P). Нажмите ещё раз — настройки письма">
         <span class="tool-icon">✎</span><span>Карандаш</span>
+      </button>
+      <button class="tool-button" type="button" data-tool="eraser" aria-label="Ластик для рукописи" title="Ластик (E)">
+        <span class="tool-icon">⌫</span><span>Ластик</span>
+      </button>
+      <button class="tool-button" type="button" data-tool="lasso" aria-label="Лассо: выделить рукопись" title="Лассо — выделить, переместить, превратить в слой или удалить рукопись (L)">
+        <span class="tool-icon">◌</span><span>Лассо</span>
       </button>
       <button class="tool-button" type="button" data-tool="vector" aria-label="Вектор силы" title="Вектор силы (F)">
         <span class="tool-icon vector-icon">→</span><span>Сила</span>
@@ -95,6 +102,32 @@ const homeUrl = import.meta.env.BASE_URL.replace(/\/?$/, "/");
       <button class="tool-button" type="button" data-tool="text" aria-label="Добавить подпись" title="Подпись (T)">
         <span class="tool-icon">T</span><span>Текст</span>
       </button>
+    </aside>
+
+    <aside class="formula-palette-drawer pen-popover" data-pen-popover hidden aria-label="Настройки карандаша">
+      <div class="formula-palette-heading">
+        <div><p>Карандаш</p><span>Настройки письма</span></div>
+        <button type="button" data-close-pen-popover aria-label="Закрыть настройки карандаша">×</button>
+      </div>
+      <div class="pen-colors" role="group" aria-label="Цвет карандаша">
+        <span class="pen-colors-title">Цвет</span>
+        <div class="pen-colors-list">
+          {INK_COLORS.map((item) => (
+            <button type="button" class="pen-color" data-ink-color={item.value ?? ""} style={item.value ? `--swatch:${item.value}` : undefined} aria-pressed="false" aria-label={item.label} title={item.label}></button>
+          ))}
+        </div>
+      </div>
+      <label class="board-setting-field board-epsilon-field">
+        <span>Сглаживание</span>
+        <div class="board-epsilon-control">
+          <input type="range" min="0" max="5" step="1" value="3" data-ink-smoothing aria-label="Уровень сглаживания рукописи" />
+          <output data-ink-smoothing-output>3 · Среднее</output>
+        </div>
+        <div class="board-epsilon-ticks board-ink-ticks" aria-hidden="true"><span>0</span><span>1</span><span>2</span><span>3</span><span>4</span><span>5</span></div>
+        <small>Чем выше уровень, тем глаже линия, но тем заметнее небольшое отставание линии от пера.</small>
+      </label>
+      <label class="toggle-field pen-popover-toggle"><input type="checkbox" data-ink-shape-snap /> <span>Выпрямлять линии и фигуры при удержании пера</span></label>
+      <small class="pen-popover-hint">Нарисуйте линию, стрелку, круг, прямоугольник или треугольник и задержите перо на полсекунды: фигура станет ровной. Пока перо не отпущено, конец прямой или стрелки можно тянуть дальше.</small>
     </aside>
 
     <aside class="formula-palette-drawer" data-formula-palette hidden aria-label="Палитра формул">
@@ -159,6 +192,7 @@ const homeUrl = import.meta.env.BASE_URL.replace(/\/?$/, "/");
           </label>
           <button class="formula-edit-button" type="button" data-edit-formula data-single-selection hidden>Редактировать формулу</button>
           <button class="formula-edit-button" type="button" data-edit-solution-template data-single-selection hidden>Настроить шаблон решения</button>
+          <button class="formula-edit-button" type="button" data-ungroup-ink data-single-selection hidden>Вернуть в рукопись</button>
           <div class="color-row" role="group" aria-label="Цвет объекта">
             <button type="button" data-object-color="#ff401c" style="--swatch:#ff401c" aria-label="Оранжевый"></button>
             <button type="button" data-object-color="#639bf2" style="--swatch:#639bf2" aria-label="Светло-синий"></button>
@@ -205,6 +239,7 @@ const homeUrl = import.meta.env.BASE_URL.replace(/\/?$/, "/");
       ></div>
       <div class="formula-overlay" data-formula-overlay aria-label="Формулы на доске"></div>
       <div class="task-solution-overlay" data-task-solution-overlay aria-label="Поля шаблона решения задачи"></div>
+      <div class="ink-overlay" data-ink-overlay aria-label="Рукопись на доске"></div>
 
       <div class="canvas-tip" data-canvas-tip>
         <span>V</span> выберите объект · <span>F</span> нарисуйте силу · два пальца — перемещение · pinch — масштаб

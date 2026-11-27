@@ -48,3 +48,16 @@ test("сохраняет дискретный шаг длины при угло�
   assert.ok(Math.abs(end.x - 70) < 1e-9);
   assert.ok(Math.abs(end.y - 20) < 1e-9);
 });
+
+test("сглаживание рукописи ограничено уровнями 0–5", () => {
+  assert.equal(DEFAULT_BOARD_SETTINGS.inkSmoothing, 3);
+  assert.equal(normalizeBoardSettings({ inkSmoothing: 9 }).inkSmoothing, 5);
+  assert.equal(normalizeBoardSettings({ inkSmoothing: -1 }).inkSmoothing, 0);
+  assert.equal(normalizeBoardSettings({ inkSmoothing: 2.4 }).inkSmoothing, 2);
+  assert.equal(DEFAULT_BOARD_SETTINGS.inkColor, "");
+  assert.equal(normalizeBoardSettings({ inkColor: "#639BF2" }).inkColor, "#639bf2");
+  assert.equal(normalizeBoardSettings({ inkColor: "red" }).inkColor, "");
+  assert.equal(DEFAULT_BOARD_SETTINGS.inkShapeSnap, true);
+  assert.equal(normalizeBoardSettings({ inkShapeSnap: false }).inkShapeSnap, false);
+  assert.equal(normalizeBoardSettings({ inkShapeSnap: "no" }).inkShapeSnap, true);
+});

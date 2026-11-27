@@ -6,6 +6,7 @@ import { FixedStepClock, PHYSICS_STEP_MS } from "./physics/fixed-step-clock";
 import { attachmentPoints, bodyAnchorPoint, frameAnchorPoint, nearestAttachmentPoint, nearestBodyAnchor, type AttachmentPoint, type BodyAnchor, type FrameAnchor } from "./physics/diagram-geometry";
 import { capabilityForTool, parseBoardEmbedConfig, type BoardEmbedCapability } from "./physics/embed-config";
 import { MAX_FORMULA_SOURCE_LENGTH, normalizeFormulaSource } from "./physics/formula-model";
+import { applySnippet } from "./physics/formula-snippet";
 import { FormulaOverlay, renderFormula } from "./physics/formula-overlay";
 import { nextIndexedForceLabel } from "./physics/force-label.ts";
 import { MatterFrameEngine } from "./physics/matter-frame-engine";
@@ -14,8 +15,15 @@ import { createDefaultFrame, createPlacementObject, isPlacementTool } from "./ph
 import { SceneHistory } from "./physics/scene-history";
 import { SelectionController } from "./physics/selection-controller";
 import { SnapController, type SnapGuide } from "./physics/snap-controller";
-import { createBoardDocument, readBoardPayload, SCENE_SCHEMA_VERSION, selectFrameObjects, STORAGE_KEY } from "./physics/scene-storage";
+import { createBoardDocument, readBoardInk, readBoardPayload, SCENE_SCHEMA_VERSION, selectFrameObjects, serializeBoardDocument, STORAGE_KEY } from "./physics/scene-storage";
 import { TaskSolutionOverlay } from "./physics/task-solution-overlay";
+import { InkCanvasLayer } from "./physics/ink/ink-canvas-layer";
+import { InkSelectionPanel } from "./physics/ink/ink-selection-panel";
+import { chunkStrokes, INK_STORAGE_KEY, InkHistory, InkStateAssembler, InkStore, normalizeInkOp, parseInk, serializeInk, type InkOp } from "./physics/ink/ink-store";
+import { InkTools, isInkTool } from "./physics/ink/ink-tools";
+import { INK_LIMITS, normalizeInkStrokes } from "./physics/ink/ink-model";
+import { attachTargetName, createInkGroup, findAttachTarget, INK_GROUP_LIMIT, inkGroupStrokesInWorld } from "./physics/ink/ink-group";
+import { UndoLog, type UndoKind } from "./physics/ink/undo-log";
 import { coupleEmbeddedFrameResize, coupleSolutionTemplateResize, syncAllSolutionFrameLayouts, syncSolutionFrameLayout } from "./physics/task-solution-frame-layout";
 import { normalizeTaskSolutionData, normalizeTaskSolutionLayout, validateTaskSolution, type SolutionBlock } from "./physics/task-solution-model";
 import { createGuidedFrictionDemo, GUIDED_FRICTION_DEMO_KEY, upgradeGuidedFrictionDemo } from "./physics/task-solution-demo";
@@ -33,12 +41,13 @@ const canvas = document.querySelector<HTMLDivElement>("[data-physics-canvas]")!;
 const boardWorkspace = document.querySelector<HTMLElement>(".board-workspace")!;
 const formulaOverlayRoot = document.querySelector<HTMLElement>("[data-formula-overlay]")!;
 const taskSolutionOverlayRoot = document.querySelector<HTMLElement>("[data-task-solution-overlay]")!;
+const inkOverlayRoot = document.querySelector<HTMLElement>("[data-ink-overlay]")!;
 const contextPanel = document.querySelector<HTMLElement>("[data-context-panel]");
 const inspectorPanelSection = document.querySelector<HTMLElement>("[data-context-section='inspector']");
 const forcePanelSection = document.querySelector<HTMLElement>("[data-context-section='forces']");
 const simulationPanelSection = document.querySelector<HTMLElement>("[data-context-section='simulation']");
 
-if (!app || !canvas || !boardWorkspace || !formulaOverlayRoot || !taskSolutionOverlayRoot) {
+if (!app || !canvas || !boardWorkspace || !formulaOverlayRoot || !taskSolutionOverlayRoot || !inkOverlayRoot) {
   throw new Error("Physics board root is missing");
 }
 
@@ -51,6 +60,7 @@ const labelInput = document.querySelector<HTMLInputElement>("[data-object-label]
 const labelCaption = document.querySelector<HTMLElement>("[data-object-label-caption]");
 const editFormulaButton = document.querySelector<HTMLButtonElement>("[data-edit-formula]");
 const editSolutionTemplateButton = document.querySelector<HTMLButtonElement>("[data-edit-solution-template]");
+const ungroupInkButton = document.querySelector<HTMLButtonElement>("[data-ungroup-ink]");
 const formulaDialog = document.querySelector<HTMLDialogElement>("[data-formula-dialog]");
 const formulaSourceInput = document.querySelector<HTMLTextAreaElement>("[data-formula-source]");
 const formulaPreview = document.querySelector<HTMLElement>("[data-formula-preview]");
@@ -58,6 +68,9 @@ const saveFormulaButton = document.querySelector<HTMLButtonElement>("[data-save-
 const formulaSnippetButtons = [...document.querySelectorAll<HTMLButtonElement>("[data-formula-snippet]")];
 const formulaPalette = document.querySelector<HTMLElement>("[data-formula-palette]");
 const formulaPaletteToggle = document.querySelector<HTMLButtonElement>("[data-toggle-formula-palette]");
+const penColorButtons = [...document.querySelectorAll<HTMLButtonElement>("[data-ink-color]")];
+const penPopover = document.querySelector<HTMLElement>("[data-pen-popover]");
+const penToggle = document.querySelector<HTMLButtonElement>("[data-pen-toggle]");
 const physicsPalette = document.querySelector<HTMLElement>("[data-physics-palette]");
 const physicsPaletteToggle = document.querySelector<HTMLButtonElement>("[data-toggle-physics-palette]");
 const toast = document.querySelector<HTMLElement>("[data-board-toast]");
@@ -80,6 +93,9 @@ const boardSettingsDialog = document.querySelector<HTMLDialogElement>("[data-boa
 const vectorAngleStepInput = document.querySelector<HTMLInputElement>("[data-vector-angle-step]");
 const physicsEpsilonInput = document.querySelector<HTMLInputElement>("[data-physics-epsilon]");
 const physicsEpsilonOutput = document.querySelector<HTMLOutputElement>("[data-physics-epsilon-output]");
+const inkSmoothingInput = document.querySelector<HTMLInputElement>("[data-ink-smoothing]");
+const inkSmoothingOutput = document.querySelector<HTMLOutputElement>("[data-ink-smoothing-output]");
+const inkShapeSnapInput = document.querySelector<HTMLInputElement>("[data-ink-shape-snap]");
 const jsonImportEnabled = document.querySelector<HTMLInputElement>("[data-json-import-enabled]");
 const jsonExportEnabled = document.querySelector<HTMLInputElement>("[data-json-export-enabled]");
 const importBoardButton = document.querySelector<HTMLButtonElement>("[data-import-board]");
@@ -184,6 +200,37 @@ const taskSolutionOverlay = new TaskSolutionOverlay(taskSolutionOverlayRoot, {
   onCheck: checkTaskSolution,
 });
 
+// Слой чернил: один холст на всю доску. Штрихи живут не в массиве объектов сцены, а в отдельном хранилище.
+const inkStore = new InkStore();
+const inkHistory = new InkHistory();
+const undoLog = new UndoLog();
+const inkAssembler = new InkStateAssembler();
+const inkLayer = new InkCanvasLayer(inkOverlayRoot);
+let inkSaveTimer = 0;
+if (!embedConfig.embedded) {
+  try { inkStore.replaceAll(parseInk(localStorage.getItem(INK_STORAGE_KEY))); } catch {}
+}
+inkLayer.setStore(inkStore);
+
+const inkTools = new InkTools({
+  store: inkStore,
+  layer: inkLayer,
+  getSmoothing: () => boardSettings.inkSmoothing,
+  getShapeSnap: () => boardSettings.inkShapeSnap,
+  getColor: () => boardSettings.inkColor || undefined,
+  getCamera: () => renderer.cameraTransform,
+  toWorld: (event) => toBoardPoint(event),
+  commit: (op) => { commitInk(op); },
+  onSelectionChange: () => syncInkPanel(),
+});
+
+const inkPanel = new InkSelectionPanel(inkOverlayRoot, {
+  editable: () => hasCapability("edit") && !simulationSceneLocked(),
+  onDelete: (ids) => { commitInk({ type: "remove", ids }); },
+  onGroup: groupInk,
+});
+inkLayer.setFrameCallback(syncInkPanel);
+
 const TASKS = [
   { id: "oge-03", title: "ОГЭ №3 · Невесомость", topic: "Механика", text: "Пакет с водой падает: какие силы действуют на воду?" },
   { id: "oge-05", title: "ОГЭ №5 · Сила Архимеда", topic: "Статика", text: "Сравните показания динамометра в двух жидкостях." },
@@ -202,6 +249,10 @@ if (physicsEpsilonInput) physicsEpsilonInput.value = String(physicsEpsilonLevel(
 if (simulationSpeedInput) simulationSpeedInput.value = String(boardSettings.simulationSpeed);
 if (jsonImportEnabled) jsonImportEnabled.checked = boardSettings.allowJsonImport;
 if (jsonExportEnabled) jsonExportEnabled.checked = boardSettings.allowJsonExport;
+if (inkSmoothingInput) inkSmoothingInput.value = String(boardSettings.inkSmoothing);
+if (inkShapeSnapInput) inkShapeSnapInput.checked = boardSettings.inkShapeSnap;
+renderInkSmoothingSetting();
+renderInkColorSetting();
 renderPhysicsEpsilonSetting();
 updateJsonActions();
 applyEmbedConfiguration();
@@ -228,6 +279,8 @@ const collaboration = new CollaborationController({
   onDialogStatus: setDialogStatus,
   onConnected: () => window.setTimeout(() => dialog?.close(), 650),
   onShareLink: exposeShareLink,
+  onInk: handleInkMessage,
+  onHostChannelOpen: sendInkState,
 });
 
 render();
@@ -241,14 +294,31 @@ if (roomId && signalInput?.value) {
 
 toolButtons.forEach((button) => {
   button.addEventListener("click", () => {
-    setTool(button.dataset.tool || "select");
+    const tool = button.dataset.tool || "select";
+    // Повторное нажатие на активный карандаш открывает его настройки.
+    const reopenPen = tool === "pen" && activeTool === "pen";
+    setTool(tool);
+    if (reopenPen) setPenPopoverOpen(Boolean(penPopover?.hidden));
     if (button.closest("[data-physics-palette]")) setPhysicsPaletteOpen(false);
   });
 });
 
+function setPenPopoverOpen(open: boolean) {
+  if (!penPopover || !penToggle) return;
+  if (open) {
+    setFormulaPaletteOpen(false);
+    setPhysicsPaletteOpen(false);
+  }
+  penPopover.hidden = !open;
+  penToggle.setAttribute("aria-expanded", String(open));
+}
+
 function setFormulaPaletteOpen(open: boolean) {
   if (!formulaPalette || !formulaPaletteToggle) return;
-  if (open) setPhysicsPaletteOpen(false);
+  if (open) {
+    setPhysicsPaletteOpen(false);
+    setPenPopoverOpen(false);
+  }
   formulaPalette.hidden = !open;
   formulaPaletteToggle.classList.toggle("is-active", open);
   formulaPaletteToggle.setAttribute("aria-expanded", String(open));
@@ -256,7 +326,10 @@ function setFormulaPaletteOpen(open: boolean) {
 
 function setPhysicsPaletteOpen(open: boolean) {
   if (!physicsPalette || !physicsPaletteToggle) return;
-  if (open) setFormulaPaletteOpen(false);
+  if (open) {
+    setFormulaPaletteOpen(false);
+    setPenPopoverOpen(false);
+  }
   physicsPalette.hidden = !open;
   physicsPaletteToggle.classList.toggle("is-active", open);
   physicsPaletteToggle.setAttribute("aria-expanded", String(open));
@@ -266,9 +339,11 @@ formulaPaletteToggle?.addEventListener("click", () => setFormulaPaletteOpen(Bool
 document.querySelector("[data-close-formula-palette]")?.addEventListener("click", () => setFormulaPaletteOpen(false));
 physicsPaletteToggle?.addEventListener("click", () => setPhysicsPaletteOpen(Boolean(physicsPalette?.hidden)));
 document.querySelector("[data-close-physics-palette]")?.addEventListener("click", () => setPhysicsPaletteOpen(false));
+document.querySelector("[data-close-pen-popover]")?.addEventListener("click", () => setPenPopoverOpen(false));
 document.addEventListener("keydown", (event) => {
   if (event.key === "Escape" && formulaPalette && !formulaPalette.hidden && !formulaDialog?.open) setFormulaPaletteOpen(false);
   if (event.key === "Escape" && physicsPalette && !physicsPalette.hidden) setPhysicsPaletteOpen(false);
+  if (event.key === "Escape" && penPopover && !penPopover.hidden) setPenPopoverOpen(false);
 });
 
 document.querySelectorAll<HTMLButtonElement>("[data-force]").forEach((button) => {
@@ -343,6 +418,7 @@ labelInput?.addEventListener("change", () => {
 });
 
 editFormulaButton?.addEventListener("click", () => openFormulaEditor(selection.primaryId));
+ungroupInkButton?.addEventListener("click", () => ungroupInk(selection.primaryId));
 formulaSourceInput?.addEventListener("input", () => {
   if (formulaPreview) renderFormula(formulaPreview, formulaSourceInput.value, true);
 });
@@ -399,6 +475,26 @@ physicsEpsilonInput?.addEventListener("change", () => {
   renderPhysicsEpsilonSetting();
   try { localStorage.setItem(BOARD_SETTINGS_KEY, JSON.stringify(boardSettings)); } catch {}
   showToast(`Физическая погрешность: ${formatPhysicsEpsilon(boardSettings.physicsEpsilon)}`);
+});
+inkSmoothingInput?.addEventListener("input", renderInkSmoothingSetting);
+inkSmoothingInput?.addEventListener("change", () => {
+  boardSettings = normalizeBoardSettings({ ...boardSettings, inkSmoothing: Number(inkSmoothingInput.value) });
+  inkSmoothingInput.value = String(boardSettings.inkSmoothing);
+  renderInkSmoothingSetting();
+  persistBoardSettings();
+});
+function renderInkColorSetting() {
+  for (const button of penColorButtons) button.setAttribute("aria-pressed", String(button.dataset.inkColor === boardSettings.inkColor));
+  if (penToggle) penToggle.style.setProperty("--pen-color", boardSettings.inkColor || "currentColor");
+}
+for (const button of penColorButtons) button.addEventListener("click", () => {
+  boardSettings = normalizeBoardSettings({ ...boardSettings, inkColor: button.dataset.inkColor });
+  renderInkColorSetting();
+  persistBoardSettings();
+});
+inkShapeSnapInput?.addEventListener("change", () => {
+  boardSettings = normalizeBoardSettings({ ...boardSettings, inkShapeSnap: inkShapeSnapInput.checked });
+  persistBoardSettings();
 });
 simulationSpeedInput?.addEventListener("change", () => {
   boardSettings = normalizeBoardSettings({ ...boardSettings, simulationSpeed: Number(simulationSpeedInput.value) });
@@ -499,7 +595,7 @@ document.querySelectorAll<HTMLButtonElement>("[data-zoom]").forEach((button) => 
   });
 });
 
-document.querySelector<HTMLButtonElement>("[data-theme-toggle]")?.addEventListener("click", () => queueMicrotask(render));
+document.querySelector<HTMLButtonElement>("[data-theme-toggle]")?.addEventListener("click", () => queueMicrotask(() => { render(); inkLayer.refresh(); }));
 
 document.addEventListener("keydown", (event) => {
   const target = event.target as HTMLElement;
@@ -519,13 +615,20 @@ document.addEventListener("keydown", (event) => {
     return;
   }
   if (event.code === "Space" && hasCapability("panZoom")) { event.preventDefault(); spacePressed = true; }
-  if ((event.key === "Delete" || event.key === "Backspace") && hasCapability("edit")) removeSelected();
+  if ((event.key === "Delete" || event.key === "Backspace") && hasCapability("edit")) {
+    if (inkTools.selectedIds.size) commitInk({ type: "remove", ids: [...inkTools.selectedIds] });
+    else removeSelected();
+  }
   if (key === "v") setTool("select");
   if (key === "h") setTool("pan");
   if (key === "p") setTool("pen");
   if (key === "f") setTool("vector");
   if (key === "r") setTool("rope");
   if (key === "t") setTool("text");
+  if (!event.metaKey && !event.ctrlKey && !event.altKey) {
+    if (key === "e") setTool("eraser");
+    if (key === "l") setTool("lasso");
+  }
 });
 
 document.addEventListener("keyup", (event) => {
@@ -558,6 +661,7 @@ function handlePointerDown(event: PointerEvent) {
       pointerStart = null;
       selectionBox = null;
       draftObject = null;
+      inkTools.cancel();
       render();
       return;
     }
@@ -565,6 +669,12 @@ function handlePointerDown(event: PointerEvent) {
   if ((activeTool === "pan" || spacePressed || event.button === 1) && hasCapability("panZoom")) {
     cameraDrag = { pointerId: event.pointerId, x: event.clientX, y: event.clientY };
     canvas.setPointerCapture(event.pointerId);
+    return;
+  }
+  if (isInkTool(activeTool)) {
+    if (!requireEditable()) return;
+    placementPreview = null;
+    if (inkTools.pointerDown(activeTool, event)) canvas.setPointerCapture(event.pointerId);
     return;
   }
   if (event.button !== 0) return;
@@ -672,17 +782,6 @@ function handlePointerDown(event: PointerEvent) {
     return;
   }
 
-  if (activeTool === "pen") {
-    pushHistory();
-    if (autoFrame) objects.push(autoFrame);
-    draftObject = { id: createId(), kind: "path", color: "#ffffff", points: [point], parentId: workspace.id };
-    objects.push(draftObject);
-    scene = new PhysicsScene(objects);
-    selection.replace([draftObject.id], draftObject.id);
-    render();
-    return;
-  }
-
   if (activeTool === "vector" || activeTool === "rope" || activeTool === "spring") {
     const body = activeTool === "vector" || activeTool === "rope" ? nearestBody(point, workspace.id) : undefined;
     if (activeTool === "vector" && !body) {
@@ -750,6 +849,10 @@ function handlePointerMove(event: PointerEvent) {
     cameraDrag.x = event.clientX;
     cameraDrag.y = event.clientY;
     updateZoom();
+    return;
+  }
+  if (inkTools.active) {
+    inkTools.pointerMove(event);
     return;
   }
   const point = toBoardPoint(event);
@@ -854,15 +957,6 @@ function handlePointerMove(event: PointerEvent) {
     return;
   }
 
-  if (activeTool === "pen" && draftObject?.points) {
-    const previous = draftObject.points.at(-1);
-    if (!previous || Math.hypot(point.x - previous.x, point.y - previous.y) > 3) {
-      draftObject.points.push(point);
-      render();
-    }
-    return;
-  }
-
   if ((activeTool === "vector" || activeTool === "rope" || activeTool === "spring") && draftObject) {
     if (draftObject.kind === "vector") {
       const end = snapVectorEnd({ x: finite(draftObject.x1), y: finite(draftObject.y1) }, point, boardSettings.vectorAngleStep);
@@ -883,6 +977,11 @@ function handlePointerUp(event: PointerEvent) {
   if (touchPoints.size < 2) { pinchDistance = 0; pinchCenter = null; }
   if (cameraDrag?.pointerId === event.pointerId) {
     cameraDrag = null;
+    if (canvas.hasPointerCapture(event.pointerId)) canvas.releasePointerCapture(event.pointerId);
+    return;
+  }
+  if (inkTools.active) {
+    inkTools.pointerUp(event, event.type === "pointercancel");
     if (canvas.hasPointerCapture(event.pointerId)) canvas.releasePointerCapture(event.pointerId);
     return;
   }
@@ -928,10 +1027,6 @@ function handlePointerUp(event: PointerEvent) {
     pendingAutoFrame = null;
     draftObject = null;
     setTool("select");
-  } else if (activeTool === "pen" && draftObject) {
-    draftObject = null;
-    scene = new PhysicsScene(objects);
-    saveAndSync();
   } else if (activeTool === "select" && selection.moved) {
     const selected = scene.get(selection.primaryId);
     let attached = false;
@@ -941,6 +1036,7 @@ function handlePointerUp(event: PointerEvent) {
       routeRopeThroughNearestPulley(selected);
     }
     if (attached) showAttachmentFeedback();
+    if (selected?.kind === "ink-group" && selection.handle === null) reattachInkGroup(selected);
     const wasAttachedSolution = selection.handle === null && selected?.kind === "solution-template"
       && objects.find((object) => object.id === selection.dragOriginal?.parentId)?.kind === "task-card";
     if (wasAttachedSolution) detachSolutionFromTask(objects, selected?.id || "");
@@ -967,6 +1063,7 @@ function render() {
   anchorForces();
   syncFormulaOverlay();
   syncTaskSolutionOverlay();
+  syncInkLayer();
   const selectedConnection = draftObject && ["spring", "rope"].includes(draftObject.kind)
     ? draftObject
     : scene.get(selection.primaryId);
@@ -1125,6 +1222,7 @@ function updateInspector() {
   if (labelCaption) labelCaption.textContent = selected?.kind === "formula" ? "Исходник LaTeX" : selected?.kind === "text" ? "Текст" : selected?.kind === "task-card" ? "Название" : "Подпись";
   if (editFormulaButton) editFormulaButton.hidden = multiple || selected?.kind !== "formula";
   if (editSolutionTemplateButton) editSolutionTemplateButton.hidden = multiple || selected?.kind !== "solution-template";
+  if (ungroupInkButton) ungroupInkButton.hidden = multiple || selected?.kind !== "ink-group";
   if (properties) properties.innerHTML = selected && !multiple ? inspectorFields(selected) : "";
   properties?.querySelectorAll<HTMLInputElement>("[data-property]").forEach((input) => input.addEventListener("change", () => {
     if (!selection.primaryId) return;
@@ -1226,7 +1324,10 @@ function setTool(tool: string) {
     showToast("Сбросьте симуляцию перед редактированием сцены");
     return;
   }
+  if (tool !== activeTool) inkTools.cancel();
+  if (tool !== "pen") setPenPopoverOpen(false);
   activeTool = tool;
+  if (tool !== "lasso") inkTools.clearSelection();
   if (tool !== "select") hoveredObjectId = null;
   canvas.style.cursor = "";
   placementPreview = null;
@@ -1246,33 +1347,43 @@ function commit(change: () => void) {
   return true;
 }
 
-function pushHistory() {
+function pushHistory(kind: Exclude<UndoKind, "ink"> = "scene") {
   history.push(objects);
+  undoLog.push(kind);
 }
 
-function undo() {
+/** Отмена и повтор идут по общему журналу: сцена и чернила откатываются в том порядке, в котором менялись. */
+function stepHistory(direction: "undo" | "redo") {
   if (!hasCapability("history")) return;
   if (!requireEditable()) return;
-  const state = history.undo(objects);
-  if (!state) return;
-  objects = normalizeObjects(state);
-  scene = new PhysicsScene(objects);
-  selection.clear();
-  saveAndSync();
-  render();
+  for (let guard = 0; guard < 1000; guard++) {
+    const kind = direction === "undo" ? undoLog.undo() : undoLog.redo();
+    if (!kind) return;
+    let sceneChanged = false;
+    let inkOp: InkOp | null = null;
+    if (kind !== "ink") {
+      const state = direction === "undo" ? history.undo(objects) : history.redo(objects);
+      if (state) {
+        objects = normalizeObjects(state);
+        scene = new PhysicsScene(objects);
+        selection.clear();
+        sceneChanged = true;
+      }
+    }
+    if (kind !== "scene") inkOp = direction === "undo" ? inkHistory.undo(inkStore) : inkHistory.redo(inkStore);
+    if (!sceneChanged && !inkOp) {
+      if (direction === "undo") undoLog.discardUndone(); else undoLog.discardRedone();
+      continue;
+    }
+    if (inkOp) afterInkChange(inkOp);
+    if (sceneChanged) saveAndSync();
+    render();
+    return;
+  }
 }
 
-function redo() {
-  if (!hasCapability("history")) return;
-  if (!requireEditable()) return;
-  const state = history.redo(objects);
-  if (!state) return;
-  objects = normalizeObjects(state);
-  scene = new PhysicsScene(objects);
-  selection.clear();
-  saveAndSync();
-  render();
-}
+function undo() { stepHistory("undo"); }
+function redo() { stepHistory("redo"); }
 
 function removeSelected() {
   if (!hasCapability("edit")) return;
@@ -1286,13 +1397,25 @@ function removeSelected() {
 
 function clearBoard() {
   if (!hasCapability("clear")) return;
-  if (!objects.length) return;
+  if (!objects.length && !inkStore.size) return;
   if (!requireEditable()) return;
-  commit(() => {
-    objects = [];
-    selection.clear();
-    stopSimulation(false);
-  });
+  let inkOp: InkOp | null = null;
+  if (inkStore.size) {
+    const op: InkOp = { type: "remove", ids: inkStore.all().map((stroke) => stroke.id) };
+    const inverse = inkStore.apply(op);
+    if (inverse) {
+      inkHistory.record(op, inverse);
+      inkOp = op;
+    }
+  }
+  pushHistory(inkOp ? "both" : "scene");
+  objects = [];
+  selection.clear();
+  stopSimulation(false);
+  scene = new PhysicsScene(objects);
+  saveAndSync();
+  if (inkOp) afterInkChange(inkOp);
+  render();
   showToast("Доска очищена. Отменить можно через Ctrl/⌘ + Z");
 }
 
@@ -1661,6 +1784,7 @@ function syncSimulationObjects() {
   if (!matterEngine) return;
   for (const moved of matterEngine.sync()) {
     for (const force of scene.forcesFor(moved.object.id)) scene.entity(force).translate(moved.dx, moved.dy);
+    for (const layer of objects) if (layer.kind === "ink-group" && layer.parentId === moved.object.id) scene.entity(layer).translate(moved.dx, moved.dy);
   }
 }
 
@@ -1668,6 +1792,7 @@ function updateZoom() {
   if (zoomOutput) zoomOutput.value = `${Math.round(renderer.scale * 100)}%`;
   syncFormulaOverlay();
   syncTaskSolutionOverlay();
+  syncInkLayer();
 }
 
 function hasCapability(capability: BoardEmbedCapability) {
@@ -1714,7 +1839,8 @@ async function loadEmbeddedScene() {
     if (url.origin !== window.location.origin) throw new Error("JSON встроенной доски должен находиться на том же сайте");
     const response = await fetch(url, { credentials: "same-origin" });
     if (!response.ok) throw new Error(`Не удалось загрузить сцену: HTTP ${response.status}`);
-    const loaded = normalizeObjects(readBoardPayload(await response.json()));
+    const scenePayload = await response.json() as unknown;
+    const loaded = normalizeObjects(readBoardPayload(scenePayload));
     objects = embedConfig.frameId ? selectFrameObjects(loaded, embedConfig.frameId) : loaded;
     if (embedConfig.frameId && !objects.some((object) => object.id === embedConfig.frameId && object.kind === "frame")) {
       throw new Error(`Фрейм «${embedConfig.frameId}» не найден в JSON-сцене`);
@@ -1722,6 +1848,10 @@ async function loadEmbeddedScene() {
     objects = new PhysicsScene(objects).validateForces();
     scene = new PhysicsScene(objects);
     selection.clear();
+    if (!embedConfig.frameId) {
+      const embeddedInk = readBoardInk(scenePayload);
+      if (embeddedInk) inkStore.replaceAll(embeddedInk);
+    }
     render();
     const frame = embedConfig.frameId ? scene.get(embedConfig.frameId) : objects.find((object) => object.kind === "frame");
     if (frame?.kind === "frame") renderer.fitBounds(scene.entity(frame).bounds(), 36);
@@ -1742,7 +1872,7 @@ function updateJsonActions() {
 
 function exportBoardJson() {
   if (!boardSettings.allowJsonExport) return;
-  const blob = new Blob([JSON.stringify(createBoardDocument(objects), null, 2)], { type: "application/json" });
+  const blob = new Blob([serializeBoardDocument(createBoardDocument(objects, inkStore.all()))], { type: "application/json" });
   const url = URL.createObjectURL(blob);
   const anchor = document.createElement("a");
   anchor.href = url;
@@ -1758,10 +1888,17 @@ async function importBoardJson() {
   const file = importBoardFile?.files?.[0];
   if (!file || !boardSettings.allowJsonImport) return;
   try {
-    if (file.size > 5_000_000) throw new Error("JSON-файл доски не должен превышать 5 МБ");
-    const imported = new PhysicsScene(normalizeObjects(readBoardPayload(JSON.parse(await file.text())))).validateForces();
+    if (file.size > 25_000_000) throw new Error("JSON-файл доски не должен превышать 25 МБ");
+    const payload = JSON.parse(await file.text()) as unknown;
+    const imported = new PhysicsScene(normalizeObjects(readBoardPayload(payload))).validateForces();
+    // Файл без рукописи тоже заменяет доску целиком: старая запись не должна остаться поверх новой сцены.
+    const importedInk = readBoardInk(payload) ?? [];
     if (!window.confirm("Заменить текущую доску содержимым JSON-файла? Действие можно отменить.")) return;
-    pushHistory();
+    const replaceOp: InkOp = { type: "replace", strokes: importedInk };
+    const inverse = inkStore.apply(replaceOp);
+    if (inverse) inkHistory.record(replaceOp, inverse);
+    pushHistory(inverse ? "both" : "scene");
+    if (inverse) afterInkChange(replaceOp);
     stopSimulation(false);
     objects = imported;
     scene = new PhysicsScene(objects);
@@ -1783,6 +1920,149 @@ function syncFormulaOverlay() {
 
 function syncTaskSolutionOverlay() {
   taskSolutionOverlay.render(objects, selection.ids, renderer.cameraTransform);
+}
+
+function syncInkLayer() {
+  inkLayer.setCamera(renderer.cameraTransform);
+  inkLayer.setGroups(objects);
+}
+
+function syncInkPanel() {
+  inkPanel.update(inkTools.selectedIds, inkTools.selectionBounds(), renderer.cameraTransform);
+}
+
+/** Применяет операцию к чернилам: история, сохранение, рассылка. Возвращает false, если ничего не изменилось. */
+function commitInk(op: InkOp) {
+  if (!requireEditable()) return false;
+  const inverse = inkStore.apply(op);
+  if (!inverse) {
+    if (op.type === "add" && inkStore.size >= INK_LIMITS.strokes) showToast("На доске слишком много рукописи. Сотрите лишнее");
+    return false;
+  }
+  inkHistory.record(op, inverse);
+  undoLog.push("ink");
+  afterInkChange(op);
+  return true;
+}
+
+function afterInkChange(op: InkOp | null) {
+  inkTools.pruneSelection();
+  scheduleInkSave();
+  if (op) sendInkOp(op);
+}
+
+function scheduleInkSave() {
+  if (embedConfig.embedded) return;
+  window.clearTimeout(inkSaveTimer);
+  inkSaveTimer = window.setTimeout(saveInkNow, 500);
+}
+
+function saveInkNow() {
+  window.clearTimeout(inkSaveTimer);
+  if (embedConfig.embedded) return;
+  try { localStorage.setItem(INK_STORAGE_KEY, serializeInk(inkStore.all())); } catch {
+    showToast("Не удалось сохранить рукопись: в браузере не хватает места");
+  }
+}
+
+window.addEventListener("pagehide", saveInkNow);
+document.addEventListener("visibilitychange", () => { if (document.visibilityState === "hidden") saveInkNow(); });
+
+/** Большие операции делим на части: у сообщений WebRTC ограничен размер. */
+function sendInkOp(op: InkOp) {
+  if (op.type === "add") {
+    for (const strokes of chunkStrokes(op.strokes)) collaboration.sendMessage({ type: "ink-op", op: { type: "add", strokes } });
+    return;
+  }
+  if (op.type === "replace") {
+    sendInkState();
+    return;
+  }
+  for (let index = 0; index < op.ids.length; index += 1500) {
+    collaboration.sendMessage({ type: "ink-op", op: { ...op, ids: op.ids.slice(index, index + 1500) } });
+  }
+}
+
+function sendInkState() {
+  const chunks = chunkStrokes(inkStore.all());
+  chunks.forEach((strokes, part) => collaboration.sendMessage({ type: "ink-state", part, total: chunks.length, strokes }));
+}
+
+function handleInkMessage(message: Record<string, unknown>) {
+  if (message.type === "ink-op") {
+    const op = normalizeInkOp(message.op);
+    if (!op || !inkStore.apply(op)) return;
+  } else {
+    const strokes = inkAssembler.accept(message);
+    if (!strokes) return;
+    inkStore.replaceAll(strokes);
+  }
+  inkTools.pruneSelection();
+  scheduleInkSave();
+}
+
+/** Выделенную лассо рукопись превращает в слой-объект и прикрепляет к тому, что под ним. */
+function groupInk(ids: string[]) {
+  if (!requireEditable()) return;
+  const strokes = ids.flatMap((id) => inkStore.get(id) ?? []);
+  const bounds = inkStore.boundsOfIds(ids);
+  if (!strokes.length || !bounds) return;
+  if (strokes.length > INK_GROUP_LIMIT) {
+    showToast(`В слой помещается не больше ${INK_GROUP_LIMIT} штрихов — выделите меньше`);
+    return;
+  }
+  const target = findAttachTarget(scene, { x: (bounds.left + bounds.right) / 2, y: (bounds.top + bounds.bottom) / 2 });
+  const removeOp: InkOp = { type: "remove", ids: strokes.map((stroke) => stroke.id) };
+  const inverse = inkStore.apply(removeOp);
+  if (!inverse) return;
+  inkHistory.record(removeOp, inverse);
+  pushHistory("both");
+  const layer = createInkGroup(strokes, bounds, createId(), target?.id);
+  objects.push(layer);
+  scene = new PhysicsScene(objects);
+  selection.replace([layer.id], layer.id);
+  setTool("select");
+  saveAndSync();
+  afterInkChange(removeOp);
+  render();
+  showToast(target ? `Слой создан и прикреплён к ${attachTargetName(target)}` : "Слой создан. Перетащите его на схему или шаблон, чтобы прикрепить");
+}
+
+/** Возвращает слой в обычную рукопись на доске. */
+function ungroupInk(id: string | null) {
+  const layer = scene.get(id);
+  if (layer?.kind !== "ink-group" || !requireEditable()) return;
+  const addOp: InkOp = { type: "add", strokes: inkGroupStrokesInWorld(layer) };
+  const inverse = inkStore.apply(addOp);
+  if (!inverse) {
+    showToast("Не удалось вернуть рукопись: на доске слишком много штрихов");
+    return;
+  }
+  inkHistory.record(addOp, inverse);
+  pushHistory("both");
+  objects = scene.remove(new Set([layer.id]));
+  scene = new PhysicsScene(objects);
+  selection.clear();
+  saveAndSync();
+  afterInkChange(addOp);
+  render();
+  showToast("Слой возвращён в рукопись");
+}
+
+/** После перетаскивания слой заново ищет, к чему прикреплён: по центру под ним. */
+function reattachInkGroup(layer: BoardObject) {
+  const bounds = scene.entity(layer).bounds();
+  const target = findAttachTarget(scene, { x: (bounds.left + bounds.right) / 2, y: (bounds.top + bounds.bottom) / 2 }, layer.id);
+  if (target?.id === layer.parentId) return;
+  layer.parentId = target?.id;
+  showToast(target ? `Слой прикреплён к ${attachTargetName(target)}` : "Слой откреплён");
+}
+
+function renderInkSmoothingSetting() {
+  if (!inkSmoothingInput || !inkSmoothingOutput) return;
+  const level = Number(inkSmoothingInput.value);
+  inkSmoothingOutput.value = ["Выключено", "Лёгкое", "Малое", "Среднее", "Сильное", "Максимальное"][level] || String(level);
+  inkSmoothingOutput.textContent = `${level} · ${inkSmoothingOutput.value}`;
 }
 
 function openSolutionConfig(id: string | null) {
@@ -1890,18 +2170,10 @@ function openFormulaEditor(id: string | null) {
 
 function insertFormulaSnippet(input: HTMLTextAreaElement, snippet: string, placeholder: string) {
   const start = input.selectionStart ?? input.value.length;
-  const end = input.selectionEnd ?? start;
-  const prefix = input.value.slice(0, start);
-  const suffix = input.value.slice(end);
-  const spacerBefore = prefix && !/\s$/.test(prefix) ? " " : "";
-  const spacerAfter = suffix && !/^\s/.test(suffix) ? " " : "";
-  const insertion = `${spacerBefore}${snippet}${spacerAfter}`;
-  input.value = `${prefix}${insertion}${suffix}`.slice(0, MAX_FORMULA_SOURCE_LENGTH);
-  const placeholderOffset = placeholder ? snippet.indexOf(placeholder) : -1;
-  const selectionStart = start + spacerBefore.length + (placeholderOffset >= 0 ? placeholderOffset : snippet.length);
-  const selectionEnd = placeholderOffset >= 0 ? selectionStart + placeholder.length : selectionStart;
+  const result = applySnippet(input.value, start, input.selectionEnd ?? start, snippet, placeholder, MAX_FORMULA_SOURCE_LENGTH);
+  input.value = result.value;
   input.focus();
-  input.setSelectionRange(selectionStart, selectionEnd);
+  input.setSelectionRange(result.selectionStart, result.selectionEnd);
 }
 
 function saveAndSync() {
@@ -1956,7 +2228,7 @@ function demoObjects(): BoardObject[] {
 
 function normalizeObjects(value: unknown): BoardObject[] {
   if (!Array.isArray(value)) return [];
-  const kinds = new Set<ObjectKind>(["frame", "task-card", "solution-template", "block", "ball", "pulley", "vector", "rope", "path", "formula", "text", "surface", "spring", "axes", "dipole", "atom", "orbit", "container"]);
+  const kinds = new Set<ObjectKind>(["frame", "task-card", "solution-template", "block", "ball", "pulley", "vector", "rope", "path", "formula", "text", "surface", "spring", "axes", "dipole", "atom", "orbit", "container", "ink-group"]);
   return value.slice(0, 500).flatMap((raw) => {
     if (!raw || typeof raw !== "object") return [];
     const source = raw as Record<string, unknown>;
@@ -1982,6 +2254,7 @@ function normalizeObjects(value: unknown): BoardObject[] {
       movable: source.movable === true,
       gravityEnabled: source.kind === "frame" && source.gravityEnabled === true,
       solution: source.kind === "solution-template" ? normalizeTaskSolutionData(source.solution) : undefined,
+      strokes: source.kind === "ink-group" ? normalizeInkStrokes(source.strokes, INK_GROUP_LIMIT) : undefined,
       solutionLayout: source.kind === "solution-template" ? normalizeTaskSolutionLayout(source.solutionLayout, typeof source.w === "number" ? source.w : 1080, typeof source.h === "number" ? source.h : 680) : undefined,
     };
     if (source.velocity && typeof source.velocity === "object") {
