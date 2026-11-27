@@ -1,5 +1,6 @@
 import { KonvaBoardRenderer } from "./physics/konva-board-renderer";
 import { CollaborationController } from "./physics/collaboration-controller";
+import { contextPanelState } from "./physics/context-panel";
 import { BOARD_SETTINGS_KEY, normalizeBoardSettings, physicsEpsilonForLevel, physicsEpsilonLevel, snapVectorEnd } from "./physics/board-settings";
 import { FixedStepClock, PHYSICS_STEP_MS } from "./physics/fixed-step-clock";
 import { attachmentPoints, bodyAnchorPoint, frameAnchorPoint, nearestAttachmentPoint, nearestBodyAnchor, type AttachmentPoint, type BodyAnchor, type FrameAnchor } from "./physics/diagram-geometry";
@@ -32,6 +33,10 @@ const canvas = document.querySelector<HTMLDivElement>("[data-physics-canvas]")!;
 const boardWorkspace = document.querySelector<HTMLElement>(".board-workspace")!;
 const formulaOverlayRoot = document.querySelector<HTMLElement>("[data-formula-overlay]")!;
 const taskSolutionOverlayRoot = document.querySelector<HTMLElement>("[data-task-solution-overlay]")!;
+const contextPanel = document.querySelector<HTMLElement>("[data-context-panel]");
+const inspectorPanelSection = document.querySelector<HTMLElement>("[data-context-section='inspector']");
+const forcePanelSection = document.querySelector<HTMLElement>("[data-context-section='forces']");
+const simulationPanelSection = document.querySelector<HTMLElement>("[data-context-section='simulation']");
 
 if (!app || !canvas || !boardWorkspace || !formulaOverlayRoot || !taskSolutionOverlayRoot) {
   throw new Error("Physics board root is missing");
@@ -53,6 +58,8 @@ const saveFormulaButton = document.querySelector<HTMLButtonElement>("[data-save-
 const formulaSnippetButtons = [...document.querySelectorAll<HTMLButtonElement>("[data-formula-snippet]")];
 const formulaPalette = document.querySelector<HTMLElement>("[data-formula-palette]");
 const formulaPaletteToggle = document.querySelector<HTMLButtonElement>("[data-toggle-formula-palette]");
+const physicsPalette = document.querySelector<HTMLElement>("[data-physics-palette]");
+const physicsPaletteToggle = document.querySelector<HTMLButtonElement>("[data-toggle-physics-palette]");
 const toast = document.querySelector<HTMLElement>("[data-board-toast]");
 const zoomOutput = document.querySelector<HTMLOutputElement>("[data-zoom-value]");
 const statusPill = document.querySelector<HTMLElement>("[data-connection-status]");
@@ -233,20 +240,35 @@ if (roomId && signalInput?.value) {
 }
 
 toolButtons.forEach((button) => {
-  button.addEventListener("click", () => setTool(button.dataset.tool || "select"));
+  button.addEventListener("click", () => {
+    setTool(button.dataset.tool || "select");
+    if (button.closest("[data-physics-palette]")) setPhysicsPaletteOpen(false);
+  });
 });
 
 function setFormulaPaletteOpen(open: boolean) {
   if (!formulaPalette || !formulaPaletteToggle) return;
+  if (open) setPhysicsPaletteOpen(false);
   formulaPalette.hidden = !open;
   formulaPaletteToggle.classList.toggle("is-active", open);
   formulaPaletteToggle.setAttribute("aria-expanded", String(open));
 }
 
+function setPhysicsPaletteOpen(open: boolean) {
+  if (!physicsPalette || !physicsPaletteToggle) return;
+  if (open) setFormulaPaletteOpen(false);
+  physicsPalette.hidden = !open;
+  physicsPaletteToggle.classList.toggle("is-active", open);
+  physicsPaletteToggle.setAttribute("aria-expanded", String(open));
+}
+
 formulaPaletteToggle?.addEventListener("click", () => setFormulaPaletteOpen(Boolean(formulaPalette?.hidden)));
 document.querySelector("[data-close-formula-palette]")?.addEventListener("click", () => setFormulaPaletteOpen(false));
+physicsPaletteToggle?.addEventListener("click", () => setPhysicsPaletteOpen(Boolean(physicsPalette?.hidden)));
+document.querySelector("[data-close-physics-palette]")?.addEventListener("click", () => setPhysicsPaletteOpen(false));
 document.addEventListener("keydown", (event) => {
   if (event.key === "Escape" && formulaPalette && !formulaPalette.hidden && !formulaDialog?.open) setFormulaPaletteOpen(false);
+  if (event.key === "Escape" && physicsPalette && !physicsPalette.hidden) setPhysicsPaletteOpen(false);
 });
 
 document.querySelectorAll<HTMLButtonElement>("[data-force]").forEach((button) => {
@@ -347,13 +369,16 @@ forceScale?.addEventListener("change", () => {
   render();
 });
 gravityInput?.addEventListener("change", () => {
-  const frame = selectedFrame();
+  const frame = controlledSimulationFrame();
   if (!frame || !requireEditable()) return;
   commit(() => { frame.gravityEnabled = gravityInput.checked; });
 });
 
 document.querySelectorAll<HTMLButtonElement>("[data-template]").forEach((button) => {
-  button.addEventListener("click", () => insertTemplate(button.dataset.template || ""));
+  button.addEventListener("click", () => {
+    insertTemplate(button.dataset.template || "");
+    if (button.closest("[data-physics-palette]")) setPhysicsPaletteOpen(false);
+  });
 });
 
 document.querySelector("[data-open-tasks]")?.addEventListener("click", () => {
@@ -977,6 +1002,7 @@ function render() {
   });
   renderer.setTool(activeTool);
   updateInspector();
+  updateContextPanel();
   updateEditingAvailability();
 }
 
@@ -1118,15 +1144,44 @@ function updateInspector() {
       }
     });
   }));
-  const frame = selectedFrame();
+  const frame = controlledSimulationFrame();
   if (gravityInput) gravityInput.checked = Boolean(frame?.gravityEnabled);
   if (simulationState) simulationState.textContent = simulatingFrameId === frame?.id && simulating ? "идёт" : simulatingFrameId === frame?.id && simulationPaused ? "пауза" : frame ? "готов" : "выберите фрейм";
   setSimulationButtonText(simulatingFrameId === frame?.id && simulating ? "❚❚ Пауза" : simulatingFrameId === frame?.id && simulationPaused ? "▷ Продолжить" : "▷ Запустить выбранный");
   setSimulationStepEnabled(Boolean(frame) && !simulating);
 }
 
+function updateContextPanel() {
+  if (!contextPanel) return;
+  const selected = scene.get(selection.primaryId);
+  const state = contextPanelState({
+    hasSelection: selection.ids.size > 0 && Boolean(selected),
+    primaryKind: selected?.kind,
+    activeTool,
+    simulationActive: Boolean(matterEngine),
+    canInspect: hasCapability("inspector"),
+    canUseForces: hasCapability("forces"),
+    canSimulate: hasCapability("simulate"),
+  });
+
+  if (inspectorPanelSection) inspectorPanelSection.hidden = !state.inspector;
+  if (forcePanelSection) forcePanelSection.hidden = !state.forces;
+  if (simulationPanelSection) simulationPanelSection.hidden = !state.simulation;
+  contextPanel.classList.toggle("is-open", state.open);
+  contextPanel.setAttribute("aria-hidden", String(!state.open));
+  contextPanel.inert = !state.open;
+}
+
 function selectedFrame() {
   return scene.frameOf(scene.get(selection.primaryId)) || (embedConfig.embedded ? objects.find((object) => object.kind === "frame") : undefined);
+}
+
+function controlledSimulationFrame() {
+  if (matterEngine && simulatingFrameId) {
+    const activeFrame = scene.get(simulatingFrameId);
+    if (activeFrame?.kind === "frame") return activeFrame;
+  }
+  return selectedFrame();
 }
 
 function selectedWorkspace() {
@@ -1178,6 +1233,7 @@ function setTool(tool: string) {
   snapGuides = [];
   toolButtons.forEach((button) => button.classList.toggle("is-active", button.dataset.tool === tool));
   renderer.setTool(tool);
+  updateContextPanel();
 }
 
 function commit(change: () => void) {
@@ -1488,7 +1544,7 @@ function routeRopeThroughNearestPulley(rope: BoardObject) {
   rope.restLength = Math.max(1, route?.routedLength ?? directLength);
 }
 
-function toggleSimulation(frameId = selectedFrame()?.id) {
+function toggleSimulation(frameId = controlledSimulationFrame()?.id) {
   if (!hasCapability("simulate")) return;
   const frame = scene.get(frameId);
   if (!frame || frame.kind !== "frame") {
@@ -1539,7 +1595,7 @@ function prepareSimulation(frame: BoardObject) {
   simulationClock.reset();
 }
 
-function advanceSimulationStep(frameId = selectedFrame()?.id) {
+function advanceSimulationStep(frameId = controlledSimulationFrame()?.id) {
   if (!hasCapability("simulate")) return;
   const frame = scene.get(frameId);
   if (!frame || frame.kind !== "frame") {
@@ -1631,6 +1687,7 @@ function applyEmbedConfiguration() {
     ["[data-open-collaboration]", "collaboration"],
     ["[data-open-tasks]", "tasks"],
     ["[data-formula-capability]", "formulas"],
+    ["[data-physics-capability]", "objects"],
     ["[data-panel-capability]", "inspector"],
     [".zoom-controls", "panZoom"],
     [".mobile-simulation-controls", "simulate"],

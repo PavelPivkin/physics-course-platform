@@ -4,7 +4,7 @@
   --board-line: rgb(99 155 242 / 20%);
   --board-muted: #9eb0c4;
   display: grid;
-  grid-template-columns: 5.25rem minmax(0, 1fr) 18.5rem;
+  grid-template-columns: 5.25rem minmax(0, 1fr);
   grid-template-rows: 4.5rem minmax(0, 1fr);
   width: 100vw;
   height: 100svh;
@@ -256,15 +256,30 @@
 }
 
 .physics-panel {
-  z-index: 5;
-  grid-column: 3;
-  grid-row: 2;
+  position: fixed;
+  z-index: 20;
+  top: 4.5rem;
+  right: 0;
+  bottom: 0;
+  width: 18.5rem;
   overflow-y: auto;
   border-left: 1px solid var(--board-line);
   background: var(--navy);
+  box-shadow: -1rem 0 2.5rem rgb(0 0 0 / 18%);
+  opacity: 0;
+  transform: translateX(100%);
+  transition: transform 180ms ease, opacity 180ms ease;
+  pointer-events: none;
 }
 
-.formula-palette-drawer {
+.physics-panel.is-open {
+  opacity: 1;
+  transform: translateX(0);
+  pointer-events: auto;
+}
+
+.formula-palette-drawer,
+.physics-palette-drawer {
   position: fixed;
   z-index: 19;
   top: 4.5rem;
@@ -281,12 +296,19 @@
   backdrop-filter: blur(12px);
 }
 
-.formula-palette-drawer[hidden] { display: none; }
+.formula-palette-drawer[hidden], .physics-palette-drawer[hidden] { display: none; }
 .formula-palette-heading { display: flex; align-items: flex-start; justify-content: space-between; gap: 1rem; margin-bottom: .9rem; }
 .formula-palette-heading p { margin: 0 0 .2rem; color: var(--white); font-size: .76rem; letter-spacing: .14em; text-transform: uppercase; }
 .formula-palette-heading span { color: var(--board-muted); font-size: .67rem; }
 .formula-palette-heading button { display: grid; width: 2rem; height: 2rem; place-items: center; border: 1px solid var(--board-line); border-radius: 50%; background: transparent; color: var(--board-muted); padding: 0 0 2px; font: 1.2rem/1 Rubik, sans-serif; cursor: pointer; }
 .formula-palette-heading button:hover { border-color: var(--light-blue); color: var(--white); }
+.physical-palette-group-title { margin: 1rem 0 .55rem; color: var(--board-muted); font-size: .65rem; letter-spacing: .09em; text-transform: uppercase; }
+.physical-palette-grid, .physical-template-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: .45rem; }
+.physical-palette-grid button, .physical-template-grid button { min-height: 3.25rem; border: 1px solid var(--board-line); border-radius: .3rem; background: var(--board-surface); color: var(--white); padding: .5rem; font: .7rem/1.25 Rubik, sans-serif; cursor: pointer; }
+.physical-palette-grid button { display: flex; align-items: center; gap: .65rem; text-align: left; }
+.physical-palette-grid button:hover, .physical-template-grid button:hover { border-color: var(--light-blue); color: var(--light-blue); }
+.physical-palette-grid .tool-shape { flex: 0 0 auto; transform: scale(.8); }
+.physical-palette-symbol { display: grid; flex: 0 0 2rem; min-height: 1.8rem; place-items: center; color: var(--light-blue); font: 1.25rem/1 Georgia, serif; }
 
 .panel-section {
   padding: 1.15rem;
@@ -947,22 +969,10 @@
   }
 
   .physics-panel {
-    position: fixed;
-    z-index: 20;
-    top: 4.5rem;
-    right: 0;
-    bottom: 0;
     width: 18rem;
-    transform: translateX(calc(100% - 0.5rem));
-    transition: transform 180ms ease;
   }
 
-  .formula-palette-drawer { left: 4.75rem; }
-
-  .physics-panel:hover,
-  .physics-panel:focus-within {
-    transform: translateX(0);
-  }
+  .formula-palette-drawer, .physics-palette-drawer { left: 4.75rem; }
 
   .board-workspace {
     grid-column: 2;
@@ -1003,7 +1013,7 @@
     grid-column: 1;
     grid-row: 2;
     display: grid;
-    grid-template-columns: repeat(8, minmax(0, 1fr));
+    grid-template-columns: repeat(6, minmax(0, 1fr));
     gap: .15rem;
     height: 5.4rem;
     padding: .25rem .35rem;
@@ -1037,7 +1047,8 @@
     bottom: 0;
   }
 
-  .formula-palette-drawer {
+  .formula-palette-drawer,
+  .physics-palette-drawer {
     top: 9.4rem;
     right: .5rem;
     left: .5rem;
