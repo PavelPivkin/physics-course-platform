@@ -425,8 +425,14 @@ export class KonvaBoardRenderer {
     }
     if (object.kind === "spring") {
       const points = springPoints(finite(object.x1), finite(object.y1), finite(object.x2), finite(object.y2));
-      group.add(new Konva.Line({ points, stroke: PALETTE.blue, strokeWidth: 2, lineJoin: "round", hitStrokeWidth: 20 }));
-      group.add(this.centeredText((finite(object.x1) + finite(object.x2)) / 2, (finite(object.y1) + finite(object.y2)) / 2 - 30, `k = ${finite(object.stiffness, 20)} Н/м`, 16, PALETTE.white));
+      group.add(new Konva.Line({
+        points,
+        stroke: PALETTE.blue,
+        strokeWidth: 2,
+        lineJoin: "round",
+        hitStrokeWidth: 20,
+        opacity: selected || preview ? 1 : .32,
+      }));
       if (selected || hovered) {
         group.add(this.handle(finite(object.x1), finite(object.y1), "start"));
         group.add(this.handle(finite(object.x2), finite(object.y2), "end"));
