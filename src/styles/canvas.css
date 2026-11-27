@@ -554,7 +554,8 @@
 .solution-toolbar button { min-height: 30px; border: 1px solid rgb(99 155 242 / 42%); border-radius: 5px; background: #0b1e33; color: #f8fbff; padding: 4px 9px; font: 13px Rubik, sans-serif; cursor: pointer; }
 .solution-toolbar .solution-hint-button { width: 30px; min-width: 30px; height: 30px; border-radius: 50%; padding: 0; font-size: 15px; }
 .assembled-solution, .available-solution-blocks { display: flex; flex-wrap: wrap; align-content: flex-start; gap: 8px; min-height: 66px; border: 1px dashed rgb(99 155 242 / 38%); border-radius: 7px; padding: 10px; color: #9eb0c4; font-size: 14px; pointer-events: auto; }
-.available-solution-blocks { min-height: 48px; border-style: solid; background: rgb(11 30 51 / 48%); }
+.available-solution-blocks { position: relative; z-index: 6; min-height: 48px; border-style: solid; background: rgb(11 30 51 / 82%); will-change: transform; }
+.available-solution-blocks.is-stuck { border-color: rgb(99 155 242 / 55%); box-shadow: 0 -8px 24px rgb(3 12 24 / 30%); backdrop-filter: blur(8px); }
 .assembled-solution[data-state="correct"] { border-color: #63d8a0; background: rgb(99 216 160 / 4%); }
 .assembled-solution[data-state="incorrect"] { border-color: #639bf2; background: rgb(99 155 242 / 4%); }
 .assembled-solution.has-steps { display: grid; gap: 10px; padding: 12px; }
@@ -582,8 +583,6 @@
 .assembled-solution[data-state="correct"] .solution-block.assembled { border-color: #63d8a0; color: #b7f3d5; }
 .assembled-solution[data-state="correct"] .solution-drop-slot.is-filled .solution-block.assembled { border-color: transparent; background: transparent; }
 .assembled-solution[data-state="correct"] .solution-drop-slot.is-filled.is-drag-over { border-color: #8ab7ff; background: rgb(99 155 242 / 18%); }
-.solution-block:disabled { opacity: .34; cursor: default; }
-
 .solution-config-dialog { width: min(48rem, calc(100vw - 2rem)); }
 .solution-config-card, .solution-hints-card { display: grid; gap: 14px; padding: 1.5rem; }
 .solution-config-card .dialog-field { display: grid; gap: 6px; }

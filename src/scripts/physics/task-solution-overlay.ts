@@ -10,6 +10,7 @@ import {
   type TaskSolutionLayout,
 } from "./task-solution-model.ts";
 import { filterUnitSuggestions } from "./unit-catalog.ts";
+import { stickyPaletteTranslation } from "./sticky-palette.ts";
 
 export type TaskSolutionOverlayCallbacks = {
   editable: () => boolean;
@@ -35,6 +36,7 @@ export class TaskSolutionOverlay {
   }
 
   render(objects: BoardObject[], selectedIds: ReadonlySet<string>, camera: CameraTransform) {
+    this.world.style.transform = `translate(${camera.x}px, ${camera.y}px) scale(${camera.scale})`;
     const templates = objects.filter((object) => object.kind === "solution-template");
     const visibleIds = new Set(templates.map((object) => object.id));
     for (const [id, node] of this.nodes) {
@@ -53,7 +55,24 @@ export class TaskSolutionOverlay {
       this.nodes.delete(id);
     }
     for (const object of templates) this.renderTemplate(object, selectedIds.has(object.id), objects);
-    this.world.style.transform = `translate(${camera.x}px, ${camera.y}px) scale(${camera.scale})`;
+    this.updateStickyBlockBanks(camera.scale);
+  }
+
+  private updateStickyBlockBanks(scale: number) {
+    const viewport = this.root.getBoundingClientRect();
+    const viewportBottom = viewport.bottom - 12;
+    for (const node of this.nodes.values()) {
+      const bank = node.querySelector<HTMLElement>(".available-solution-blocks");
+      const assembled = node.querySelector<HTMLElement>(".assembled-solution");
+      if (!bank || !assembled) continue;
+      bank.style.transform = "";
+      const natural = bank.getBoundingClientRect();
+      const assembledRect = assembled.getBoundingClientRect();
+      const upperBoundary = assembledRect.top;
+      const translateY = stickyPaletteTranslation(natural.top, natural.bottom, viewportBottom, upperBoundary);
+      bank.style.transform = translateY < -.5 ? `translateY(${translateY / Math.max(scale, .01)}px)` : "";
+      bank.classList.toggle("is-stuck", translateY < -.5);
+    }
   }
 
   private renderTemplate(object: BoardObject, selected: boolean, objects: BoardObject[]) {
@@ -271,7 +290,10 @@ function templateMarkup(data: TaskSolutionData, layout: TaskSolutionLayout) {
   }).join("");
   const answerSymbol = visibleFindRows.find((row) => row.symbol)?.symbol || data.expected.find.find(Boolean) || "";
   const usedBlockIds = new Set(data.assembledBlockIds);
-  const availableBlocks = data.blocks.map((block) => `<button type="button" class="solution-block ${block.kind}" data-available-block="${escapeAttribute(block.id)}" data-drag-block-id="${escapeAttribute(block.id)}" draggable="true" ${usedBlockIds.has(block.id) ? "disabled" : ""}>${blockMarkup(block)}</button>`).join("");
+  const availableBlocks = data.blocks
+    .filter((block) => !usedBlockIds.has(block.id))
+    .map((block) => `<button type="button" class="solution-block ${block.kind}" data-available-block="${escapeAttribute(block.id)}" data-drag-block-id="${escapeAttribute(block.id)}" draggable="true">${blockMarkup(block)}</button>`)
+    .join("");
   const assembledBlocks = data.assembledBlockIds.map((id, index) => {
     const block = data.blocks.find((item) => item.id === id);
     if (!block) return "";
@@ -293,7 +315,7 @@ function templateMarkup(data: TaskSolutionData, layout: TaskSolutionLayout) {
   const guided = data.mode === "guided" ? `<div class="solution-guided-tools"${data.diagramHeight ? ` style="padding-top:${data.diagramHeight}px"` : ""}>
     <div class="solution-toolbar"><button class="solution-hint-button" type="button" data-solution-hints aria-label="Открыть подсказки" title="Подсказка">?</button><button type="button" data-solution-check>Проверить</button></div>
     <div class="assembled-solution${solutionSteps ? " has-steps" : ""}" data-state="${validation?.solution || "empty"}">${assembledContent}</div>
-    <div class="available-solution-blocks">${availableBlocks || `<span>Преподаватель ещё не добавил блоки</span>`}</div>
+    <div class="available-solution-blocks">${availableBlocks || `<span>${data.blocks.length ? "Все блоки уже использованы" : "Преподаватель ещё не добавил блоки"}</span>`}</div>
   </div>` : "";
   return `<section class="task-solution-section given-section">${given}</section>
     <section class="task-solution-section find-section">${find}</section>
