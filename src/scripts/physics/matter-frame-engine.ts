@@ -25,6 +25,8 @@ export class MatterFrameEngine {
     target?: Matter.Body;
     sourcePoint: Matter.Vector;
     targetPoint: Matter.Vector;
+    sourceOffset: Matter.Vector;
+    targetOffset: Matter.Vector;
     pulleyPoint: Matter.Vector;
     pulleyBody?: Matter.Body;
     length: number;
@@ -156,6 +158,10 @@ export class MatterFrameEngine {
     for (const rope of this.objects.filter((object) => object.kind === "rope" && object.parentId === this.frame.id)) {
       const source = rope.sourceId ? this.bodies.get(rope.sourceId) : undefined;
       const target = rope.targetId ? this.bodies.get(rope.targetId) : undefined;
+      const sourcePoint = { x: value(rope.x1), y: value(rope.y1) };
+      const targetPoint = { x: value(rope.x2), y: value(rope.y2) };
+      const sourceOffset = source ? Matter.Vector.rotate(Matter.Vector.sub(sourcePoint, source.position), -source.angle) : { x: 0, y: 0 };
+      const targetOffset = target ? Matter.Vector.rotate(Matter.Vector.sub(targetPoint, target.position), -target.angle) : { x: 0, y: 0 };
       const pulley = rope.pulleyId ? this.objects.find((object) => object.id === rope.pulleyId && object.kind === "pulley" && object.parentId === this.frame.id) : undefined;
       const pulleyBody = pulley?.movable ? this.bodies.get(pulley.id) : undefined;
       if (pulley) {
@@ -163,8 +169,10 @@ export class MatterFrameEngine {
         this.routedRopes.push({
           source,
           target,
-          sourcePoint: { x: value(rope.x1), y: value(rope.y1) },
-          targetPoint: { x: value(rope.x2), y: value(rope.y2) },
+          sourcePoint,
+          targetPoint,
+          sourceOffset,
+          targetOffset,
           pulleyPoint: { x: value(pulley.x), y: value(pulley.y) },
           pulleyBody,
           length: Math.max(value(rope.restLength, Math.hypot(value(rope.x1) - value(pulley.x), value(rope.y1) - value(pulley.y)) + Math.hypot(value(rope.x2) - value(pulley.x), value(rope.y2) - value(pulley.y))), 1),
@@ -174,9 +182,9 @@ export class MatterFrameEngine {
       if (!source && !target) continue;
       const constraint = Matter.Constraint.create({
         bodyA: source,
-        pointA: source ? { x: 0, y: 0 } : { x: value(rope.x1), y: value(rope.y1) },
+        pointA: source ? sourceOffset : sourcePoint,
         bodyB: target,
-        pointB: target ? { x: 0, y: 0 } : { x: value(rope.x2), y: value(rope.y2) },
+        pointB: target ? targetOffset : targetPoint,
         length: Math.max(value(rope.restLength, Math.hypot(value(rope.x2) - value(rope.x1), value(rope.y2) - value(rope.y1))), 1),
         stiffness: 0.98,
         damping: 0.08,
@@ -303,8 +311,8 @@ export class MatterFrameEngine {
 
   private enforceRoutedRopes() {
     for (const rope of this.routedRopes) {
-      const sourcePosition = rope.source?.position || rope.sourcePoint;
-      const targetPosition = rope.target?.position || rope.targetPoint;
+      const sourcePosition = rope.source ? Matter.Vector.add(rope.source.position, Matter.Vector.rotate(rope.sourceOffset, rope.source.angle)) : rope.sourcePoint;
+      const targetPosition = rope.target ? Matter.Vector.add(rope.target.position, Matter.Vector.rotate(rope.targetOffset, rope.target.angle)) : rope.targetPoint;
       const pulleyPosition = rope.pulleyBody?.position || rope.pulleyPoint;
       const sourceDelta = Matter.Vector.sub(sourcePosition, pulleyPosition);
       const targetDelta = Matter.Vector.sub(targetPosition, pulleyPosition);

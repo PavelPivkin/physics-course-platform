@@ -2,7 +2,7 @@ import { KonvaBoardRenderer } from "./physics/konva-board-renderer";
 import { CollaborationController } from "./physics/collaboration-controller";
 import { BOARD_SETTINGS_KEY, normalizeBoardSettings, physicsEpsilonForLevel, physicsEpsilonLevel, snapVectorEnd } from "./physics/board-settings";
 import { FixedStepClock, PHYSICS_STEP_MS } from "./physics/fixed-step-clock";
-import { blockAnchorPoint, nearestBlockAnchor, type BodyAnchor } from "./physics/diagram-geometry";
+import { attachmentPoints, bodyAnchorPoint, frameAnchorPoint, nearestAttachmentPoint, nearestBodyAnchor, type AttachmentPoint, type BodyAnchor, type FrameAnchor } from "./physics/diagram-geometry";
 import { capabilityForTool, parseBoardEmbedConfig, type BoardEmbedCapability } from "./physics/embed-config";
 import { MAX_FORMULA_SOURCE_LENGTH, normalizeFormulaSource } from "./physics/formula-model";
 import { FormulaOverlay, renderFormula } from "./physics/formula-overlay";
@@ -103,6 +103,8 @@ let pointerStart: Point | null = null;
 let draftObject: BoardObject | null = null;
 let placementPreview: BoardObject | null = null;
 let hoveredObjectId: string | null = null;
+let activeAttachmentId: string | null = null;
+let attachmentFeedbackTimer: number | undefined;
 let selectionBox: { start: Point; end: Point } | null = null;
 const history = new SceneHistory();
 const snapController = new SnapController();
@@ -526,6 +528,11 @@ function handlePointerDown(event: PointerEvent) {
     return;
   }
   if (event.button !== 0) return;
+  if (attachmentFeedbackTimer !== undefined) {
+    window.clearTimeout(attachmentFeedbackTimer);
+    attachmentFeedbackTimer = undefined;
+    activeAttachmentId = null;
+  }
   const point = toBoardPoint(event);
   placementPreview = null;
   pendingAutoFrame = null;
@@ -644,7 +651,8 @@ function handlePointerDown(event: PointerEvent) {
       return;
     }
     pendingAutoFrame = autoFrame;
-    const start = body ? { x: finite(body.x), y: finite(body.y) } : point;
+    const ropeSourceAnchor = activeTool === "rope" && body ? nearestBodyAnchor(body, point) : undefined;
+    const start = body ? activeTool === "rope" && ropeSourceAnchor ? bodyAnchorPoint(body, ropeSourceAnchor) : { x: finite(body.x), y: finite(body.y) } : point;
     const frameId = scene.frameOf(body)?.id;
     const forceLabel = activeTool === "vector" ? activeForce || nextIndexedForceLabel(objects
       .filter((object) => object.kind === "vector" && (!frameId || scene.frameOf(object)?.id === frameId))
@@ -661,6 +669,7 @@ function handlePointerDown(event: PointerEvent) {
       y2: point.y,
       parentId: activeTool === "vector" ? body?.id || workspace.id : workspace.id,
       sourceId: activeTool === "rope" ? body?.id : undefined,
+      sourceAnchor: ropeSourceAnchor,
       force: activeTool === "vector" ? vectorForce(start, point) : undefined,
       stiffness: activeTool === "spring" ? 20 : undefined,
     };
@@ -754,13 +763,24 @@ function handlePointerMove(event: PointerEvent) {
           object.x2 = end.x; object.y2 = end.y;
           object.force = vectorForce({ x: finite(object.x1), y: finite(object.y1) }, end);
         } else {
-          object.x2 = snap(point.x); object.y2 = snap(point.y);
-          if (object.kind === "spring" || object.kind === "rope") object.targetId = undefined;
-          if (object.kind === "spring") object.targetAnchor = undefined;
+          const dragged = connectionDragPoint(object, selection.dragOriginal, "end", point);
+          object.x2 = dragged.point.x; object.y2 = dragged.point.y;
+          if (dragged.detached) {
+            object.targetId = undefined;
+            object.targetAnchor = undefined;
+            object.targetFrameAnchor = undefined;
+          }
         }
       } else if (object && selection.handle === "start" && ["spring", "rope"].includes(object.kind)) {
-        object.x1 = snap(point.x); object.y1 = snap(point.y);
-        if (object.kind === "rope") object.sourceId = undefined;
+        const dragged = connectionDragPoint(object, selection.dragOriginal, "start", point);
+        object.x1 = dragged.point.x; object.y1 = dragged.point.y;
+        if (dragged.detached && object.kind === "rope") {
+          object.sourceId = undefined;
+          object.sourceAnchor = undefined;
+          object.sourceFrameAnchor = undefined;
+        } else if (dragged.detached && object.kind === "spring") {
+          object.sourceFrameAnchor = undefined;
+        }
       } else if (object && selection.handle?.startsWith("resize-")) {
         scene.entity(object).resize({ point, original: selection.dragOriginal, proportional: event.shiftKey, handle: selection.handle as ResizeHandle });
         if (object.kind === "frame") coupleEmbeddedFrameResize(objects, object.id, finite(selection.dragOriginal.h, 460));
@@ -809,8 +829,10 @@ function handlePointerMove(event: PointerEvent) {
       draftObject.x2 = end.x; draftObject.y2 = end.y;
       draftObject.force = vectorForce({ x: finite(draftObject.x1), y: finite(draftObject.y1) }, end);
     } else {
-      draftObject.x2 = snap(point.x);
-      draftObject.y2 = snap(point.y);
+      const candidate = nearestAttachmentPoint(connectionAttachmentPoints(draftObject, "end"), point, 48);
+      activeAttachmentId = candidate?.id || null;
+      draftObject.x2 = candidate?.point.x ?? snap(point.x);
+      draftObject.y2 = candidate?.point.y ?? snap(point.y);
     }
     renderPreview();
   }
@@ -845,9 +867,14 @@ function handlePointerUp(event: PointerEvent) {
     }
     const length = Math.hypot((draftObject.x2 || 0) - (draftObject.x1 || 0), (draftObject.y2 || 0) - (draftObject.y1 || 0));
     if (length > 12) {
-      if (draftObject.kind === "spring") attachSpringToNearestBody(draftObject, point);
+      let attached = false;
+      if (draftObject.kind === "spring") {
+        attached = attachSpringEndpoint(draftObject, { x: finite(draftObject.x1), y: finite(draftObject.y1) }, "start") || attached;
+        attached = attachSpringEndpoint(draftObject, point, "end") || attached;
+      }
       if (draftObject.kind === "rope") {
-        attachRopeEndpoint(draftObject, point, "end");
+        attached = attachRopeEndpoint(draftObject, { x: finite(draftObject.x1), y: finite(draftObject.y1) }, "start") || attached;
+        attached = attachRopeEndpoint(draftObject, point, "end") || attached;
         routeRopeThroughNearestPulley(draftObject);
       }
       pushHistory();
@@ -856,6 +883,7 @@ function handlePointerUp(event: PointerEvent) {
       scene = new PhysicsScene(objects);
       selection.replace([draftObject.id], draftObject.id);
       saveAndSync();
+      if (attached) showAttachmentFeedback();
     }
     pendingAutoFrame = null;
     draftObject = null;
@@ -866,11 +894,13 @@ function handlePointerUp(event: PointerEvent) {
     saveAndSync();
   } else if (activeTool === "select" && selection.moved) {
     const selected = scene.get(selection.primaryId);
-    if (selected?.kind === "spring" && selection.handle === "end") attachSpringToNearestBody(selected, point);
+    let attached = false;
+    if (selected?.kind === "spring" && (selection.handle === "start" || selection.handle === "end")) attached = attachSpringEndpoint(selected, point, selection.handle);
     if (selected?.kind === "rope" && (selection.handle === "start" || selection.handle === "end")) {
-      attachRopeEndpoint(selected, point, selection.handle);
+      attached = attachRopeEndpoint(selected, point, selection.handle);
       routeRopeThroughNearestPulley(selected);
     }
+    if (attached) showAttachmentFeedback();
     const wasAttachedSolution = selection.handle === null && selected?.kind === "solution-template"
       && objects.find((object) => object.id === selection.dragOriginal?.parentId)?.kind === "task-card";
     if (wasAttachedSolution) detachSolutionFromTask(objects, selected?.id || "");
@@ -883,6 +913,7 @@ function handlePointerUp(event: PointerEvent) {
   }
 
   pointerStart = null;
+  if (attachmentFeedbackTimer === undefined) activeAttachmentId = null;
   canvas.style.cursor = "";
   snapGuides = [];
   selection.endDrag();
@@ -896,10 +927,27 @@ function render() {
   anchorForces();
   syncFormulaOverlay();
   syncTaskSolutionOverlay();
+  const selectedConnection = draftObject && ["spring", "rope"].includes(draftObject.kind)
+    ? draftObject
+    : scene.get(selection.primaryId);
+  const draggedEndpoint = draftObject && selectedConnection === draftObject
+    ? "end"
+    : pointerStart && (selection.handle === "start" || selection.handle === "end") ? selection.handle : undefined;
+  const endpointPoint = selectedConnection && draggedEndpoint === "start"
+    ? { x: finite(selectedConnection.x1), y: finite(selectedConnection.y1) }
+    : selectedConnection && draggedEndpoint === "end"
+      ? { x: finite(selectedConnection.x2), y: finite(selectedConnection.y2) }
+      : undefined;
+  const visibleAttachmentPoints = selectedConnection && ["spring", "rope"].includes(selectedConnection.kind)
+    ? connectionAttachmentPoints(selectedConnection, draggedEndpoint).filter((attachment) =>
+      activeAttachmentId === attachment.id || Boolean(endpointPoint && Math.hypot(attachment.point.x - endpointPoint.x, attachment.point.y - endpointPoint.y) <= 76))
+    : [];
   renderer.render({
     objects,
     selectedIds: new Set(selection.ids),
     hoveredObjectId,
+    attachmentPoints: visibleAttachmentPoints,
+    activeAttachmentId,
     draftObject: draftObject || placementPreview,
     selectionBox,
     snapGuides,
@@ -927,17 +975,38 @@ function anchorForces() {
   for (const spring of objects.filter((object) => object.kind === "spring" && object.targetId)) {
     const body = scene.get(spring.targetId);
     if (!scene.isBody(body)) { spring.targetId = undefined; continue; }
-    const anchor = body.kind === "block" && spring.targetAnchor ? blockAnchorPoint(body, spring.targetAnchor) : { x: finite(body.x), y: finite(body.y) };
+    const anchor = spring.targetAnchor ? bodyAnchorPoint(body, spring.targetAnchor) : { x: finite(body.x), y: finite(body.y) };
     spring.x2 = anchor.x;
     spring.y2 = anchor.y;
   }
+  for (const spring of objects.filter((object) => object.kind === "spring" && object.sourceFrameAnchor)) {
+    const frame = scene.frameOf(spring);
+    if (!frame) { spring.sourceFrameAnchor = undefined; continue; }
+    const anchor = frameAnchorPoint(frame, spring.sourceFrameAnchor!);
+    spring.x1 = anchor.x; spring.y1 = anchor.y;
+  }
   for (const rope of objects.filter((object) => object.kind === "rope")) {
+    const frame = scene.frameOf(rope);
     const source = scene.get(rope.sourceId);
     const target = scene.get(rope.targetId);
     if (rope.sourceId && !scene.isBody(source)) rope.sourceId = undefined;
-    else if (scene.isBody(source)) { rope.x1 = finite(source.x); rope.y1 = finite(source.y); }
+    else if (scene.isBody(source)) {
+      const anchor = rope.sourceAnchor ? bodyAnchorPoint(source, rope.sourceAnchor) : { x: finite(source.x), y: finite(source.y) };
+      rope.x1 = anchor.x; rope.y1 = anchor.y;
+    }
+    else if (rope.sourceFrameAnchor && frame) {
+      const anchor = frameAnchorPoint(frame, rope.sourceFrameAnchor);
+      rope.x1 = anchor.x; rope.y1 = anchor.y;
+    }
     if (rope.targetId && !scene.isBody(target)) rope.targetId = undefined;
-    else if (scene.isBody(target)) { rope.x2 = finite(target.x); rope.y2 = finite(target.y); }
+    else if (scene.isBody(target)) {
+      const anchor = rope.targetAnchor ? bodyAnchorPoint(target, rope.targetAnchor) : { x: finite(target.x), y: finite(target.y) };
+      rope.x2 = anchor.x; rope.y2 = anchor.y;
+    }
+    else if (rope.targetFrameAnchor && frame) {
+      const anchor = frameAnchorPoint(frame, rope.targetFrameAnchor);
+      rope.x2 = anchor.x; rope.y2 = anchor.y;
+    }
     if (rope.pulleyId && scene.get(rope.pulleyId)?.kind !== "pulley") rope.pulleyId = undefined;
   }
 }
@@ -1305,30 +1374,84 @@ function nearestBody(point: Point, frameId: string, maxDistance = 95) {
   return best;
 }
 
-function attachSpringToNearestBody(spring: BoardObject, point: Point) {
-  const body = nearestBody(point, spring.parentId || "", 120);
-  spring.targetId = body?.id;
-  if (body) {
-    spring.targetAnchor = body.kind === "block" ? nearestBlockAnchor(body, point) : undefined;
-    const anchor = body.kind === "block" && spring.targetAnchor ? blockAnchorPoint(body, spring.targetAnchor) : { x: finite(body.x), y: finite(body.y) };
-    spring.x2 = anchor.x;
-    spring.y2 = anchor.y;
-  } else spring.targetAnchor = undefined;
+function connectionAttachmentPoints(connection: BoardObject, endpoint?: "start" | "end"): AttachmentPoint[] {
+  const frame = scene.frameOf(connection) || (pendingAutoFrame?.id === connection.parentId ? pendingAutoFrame : undefined);
+  if (!frame) return [];
+  const bodies = objects.filter((object) => scene.isBody(object) && scene.belongsToFrame(object, frame.id));
+  const points = attachmentPoints(frame, bodies);
+  if (connection.kind === "rope") {
+    const otherBodyId = endpoint === "start" ? connection.targetId : endpoint === "end" ? connection.sourceId : undefined;
+    return otherBodyId ? points.filter((candidate) => candidate.ownerKind !== "body" || candidate.ownerId !== otherBodyId) : points;
+  }
+  if (connection.kind !== "spring") return points;
+  if (endpoint === "start") return points.filter((candidate) => candidate.ownerKind === "frame");
+  if (endpoint === "end") return points.filter((candidate) => candidate.ownerKind === "body");
+  return points;
+}
+
+function connectionDragPoint(connection: BoardObject, original: BoardObject, endpoint: "start" | "end", pointer: Point) {
+  const originalPoint = endpoint === "start"
+    ? { x: finite(original.x1), y: finite(original.y1) }
+    : { x: finite(original.x2), y: finite(original.y2) };
+  const candidates = connectionAttachmentPoints(connection, endpoint);
+  const originalCandidate = nearestAttachmentPoint(candidates, originalPoint, 7);
+  const storedAttachment = endpoint === "start"
+    ? connection.kind === "rope" ? Boolean(original.sourceId || original.sourceFrameAnchor) : Boolean(original.sourceFrameAnchor)
+    : Boolean(original.targetId || original.targetFrameAnchor);
+  if ((storedAttachment || originalCandidate) && Math.hypot(pointer.x - originalPoint.x, pointer.y - originalPoint.y) < 34) {
+    activeAttachmentId = originalCandidate?.id || null;
+    return { point: originalPoint, detached: false };
+  }
+  const candidate = nearestAttachmentPoint(candidates, pointer, 48);
+  if (candidate) activeAttachmentId = candidate.id;
+  return { point: candidate?.point || { x: snap(pointer.x), y: snap(pointer.y) }, detached: true };
+}
+
+function attachSpringEndpoint(spring: BoardObject, point: Point, endpoint: "start" | "end") {
+  const candidate = nearestAttachmentPoint(connectionAttachmentPoints(spring, endpoint), point, 58);
+  if (endpoint === "start") {
+    spring.sourceFrameAnchor = candidate?.ownerKind === "frame" ? candidate.anchor as FrameAnchor : undefined;
+    if (candidate?.ownerKind === "frame") { spring.x1 = candidate.point.x; spring.y1 = candidate.point.y; }
+  } else {
+    spring.targetId = candidate?.ownerKind === "body" ? candidate.ownerId : undefined;
+    spring.targetAnchor = candidate?.ownerKind === "body" ? candidate.anchor as BodyAnchor : undefined;
+    if (candidate?.ownerKind === "body") { spring.x2 = candidate.point.x; spring.y2 = candidate.point.y; }
+  }
+  if (candidate) activeAttachmentId = candidate.id;
   spring.restLength = Math.max(1, Math.hypot(finite(spring.x2) - finite(spring.x1), finite(spring.y2) - finite(spring.y1)));
+  return Boolean(candidate);
 }
 
 function attachRopeEndpoint(rope: BoardObject, point: Point, endpoint: "start" | "end") {
-  const body = nearestBody(point, rope.parentId || "", 120);
+  let candidate: AttachmentPoint | undefined = nearestAttachmentPoint(connectionAttachmentPoints(rope, endpoint), point, 58);
   const otherId = endpoint === "start" ? rope.targetId : rope.sourceId;
-  const attached = body?.id === otherId ? undefined : body;
+  if (candidate?.ownerKind === "body" && candidate.ownerId === otherId) candidate = undefined;
   if (endpoint === "start") {
-    rope.sourceId = attached?.id;
-    if (attached) { rope.x1 = finite(attached.x); rope.y1 = finite(attached.y); }
+    rope.sourceId = candidate?.ownerKind === "body" ? candidate.ownerId : undefined;
+    rope.sourceAnchor = candidate?.ownerKind === "body" ? candidate.anchor as BodyAnchor : undefined;
+    rope.sourceFrameAnchor = candidate?.ownerKind === "frame" ? candidate.anchor as FrameAnchor : undefined;
+    if (candidate) { rope.x1 = candidate.point.x; rope.y1 = candidate.point.y; }
   } else {
-    rope.targetId = attached?.id;
-    if (attached) { rope.x2 = finite(attached.x); rope.y2 = finite(attached.y); }
+    rope.targetId = candidate?.ownerKind === "body" ? candidate.ownerId : undefined;
+    rope.targetAnchor = candidate?.ownerKind === "body" ? candidate.anchor as BodyAnchor : undefined;
+    rope.targetFrameAnchor = candidate?.ownerKind === "frame" ? candidate.anchor as FrameAnchor : undefined;
+    if (candidate) { rope.x2 = candidate.point.x; rope.y2 = candidate.point.y; }
   }
+  activeAttachmentId = candidate?.id || null;
   rope.restLength = Math.max(1, Math.hypot(finite(rope.x2) - finite(rope.x1), finite(rope.y2) - finite(rope.y1)));
+  return Boolean(candidate);
+}
+
+function showAttachmentFeedback() {
+  showToast("Крепление зафиксировано");
+  navigator.vibrate?.(12);
+  if (attachmentFeedbackTimer !== undefined) window.clearTimeout(attachmentFeedbackTimer);
+  render();
+  attachmentFeedbackTimer = window.setTimeout(() => {
+    activeAttachmentId = null;
+    attachmentFeedbackTimer = undefined;
+    render();
+  }, 360);
 }
 
 function routeRopeThroughNearestPulley(rope: BoardObject) {
@@ -1778,7 +1901,10 @@ function normalizeObjects(value: unknown): BoardObject[] {
       forceRole: source.kind === "vector" && source.forceRole === "gravity" ? "gravity" : source.kind === "vector" ? forceRoleForLabel(typeof source.label === "string" ? source.label : undefined) : undefined,
       sourceId: typeof source.sourceId === "string" ? source.sourceId.slice(0, 64) : undefined,
       targetId: typeof source.targetId === "string" ? source.targetId.slice(0, 64) : undefined,
+      sourceAnchor: isBodyAnchor(source.sourceAnchor) ? source.sourceAnchor : undefined,
       targetAnchor: isBodyAnchor(source.targetAnchor) ? source.targetAnchor : undefined,
+      sourceFrameAnchor: isFrameAnchor(source.sourceFrameAnchor) ? source.sourceFrameAnchor : undefined,
+      targetFrameAnchor: isFrameAnchor(source.targetFrameAnchor) ? source.targetFrameAnchor : undefined,
       pulleyId: typeof source.pulleyId === "string" ? source.pulleyId.slice(0, 64) : undefined,
       movable: source.movable === true,
       gravityEnabled: source.kind === "frame" && source.gravityEnabled === true,
@@ -1802,6 +1928,10 @@ function normalizeObjects(value: unknown): BoardObject[] {
 
 function isBodyAnchor(value: unknown): value is BodyAnchor {
   return typeof value === "string" && ["left", "right", "top", "bottom", "top-left", "top-right", "bottom-left", "bottom-right"].includes(value);
+}
+
+function isFrameAnchor(value: unknown): value is FrameAnchor {
+  return typeof value === "string" && ["top-left", "top", "top-right", "left-top", "left", "left-bottom", "right-top", "right", "right-bottom", "bottom-left", "bottom", "bottom-right"].includes(value);
 }
 
 function connectToRoom(room: string, creating = false) {

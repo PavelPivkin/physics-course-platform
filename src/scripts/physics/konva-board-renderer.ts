@@ -1,4 +1,5 @@
 import Konva from "konva";
+import type { AttachmentPoint } from "./diagram-geometry.ts";
 import { createPhysicsEntity, type BoardObject, type BodyTelemetry, type Bounds, type ComputedForceVector, type Point } from "./model";
 import type { SelectionHandle } from "./selection-controller.ts";
 import type { SnapGuide } from "./snap-controller";
@@ -8,6 +9,8 @@ export type BoardRenderState = {
   objects: BoardObject[];
   selectedIds: Set<string>;
   hoveredObjectId: string | null;
+  attachmentPoints: AttachmentPoint[];
+  activeAttachmentId: string | null;
   draftObject: BoardObject | null;
   selectionBox: { start: Point; end: Point } | null;
   snapGuides: SnapGuide[];
@@ -111,6 +114,7 @@ export class KonvaBoardRenderer {
     if (state.selectionBox) this.overlay.add(this.marqueeNode(state.selectionBox));
     this.drawTrail(state.localTrail, PALETTE.blue);
     this.drawTrail(state.remoteTrail, PALETTE.orange);
+    for (const attachment of state.attachmentPoints) this.overlay.add(this.attachmentPointNode(attachment, attachment.id === state.activeAttachmentId));
     for (const body of state.objects.filter((object) => object.kind === "block" || object.kind === "ball")) this.overlay.add(this.centerOfMassNode(body));
     if (state.draftObject?.kind === "block" || state.draftObject?.kind === "ball") this.overlay.add(this.centerOfMassNode(state.draftObject));
     if (state.localCursor) this.overlay.add(this.cursorNode(state.localCursor, "указка", PALETTE.blue));
@@ -624,6 +628,20 @@ export class KonvaBoardRenderer {
       fill: PALETTE.orange,
       stroke: PALETTE.navy,
       strokeWidth: 1.5,
+      listening: false,
+    });
+  }
+
+  private attachmentPointNode(attachment: AttachmentPoint, active: boolean) {
+    return new Konva.Circle({
+      x: attachment.point.x,
+      y: attachment.point.y,
+      radius: active ? 5.5 : 3.5,
+      fill: active ? "#78d6ad" : "#c7d8f6",
+      strokeWidth: 0,
+      shadowColor: active ? "#2f8d69" : "#071525",
+      shadowBlur: active ? 7 : 3,
+      shadowOpacity: active ? .34 : .14,
       listening: false,
     });
   }
