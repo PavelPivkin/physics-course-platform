@@ -469,6 +469,7 @@
   white-space: nowrap;
 }
 .canvas-formula.is-selected { border-color: var(--orange); background: rgb(255 64 28 / 8%); }
+.canvas-vector-label { position: absolute; color: #f8fbff; font-size: 1.55rem; line-height: 1; white-space: nowrap; transform: translate(-50%, -50%); }
 
 .task-solution-overlay {
   position: absolute;

@@ -1,5 +1,6 @@
 import { estimateFormulaSize } from "./formula-model.ts";
 import { normalizeTaskSolutionLayout, type TaskSolutionData, type TaskSolutionLayout } from "./task-solution-model.ts";
+import type { BodyAnchor } from "./diagram-geometry.ts";
 
 export type Point = { x: number; y: number };
 export type Bounds = { left: number; top: number; right: number; bottom: number };
@@ -43,6 +44,7 @@ export type BoardObject = {
   restLength?: number;
   sourceId?: string;
   targetId?: string;
+  targetAnchor?: BodyAnchor;
   pulleyId?: string;
   movable?: boolean;
   temperature?: number;

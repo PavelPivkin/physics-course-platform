@@ -23,6 +23,7 @@ test("демо-задача о трении содержит подсказки 
   const diagramFrame = objects.find((object) => object.kind === "frame" && object.parentId === template.id);
   assert.ok(diagramFrame);
   assert.ok(objects.some((object) => object.kind === "axes" && object.parentId === diagramFrame.id));
+  assert.equal(objects.find((object) => object.kind === "spring" && object.parentId === diagramFrame.id)?.targetAnchor, "right");
   assert.equal(objects.find((object) => object.id === template.parentId)?.kind, "task-card");
 
   for (const row of data.givenRows) {

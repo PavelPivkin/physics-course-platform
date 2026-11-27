@@ -387,8 +387,7 @@ export class KonvaBoardRenderer {
     if (object.kind === "vector" || object.kind === "rope") {
       const x1 = finite(object.x1), y1 = finite(object.y1), x2 = finite(object.x2), y2 = finite(object.y2);
       if (object.kind === "vector") {
-        group.add(new Konva.Arrow({ points: [x1, y1, x2, y2], stroke: PALETTE.white, fill: PALETTE.white, strokeWidth: 5, pointerLength: 15, pointerWidth: 13, hitStrokeWidth: 24 }));
-        group.add(new Konva.Text({ x: x2 - 110, y: y2 - 48, width: 220, align: "center", text: `${object.label || "F"}${formatForce(object.force)}`, fill: PALETTE.white, fontFamily: "Georgia", fontStyle: "italic", fontSize: 26, listening: false }));
+        group.add(new Konva.Arrow({ points: [x1, y1, x2, y2], stroke: PALETTE.white, fill: PALETTE.white, strokeWidth: 3.75, pointerLength: 15, pointerWidth: 9.75, hitStrokeWidth: 24 }));
         if (selected) group.add(this.handle(x2, y2, "end"));
       } else {
         const pulley = this.objectLookup.get(object.pulleyId || "");
@@ -564,18 +563,6 @@ export class KonvaBoardRenderer {
       pointerWidth: 11,
       listening: false,
     }));
-    group.add(new Konva.Text({
-      x: end.x - 70,
-      y: end.y - 30,
-      width: 140,
-      align: "center",
-      text: `${force.kind === "normal" ? "N" : "Fтр"} = ${formatNumber(force.magnitude)} Н · расч.`,
-      fill: PALETTE.white,
-      fontFamily: "Georgia",
-      fontStyle: "italic",
-      fontSize: 17,
-      listening: false,
-    }));
     return group;
   }
 
@@ -594,7 +581,6 @@ export class KonvaBoardRenderer {
       const length = Math.min(115, 24 + magnitude * vector.scale);
       const end = { x: start.x + direction.x * length, y: start.y + direction.y * length };
       group.add(new Konva.Arrow({ points: [start.x, start.y, end.x, end.y], stroke: PALETTE.white, fill: PALETTE.white, strokeWidth: 3, dash: vector.dash, pointerLength: 11, pointerWidth: 9, opacity: vector.opacity, listening: false }));
-      group.add(new Konva.Text({ x: end.x - 18, y: end.y - 20, width: 36, align: "center", text: vector.label, fill: PALETTE.white, fontFamily: "Georgia", fontStyle: "italic", fontSize: 15, opacity: vector.opacity, listening: false }));
     }
     const body = this.objectLookup.get(telemetry.bodyId);
     const panelY = telemetry.origin.y - this.telemetryHalfHeight(body) - 72;
@@ -602,7 +588,8 @@ export class KonvaBoardRenderer {
     panel.add(new Konva.Rect({ width: 184, height: 62, cornerRadius: 7, fill: "rgba(11,30,51,.82)", stroke: PALETTE.white, strokeWidth: 1 }));
     vectors.forEach((vector, index) => {
       const magnitude = Math.hypot(vector.value.x, vector.value.y);
-      panel.add(new Konva.Text({ x: 8, y: 6 + index * 18, width: 168, align: "left", text: `${vector.label} = ${formatNumber(magnitude)} ${vector.unit}`, fill: PALETTE.white, fontFamily: "Georgia", fontStyle: "italic", fontSize: 14, listening: false }));
+      const quantity = vector.label === "v" ? "Скорость" : vector.label === "a" ? "Ускорение" : "Результирующая";
+      panel.add(new Konva.Text({ x: 8, y: 6 + index * 18, width: 168, align: "left", text: `${quantity}: ${formatNumber(magnitude)} ${vector.unit}`, fill: PALETTE.white, fontFamily: "Rubik", fontSize: 12, listening: false }));
     });
     group.add(panel);
     return group;
@@ -647,11 +634,6 @@ function normalizeBounds(a: Point, b: Point): Bounds {
 function springPoints(x1: number, y1: number, x2: number, y2: number) {
   const length = Math.hypot(x2 - x1, y2 - y1) || 1, ux = (x2 - x1) / length, uy = (y2 - y1) / length, px = -uy, py = ux;
   return [{ x: x1, y: y1 }, ...Array.from({ length: 10 }, (_, i) => ({ x: x1 + ux * (20 + i * ((length - 40) / 9)) + px * (i % 2 ? 14 : -14), y: y1 + uy * (20 + i * ((length - 40) / 9)) + py * (i % 2 ? 14 : -14) })), { x: x2, y: y2 }].flatMap((point) => [point.x, point.y]);
-}
-
-function formatForce(force?: number) {
-  if (!force) return "";
-  return ` · ${force >= 1_000_000 ? `${force / 1_000_000} МН` : force >= 1_000 ? `${force / 1_000} кН` : `${force} Н`}`;
 }
 
 function formatNumber(value: number) {

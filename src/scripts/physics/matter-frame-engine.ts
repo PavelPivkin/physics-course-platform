@@ -19,7 +19,7 @@ export class MatterFrameEngine {
   private readonly bodies = new Map<string, Matter.Body>();
   private readonly lastPositions = new Map<string, { x: number; y: number }>();
   private readonly lastVelocities = new Map<string, Point>();
-  private readonly springs: Array<{ target: Matter.Body; anchor: Matter.Vector; restLength: number; stiffness: number }> = [];
+  private readonly springs: Array<{ target: Matter.Body; anchor: Matter.Vector; attachmentOffset: Matter.Vector; restLength: number; stiffness: number }> = [];
   private readonly routedRopes: Array<{
     source?: Matter.Body;
     target?: Matter.Body;
@@ -142,9 +142,12 @@ export class MatterFrameEngine {
       const target = (spring.targetId && this.bodies.get(spring.targetId)) || [...this.bodies.values()].sort((a, b) => Matter.Vector.magnitude(Matter.Vector.sub(a.position, end)) - Matter.Vector.magnitude(Matter.Vector.sub(b.position, end)))[0];
       if (!target || Matter.Vector.magnitude(Matter.Vector.sub(target.position, end)) > 100) continue;
       const anchor = { x: value(spring.x1), y: value(spring.y1) };
+      const worldOffset = Matter.Vector.sub(end, target.position);
+      const attachmentOffset = Matter.Vector.rotate(worldOffset, -target.angle);
       this.springs.push({
         target,
         anchor,
+        attachmentOffset,
         restLength: Math.max(value(spring.restLength, Math.hypot(end.x - anchor.x, end.y - anchor.y)), 1),
         stiffness: Math.max(value(spring.stiffness, 20), 0),
       });
@@ -202,13 +205,14 @@ export class MatterFrameEngine {
 
   private applySpringForces() {
     for (const spring of this.springs) {
-      const delta = Matter.Vector.sub(spring.target.position, spring.anchor);
+      const attachment = Matter.Vector.add(spring.target.position, Matter.Vector.rotate(spring.attachmentOffset, spring.target.angle));
+      const delta = Matter.Vector.sub(attachment, spring.anchor);
       const length = Matter.Vector.magnitude(delta);
       if (length <= this.epsilon) continue;
       const extensionMeters = (length - spring.restLength) / PHYSICS_PIXELS_PER_METER;
       const forceNewtons = -spring.stiffness * extensionMeters;
       const forceScale = forceNewtons * MATTER_FORCE_PER_NEWTON / length;
-      Matter.Body.applyForce(spring.target, spring.target.position, Matter.Vector.mult(delta, forceScale));
+      Matter.Body.applyForce(spring.target, attachment, Matter.Vector.mult(delta, forceScale));
     }
   }
 

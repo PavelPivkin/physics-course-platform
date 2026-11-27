@@ -2,6 +2,7 @@ import { KonvaBoardRenderer } from "./physics/konva-board-renderer";
 import { CollaborationController } from "./physics/collaboration-controller";
 import { BOARD_SETTINGS_KEY, normalizeBoardSettings, physicsEpsilonForLevel, physicsEpsilonLevel, snapVectorEnd } from "./physics/board-settings";
 import { FixedStepClock, PHYSICS_STEP_MS } from "./physics/fixed-step-clock";
+import { blockAnchorPoint, nearestBlockAnchor, type BodyAnchor } from "./physics/diagram-geometry";
 import { capabilityForTool, parseBoardEmbedConfig, type BoardEmbedCapability } from "./physics/embed-config";
 import { MAX_FORMULA_SOURCE_LENGTH, normalizeFormulaSource } from "./physics/formula-model";
 import { FormulaOverlay, renderFormula } from "./physics/formula-overlay";
@@ -734,6 +735,7 @@ function handlePointerMove(event: PointerEvent) {
         } else {
           object.x2 = snap(point.x); object.y2 = snap(point.y);
           if (object.kind === "spring" || object.kind === "rope") object.targetId = undefined;
+          if (object.kind === "spring") object.targetAnchor = undefined;
         }
       } else if (object && selection.handle === "start" && ["spring", "rope"].includes(object.kind)) {
         object.x1 = snap(point.x); object.y1 = snap(point.y);
@@ -903,8 +905,9 @@ function anchorForces() {
   for (const spring of objects.filter((object) => object.kind === "spring" && object.targetId)) {
     const body = scene.get(spring.targetId);
     if (!scene.isBody(body)) { spring.targetId = undefined; continue; }
-    spring.x2 = finite(body.x);
-    spring.y2 = finite(body.y);
+    const anchor = body.kind === "block" && spring.targetAnchor ? blockAnchorPoint(body, spring.targetAnchor) : { x: finite(body.x), y: finite(body.y) };
+    spring.x2 = anchor.x;
+    spring.y2 = anchor.y;
   }
   for (const rope of objects.filter((object) => object.kind === "rope")) {
     const source = scene.get(rope.sourceId);
@@ -1260,7 +1263,10 @@ function nearestBody(point: Point, frameId: string, maxDistance = 95) {
   let best: BoardObject | undefined; let distance = maxDistance;
   for (const object of objects) {
     if (!["block", "ball"].includes(object.kind) || object.parentId !== frameId) continue;
-    const next = Math.hypot(finite(object.x) - point.x, finite(object.y) - point.y);
+    const bounds = scene.entity(object).bounds();
+    const dx = Math.max(bounds.left - point.x, 0, point.x - bounds.right);
+    const dy = Math.max(bounds.top - point.y, 0, point.y - bounds.bottom);
+    const next = Math.hypot(dx, dy);
     if (next < distance) { best = object; distance = next; }
   }
   return best;
@@ -1270,9 +1276,11 @@ function attachSpringToNearestBody(spring: BoardObject, point: Point) {
   const body = nearestBody(point, spring.parentId || "", 120);
   spring.targetId = body?.id;
   if (body) {
-    spring.x2 = finite(body.x);
-    spring.y2 = finite(body.y);
-  }
+    spring.targetAnchor = body.kind === "block" ? nearestBlockAnchor(body, point) : undefined;
+    const anchor = body.kind === "block" && spring.targetAnchor ? blockAnchorPoint(body, spring.targetAnchor) : { x: finite(body.x), y: finite(body.y) };
+    spring.x2 = anchor.x;
+    spring.y2 = anchor.y;
+  } else spring.targetAnchor = undefined;
   spring.restLength = Math.max(1, Math.hypot(finite(spring.x2) - finite(spring.x1), finite(spring.y2) - finite(spring.y1)));
 }
 
@@ -1540,7 +1548,7 @@ async function importBoardJson() {
 }
 
 function syncFormulaOverlay() {
-  formulaOverlay.render(objects, selection.ids, renderer.cameraTransform);
+  formulaOverlay.render(objects, selection.ids, renderer.cameraTransform, matterEngine?.computedForces() || [], matterEngine?.motionTelemetry() || []);
 }
 
 function syncTaskSolutionOverlay() {
@@ -1736,6 +1744,7 @@ function normalizeObjects(value: unknown): BoardObject[] {
       forceRole: source.kind === "vector" && source.forceRole === "gravity" ? "gravity" : source.kind === "vector" ? forceRoleForLabel(typeof source.label === "string" ? source.label : undefined) : undefined,
       sourceId: typeof source.sourceId === "string" ? source.sourceId.slice(0, 64) : undefined,
       targetId: typeof source.targetId === "string" ? source.targetId.slice(0, 64) : undefined,
+      targetAnchor: isBodyAnchor(source.targetAnchor) ? source.targetAnchor : undefined,
       pulleyId: typeof source.pulleyId === "string" ? source.pulleyId.slice(0, 64) : undefined,
       movable: source.movable === true,
       solution: source.kind === "solution-template" ? normalizeTaskSolutionData(source.solution) : undefined,
@@ -1754,6 +1763,10 @@ function normalizeObjects(value: unknown): BoardObject[] {
     }
     return [object];
   });
+}
+
+function isBodyAnchor(value: unknown): value is BodyAnchor {
+  return typeof value === "string" && ["left", "right", "top", "bottom", "top-left", "top-right", "bottom-left", "bottom-right"].includes(value);
 }
 
 function connectToRoom(room: string, creating = false) {
