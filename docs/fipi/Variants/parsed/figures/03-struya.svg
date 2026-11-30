@@ -1,0 +1,19 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 680 400" role="img">
+  <title>Шарик у струи воды</title>
+  <rect width="680" height="400" fill="#FFFFFF"/>
+  <defs>
+    <marker id="arr" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse">
+      <path d="M 0 1.2 L 9 5 L 0 8.8 Z" fill="#FF401C"/>
+    </marker>
+  </defs>
+  <path d="M470 36 h70 v28 h-18 l8 16 h-50 l8-16 h-18 z" fill="#FFFFFF" stroke="#0B1E33" stroke-width="2.5"/>
+  <path d="M498 80 v18" stroke="#0B1E33" stroke-width="2.5"/>
+  <path d="M470 98 C470 150 455 190 430 230 C400 280 360 320 330 350" fill="none" stroke="#639BF2" stroke-width="8" stroke-linecap="round"/>
+  <path d="M486 98 C470 160 430 210 385 260 C350 300 325 335 310 358" fill="none" stroke="#639BF2" stroke-width="3" stroke-linecap="round" opacity="0.7"/>
+  <ellipse cx="168" cy="210" rx="78" ry="92" fill="#FFFFFF" stroke="#0B1E33" stroke-width="2.5"/>
+  <path d="M168 302 C168 330 190 348 210 360" fill="none" stroke="#0B1E33" stroke-width="2"/>
+  <path d="M250 168 C310 150 360 175 400 210" fill="none" stroke="#FF401C" stroke-width="2.5" marker-end="url(#arr)"/>
+  <text x="168" y="214" text-anchor="middle" fill="#0B1E33" font-family="Rubik, system-ui, sans-serif" font-size="20" font-weight="300">шарик</text>
+  <text x="520" y="250" fill="#3D72B8" font-family="Rubik, system-ui, sans-serif" font-size="20" font-weight="300">струя воды</text>
+  <text x="300" y="150" fill="#D93616" font-family="Rubik, system-ui, sans-serif" font-size="18" font-weight="300">притягивается</text>
+</svg>

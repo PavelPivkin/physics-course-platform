@@ -1,0 +1,24 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 760 400" role="img">
+  <title>Установка для плотности цилиндра</title>
+  <rect width="760" height="400" fill="#FFFFFF"/>
+  <text x="180" y="36" text-anchor="middle" fill="#0B1E33" font-family="Rubik, system-ui, sans-serif" font-size="18" font-weight="300">масса</text>
+  <text x="540" y="36" text-anchor="middle" fill="#0B1E33" font-family="Rubik, system-ui, sans-serif" font-size="18" font-weight="300">объём</text>
+  <path d="M80 240 H280" stroke="#0B1E33" stroke-width="3"/>
+  <path d="M180 240 V280" stroke="#0B1E33" stroke-width="2.5"/>
+  <path d="M150 280 H210" stroke="#0B1E33" stroke-width="3"/>
+  <path d="M120 300 H240 L220 332 H140 Z" fill="#FFFFFF" stroke="#0B1E33" stroke-width="2"/>
+  <rect x="155" y="188" width="50" height="52" fill="#FFFFFF" stroke="#FF401C" stroke-width="2.5"/>
+  <ellipse cx="180" cy="188" rx="25" ry="8" fill="#FFFFFF" stroke="#FF401C" stroke-width="2.5"/>
+  <rect x="470" y="110" width="70" height="220" fill="#639BF2" opacity="0.15" stroke="#0B1E33" stroke-width="2.5"/>
+  <line x1="470" y1="190" x2="560" y2="190" stroke="#639BF2" stroke-width="2"/>
+  <rect x="488" y="140" width="34" height="120" fill="#FFFFFF" stroke="#FF401C" stroke-width="2.5"/>
+  <ellipse cx="505" cy="140" rx="17" ry="6" fill="#FFFFFF" stroke="#FF401C" stroke-width="2.5"/>
+  <g fill="#3D72B8" font-family="Rubik, system-ui, sans-serif" font-size="14" font-weight="300">
+    <text x="448" y="194">V</text>
+    <text x="578" y="154">40</text>
+    <text x="578" y="194">30</text>
+    <text x="578" y="234">20</text>
+    <text x="578" y="274">10</text>
+  </g>
+  <text x="380" y="376" text-anchor="middle" fill="#214485" font-family="Rubik, system-ui, sans-serif" font-size="16" font-weight="300">авторская схема: в варианте этого рисунка нет</text>
+</svg>

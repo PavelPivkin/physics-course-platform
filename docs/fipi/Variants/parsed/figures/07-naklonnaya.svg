@@ -1,0 +1,32 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 700 460" role="img">
+  <title>Груз на наклонной плоскости</title>
+  <rect width="700" height="460" fill="#FFFFFF"/>
+  <defs>
+    <marker id="a-main" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse">
+      <path d="M 0 1.2 L 9 5 L 0 8.8 Z" fill="#0B1E33"/>
+    </marker>
+    <marker id="a-hot" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse">
+      <path d="M 0 1.2 L 9 5 L 0 8.8 Z" fill="#FF401C"/>
+    </marker>
+    <marker id="a-blue" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse">
+      <path d="M 0 1.2 L 9 5 L 0 8.8 Z" fill="#639BF2"/>
+    </marker>
+  </defs>
+  <path d="M90 360 L530 150 L530 360 Z" fill="none" stroke="#0B1E33" stroke-width="2.5" stroke-linejoin="round"/>
+  <line x1="548" y1="150" x2="548" y2="360" stroke="#D93616" stroke-width="2"/>
+  <line x1="540" y1="150" x2="556" y2="150" stroke="#D93616" stroke-width="2"/>
+  <line x1="540" y1="360" x2="556" y2="360" stroke="#D93616" stroke-width="2"/>
+  <text x="566" y="262" fill="#D93616" font-family="Rubik, system-ui, sans-serif" font-size="22" font-weight="300">h</text>
+  <text x="150" y="330" fill="#3D72B8" font-family="Rubik, system-ui, sans-serif" font-size="22" font-weight="300">ℓ</text>
+  <g transform="translate(293 263) rotate(-25.5)">
+    <rect x="-34" y="-36" width="68" height="36" fill="#FFFFFF" stroke="#0B1E33" stroke-width="2.5"/>
+  </g>
+  <line x1="293" y1="245" x2="365" y2="211" stroke="#FF401C" stroke-width="2.5" marker-end="url(#a-hot)"/>
+  <line x1="293" y1="245" x2="230" y2="275" stroke="#639BF2" stroke-width="2.5" marker-end="url(#a-blue)"/>
+  <line x1="293" y1="245" x2="254" y2="164" stroke="#639BF2" stroke-width="2.5" marker-end="url(#a-blue)"/>
+  <line x1="293" y1="245" x2="293" y2="335" stroke="#0B1E33" stroke-width="2.5" marker-end="url(#a-main)"/>
+  <text x="372" y="204" fill="#D93616" font-family="Rubik, system-ui, sans-serif" font-size="18" font-weight="300">F тяги</text>
+  <text x="156" y="292" fill="#3D72B8" font-family="Rubik, system-ui, sans-serif" font-size="18" font-weight="300">F тр</text>
+  <text x="196" y="158" fill="#3D72B8" font-family="Rubik, system-ui, sans-serif" font-size="18" font-weight="300">F упр</text>
+  <text x="302" y="354" fill="#0B1E33" font-family="Rubik, system-ui, sans-serif" font-size="18" font-weight="300">mg</text>
+</svg>

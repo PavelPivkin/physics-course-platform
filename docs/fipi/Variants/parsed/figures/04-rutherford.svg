@@ -1,0 +1,31 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 760 460" role="img">
+  <title>Схема опыта Резерфорда</title>
+  <rect width="760" height="460" fill="#FFFFFF"/>
+  <defs>
+    <marker id="ray" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse">
+      <path d="M 0 1.5 L 9 5 L 0 8.5 Z" fill="#639BF2"/>
+    </marker>
+  </defs>
+  <path d="M250 70 A210 210 0 0 1 250 390" fill="none" stroke="#214485" stroke-width="10"/>
+  <rect x="300" y="175" width="18" height="110" fill="#214485" opacity="0.2" stroke="#0B1E33" stroke-width="2"/>
+  <text x="309" y="160" text-anchor="middle" fill="#0B1E33" font-family="Rubik, system-ui, sans-serif" font-size="18" font-weight="300">фольга</text>
+  <rect x="70" y="300" width="90" height="70" fill="#FFFFFF" stroke="#0B1E33" stroke-width="2.5"/>
+  <circle cx="115" cy="335" r="16" fill="none" stroke="#D93616" stroke-width="2"/>
+  <path d="M115 323 v24 M103 335 h24" stroke="#D93616" stroke-width="2"/>
+  <text x="115" y="392" text-anchor="middle" fill="#0B1E33" font-family="Rubik, system-ui, sans-serif" font-size="16" font-weight="300">свинцовый</text>
+  <text x="115" y="412" text-anchor="middle" fill="#0B1E33" font-family="Rubik, system-ui, sans-serif" font-size="16" font-weight="300">контейнер</text>
+  <path d="M160 330 L300 230" fill="none" stroke="#639BF2" stroke-width="2" marker-end="url(#ray)"/>
+  <path d="M318 200 L470 90" fill="none" stroke="#639BF2" stroke-width="2" marker-end="url(#ray)"/>
+  <path d="M318 215 L500 150" fill="none" stroke="#639BF2" stroke-width="2" marker-end="url(#ray)"/>
+  <path d="M318 230 L520 220" fill="none" stroke="#639BF2" stroke-width="2.5" marker-end="url(#ray)"/>
+  <path d="M318 245 L500 300" fill="none" stroke="#639BF2" stroke-width="2" marker-end="url(#ray)"/>
+  <path d="M318 255 L430 360" fill="none" stroke="#FF401C" stroke-width="2.5" marker-end="url(#ray)"/>
+  <path d="M300 250 L180 300" fill="none" stroke="#FF401C" stroke-width="2" marker-end="url(#ray)"/>
+  <text x="455" y="268" fill="#D93616" font-family="Rubik, system-ui, sans-serif" font-size="18" font-weight="300">φ</text>
+  <text x="560" y="120" fill="#3D72B8" font-family="Rubik, system-ui, sans-serif" font-size="18" font-weight="300">экран</text>
+  <g transform="translate(560 300) rotate(-30)">
+    <rect x="0" y="-16" width="90" height="32" rx="16" fill="#FFFFFF" stroke="#0B1E33" stroke-width="2.5"/>
+    <circle cx="78" cy="0" r="8" fill="none" stroke="#0B1E33" stroke-width="2"/>
+  </g>
+  <text x="610" y="360" text-anchor="middle" fill="#0B1E33" font-family="Rubik, system-ui, sans-serif" font-size="16" font-weight="300">микроскоп</text>
+</svg>

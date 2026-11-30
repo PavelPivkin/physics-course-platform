@@ -1,0 +1,35 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 640 460" role="img">
+  <title>Маятник в положениях А, 0, В и Б</title>
+  <rect width="640" height="460" fill="#FFFFFF"/>
+  <line x1="220" y1="36" x2="420" y2="36" stroke="#0B1E33" stroke-width="3"/>
+  <g stroke="#0B1E33" stroke-width="2">
+    <line x1="236" y1="36" x2="248" y2="24"/>
+    <line x1="256" y1="36" x2="268" y2="24"/>
+    <line x1="276" y1="36" x2="288" y2="24"/>
+    <line x1="296" y1="36" x2="308" y2="24"/>
+    <line x1="316" y1="36" x2="328" y2="24"/>
+    <line x1="336" y1="36" x2="348" y2="24"/>
+    <line x1="356" y1="36" x2="368" y2="24"/>
+    <line x1="376" y1="36" x2="388" y2="24"/>
+  </g>
+  <path d="M127 270 A300 300 0 0 0 513 270" fill="none" stroke="#214485" stroke-width="1.5" stroke-dasharray="6 6"/>
+  <g stroke="#214485" stroke-width="1.5">
+    <line x1="320" y1="40" x2="127" y2="270"/>
+    <line x1="320" y1="40" x2="423" y2="322"/>
+    <line x1="320" y1="40" x2="513" y2="270"/>
+  </g>
+  <line x1="320" y1="40" x2="320" y2="340" stroke="#0B1E33" stroke-width="2.5"/>
+  <g fill="#0B1E33">
+    <circle cx="127" cy="270" r="16"/>
+    <circle cx="320" cy="340" r="16"/>
+    <circle cx="423" cy="322" r="16"/>
+    <circle cx="513" cy="270" r="16"/>
+  </g>
+  <g fill="#D93616" font-family="Rubik, system-ui, sans-serif" font-size="22" font-weight="300" text-anchor="middle">
+    <text x="127" y="248">А</text>
+    <text x="320" y="386">0</text>
+    <text x="455" y="286">В</text>
+    <text x="513" y="248">Б</text>
+  </g>
+  <text x="236" y="160" fill="#3D72B8" font-family="Rubik, system-ui, sans-serif" font-size="22" font-weight="300">ℓ</text>
+</svg>

@@ -1,0 +1,13 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 520 320" role="img">
+  <title>Бруски на наклонной направляющей</title>
+  <rect width="520" height="320" fill="#FFFFFF"/>
+  <path d="M60 250 L420 80 L420 250" fill="none" stroke="#0B1E33" stroke-width="3" stroke-linejoin="round"/>
+  <g transform="translate(230 158) rotate(-28)">
+    <rect x="-36" y="-32" width="72" height="32" fill="#FFFFFF" stroke="#0B1E33" stroke-width="2.5"/>
+    <line x1="-18" y1="-32" x2="-18" y2="0" stroke="#214485" stroke-width="1.5"/>
+    <line x1="0" y1="-32" x2="0" y2="0" stroke="#214485" stroke-width="1.5"/>
+    <line x1="18" y1="-32" x2="18" y2="0" stroke="#214485" stroke-width="1.5"/>
+  </g>
+  <path d="M420 250 A70 70 0 0 0 382 214" fill="none" stroke="#FF401C" stroke-width="2"/>
+  <text x="392" y="246" fill="#D93616" font-family="Rubik, system-ui, sans-serif" font-size="22" font-weight="300">α</text>
+</svg>

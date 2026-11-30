@@ -1,0 +1,19 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 560 420" role="img">
+  <title>Виток A с ключом и виток B</title>
+  <rect width="560" height="420" fill="#FFFFFF"/>
+  <circle cx="210" cy="150" r="72" fill="#FFFFFF" stroke="#0B1E33" stroke-width="3"/>
+  <text x="210" y="158" text-anchor="middle" fill="#3D72B8" font-family="Rubik, system-ui, sans-serif" font-size="22" font-weight="300">B</text>
+  <text x="300" y="112" fill="#D93616" font-family="Rubik, system-ui, sans-serif" font-size="22" font-weight="300">A</text>
+  <path d="M210 222 V270 H148" fill="none" stroke="#0B1E33" stroke-width="2.5"/>
+  <path d="M282 150 H320" fill="none" stroke="#0B1E33" stroke-width="2.5"/>
+  <path d="M390 150 H470 V290 H186" fill="none" stroke="#0B1E33" stroke-width="2.5"/>
+  <circle cx="320" cy="150" r="3.5" fill="#0B1E33"/>
+  <circle cx="390" cy="150" r="3.5" fill="#0B1E33"/>
+  <line x1="320" y1="138" x2="362" y2="150" stroke="#0B1E33" stroke-width="2.5"/>
+  <line x1="362" y1="136" x2="362" y2="164" stroke="#0B1E33" stroke-width="2.5"/>
+  <line x1="156" y1="258" x2="156" y2="302" stroke="#0B1E33" stroke-width="3"/>
+  <line x1="176" y1="268" x2="176" y2="292" stroke="#0B1E33" stroke-width="2.5"/>
+  <text x="132" y="248" fill="#D93616" font-family="Rubik, system-ui, sans-serif" font-size="18" font-weight="300">+</text>
+  <text x="182" y="248" fill="#D93616" font-family="Rubik, system-ui, sans-serif" font-size="18" font-weight="300">−</text>
+  <text x="318" y="124" fill="#0B1E33" font-family="Rubik, system-ui, sans-serif" font-size="16" font-weight="300">ключ разомкнут</text>
+</svg>

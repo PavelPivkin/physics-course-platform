@@ -1,0 +1,23 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 680 260" role="img">
+  <title>Две лампы последовательно</title>
+  <rect width="680" height="260" fill="#FFFFFF"/>
+  <path d="M70 64 H128 M172 64 H308 M352 64 H520 V108" fill="none" stroke="#0B1E33" stroke-width="2.5"/>
+  <path d="M520 132 V190 H300" fill="none" stroke="#0B1E33" stroke-width="2.5"/>
+  <path d="M210 190 H70 V64" fill="none" stroke="#0B1E33" stroke-width="2.5"/>
+  <g stroke="#0B1E33" fill="#FFFFFF" stroke-width="2.5">
+    <circle cx="150" cy="64" r="22"/>
+    <path d="M134 48 L166 80 M166 48 L134 80"/>
+    <circle cx="330" cy="64" r="22"/>
+    <path d="M314 48 L346 80 M346 48 L314 80"/>
+  </g>
+  <text x="150" y="34" text-anchor="middle" fill="#0B1E33" font-family="Rubik, system-ui, sans-serif" font-size="18" font-weight="300">1</text>
+  <text x="330" y="34" text-anchor="middle" fill="#0B1E33" font-family="Rubik, system-ui, sans-serif" font-size="18" font-weight="300">2</text>
+  <line x1="492" y1="108" x2="548" y2="108" stroke="#0B1E33" stroke-width="3"/>
+  <line x1="504" y1="132" x2="536" y2="132" stroke="#0B1E33" stroke-width="2.5"/>
+  <text x="556" y="114" fill="#D93616" font-family="Rubik, system-ui, sans-serif" font-size="18" font-weight="300">+</text>
+  <text x="556" y="140" fill="#D93616" font-family="Rubik, system-ui, sans-serif" font-size="18" font-weight="300">−</text>
+  <circle cx="210" cy="190" r="4" fill="#0B1E33"/>
+  <circle cx="300" cy="190" r="4" fill="#0B1E33"/>
+  <line x1="210" y1="178" x2="268" y2="190" stroke="#0B1E33" stroke-width="2.5"/>
+  <line x1="268" y1="176" x2="268" y2="204" stroke="#0B1E33" stroke-width="2.5"/>
+</svg>

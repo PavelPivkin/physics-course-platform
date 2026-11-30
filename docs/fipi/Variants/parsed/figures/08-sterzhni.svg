@@ -1,0 +1,40 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 720 400" role="img">
+  <title>Стержни с муфтами на воске</title>
+  <rect width="720" height="400" fill="#FFFFFF"/>
+  <defs>
+    <marker id="q" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="8" markerHeight="8" orient="auto-start-reverse">
+      <path d="M 0 1.2 L 9 5 L 0 8.8 Z" fill="#FF401C"/>
+    </marker>
+  </defs>
+  <line x1="360" y1="28" x2="360" y2="78" stroke="#FF401C" stroke-width="2.5" marker-end="url(#q)"/>
+  <text x="376" y="58" fill="#D93616" font-family="Rubik, system-ui, sans-serif" font-size="22" font-weight="300">Q</text>
+  <rect x="70" y="78" width="580" height="22" fill="#214485" opacity="0.15" stroke="#0B1E33" stroke-width="2.5"/>
+  <g fill="none" stroke="#0B1E33" stroke-width="8" stroke-linecap="butt">
+    <path d="M150 100 V250"/>
+    <path d="M290 100 V250"/>
+    <path d="M430 100 V250"/>
+    <path d="M570 100 V250"/>
+  </g>
+  <g fill="#FFFFFF" stroke="#0B1E33" stroke-width="2">
+    <rect x="128" y="214" width="44" height="22"/>
+    <rect x="268" y="186" width="44" height="22"/>
+    <rect x="408" y="156" width="44" height="22"/>
+    <rect x="548" y="124" width="44" height="22"/>
+  </g>
+  <g fill="#639BF2">
+    <circle cx="142" cy="268" r="3.5"/>
+    <circle cx="158" cy="278" r="3"/>
+    <circle cx="150" cy="290" r="2.5"/>
+    <circle cx="282" cy="268" r="3"/>
+    <circle cx="298" cy="276" r="2.5"/>
+    <circle cx="430" cy="268" r="2.5"/>
+  </g>
+  <text x="36" y="206" fill="#3D72B8" font-family="Rubik, system-ui, sans-serif" font-size="18" font-weight="300">муфта</text>
+  <path d="M96 200 L128 220" fill="none" stroke="#3D72B8" stroke-width="1.5"/>
+  <g fill="#0B1E33" font-family="Rubik, system-ui, sans-serif" font-size="20" font-weight="300" text-anchor="middle">
+    <text x="150" y="340">1</text>
+    <text x="290" y="340">2</text>
+    <text x="430" y="340">3</text>
+    <text x="570" y="340">4</text>
+  </g>
+</svg>

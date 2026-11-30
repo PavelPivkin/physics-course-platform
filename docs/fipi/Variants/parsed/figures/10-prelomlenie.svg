@@ -1,0 +1,21 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 680 440" role="img">
+  <title>Преломление на границе вода–кварц</title>
+  <rect width="680" height="440" fill="#FFFFFF"/>
+  <text x="340" y="48" text-anchor="middle" fill="#3D72B8" font-family="Rubik, system-ui, sans-serif" font-size="20" font-weight="300">вода</text>
+  <rect x="210" y="230" width="260" height="150" fill="#214485" opacity="0.12" stroke="#0B1E33" stroke-width="2.5"/>
+  <text x="340" y="312" text-anchor="middle" fill="#0B1E33" font-family="Rubik, system-ui, sans-serif" font-size="20" font-weight="300">кварц</text>
+  <line x1="60" y1="230" x2="620" y2="230" stroke="#214485" stroke-width="1.5" stroke-dasharray="7 6"/>
+  <line x1="340" y1="40" x2="340" y2="410" stroke="#214485" stroke-width="1.5" stroke-dasharray="5 6"/>
+  <line x1="120" y1="70" x2="340" y2="230" stroke="#FF401C" stroke-width="2.5"/>
+  <line x1="340" y1="230" x2="400" y2="390" stroke="#0B1E33" stroke-width="2.5"/>
+  <line x1="340" y1="230" x2="470" y2="370" stroke="#0B1E33" stroke-width="2.5"/>
+  <line x1="340" y1="230" x2="540" y2="320" stroke="#0B1E33" stroke-width="2.5"/>
+  <line x1="340" y1="230" x2="600" y2="248" stroke="#0B1E33" stroke-width="2.5"/>
+  <g fill="#D93616" font-family="Rubik, system-ui, sans-serif" font-size="20" font-weight="300">
+    <text x="392" y="404">1</text>
+    <text x="478" y="384">2</text>
+    <text x="548" y="314">3</text>
+    <text x="608" y="242">4</text>
+  </g>
+  <text x="138" y="108" fill="#D93616" font-family="Rubik, system-ui, sans-serif" font-size="18" font-weight="300">падающий луч</text>
+</svg>
