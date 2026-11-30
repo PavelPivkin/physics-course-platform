@@ -99,7 +99,7 @@
 | Что | Адрес | Примечание |
 | --- | --- | --- |
 | Сайт (GitHub Pages) | `https://yasamreshu.online` | Адрес запланирован. Сейчас сайт ещё на `pavelpivkin.github.io/physics-course-platform`; переход описан ниже |
-| API, вебхуки ботов и комнаты на VPS | `https://api.yasamreshu.online` | Один адрес на всё: nginx направляет `/` на API (порт 8788), `/signal` на сервер комнат и доски (порт 8787, WebSocket) |
+| API, вебхуки ботов и комнаты на VPS | `https://api.yasamreshu.online` | Один адрес на всё: nginx направляет `/` на API (порт 8788), `/signal` на сервер комнат и доски (порт 8787, WebSocket). Машину берём в Рег.облаке, запасной — Yandex Cloud (`docs/HOSTING.md`) |
 
 Почему так: сайт и сервер остаются на одном родительском домене, а apex-домен целиком отдан GitHub Pages. Один поддомен значит один сертификат Let's Encrypt и одна запись DNS (`A`/`AAAA` на IP VPS). Адрес вебхуков не привязан к IP сервера и переживёт переезд. CORS открывается ровно для `https://yasamreshu.online` (и для `www`, если он понадобится). Позже голос и видео можно вынести на `livekit.yasamreshu.online`.
 

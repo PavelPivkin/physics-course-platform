@@ -33,7 +33,7 @@
 | Что | От чего зависит |
 | --- | --- |
 | Домен `yasamreshu.online` и DNS (сайт → GitHub Pages, `api` → VPS) | Покупка и записи DNS |
-| VPS: PostgreSQL, API + signal, nginx/HTTPS, `BOT_MODE=webhook` | VPS; токены ботов уже в локальном `server/.env` |
+| VPS: PostgreSQL, API + signal, nginx/HTTPS, `BOT_MODE=webhook` | Рег.облако, запасной — Yandex Cloud. Выбор и цены: `docs/HOSTING.md`. Токены ботов уже в локальном `server/.env` |
 | `PUBLIC_API_URL` и `PUBLIC_SIGNAL_URL` в `.github/workflows/deploy.yml` | Иначе сборка стучится в никуда |
 | `site`/`base`, `public/CNAME`, Custom domain + HTTPS | Когда DNS уже отвечает |
 | Политика конфиденциальности и ссылка у входа | Текст: идентификатор мессенджера, имя, прогресс |
