@@ -11,18 +11,14 @@ const groupedTopics = topicGroups.map((group) => ({
     .map((slug) => topicsBySlug.get(slug))
     .filter((topic): topic is Topic => Boolean(topic)),
 }));
-const topicNumbers = new Map(
-  groupedTopics.flatMap((group) => group.topics).map((topic, index) => [topic.slug, index + 1]),
-);
+const groupsWithSymbols = new Set(["mechanics", "thermal"]);
 ---
 
 <BaseLayout title="Теория — Физика" description="Открытая теория по физике для 7–11 классов, ОГЭ и ЕГЭ.">
   <SiteHeader active="learn" />
   <main class="catalog-page page-shell">
-    <section class="catalog-intro">
+    <section class="catalog-intro theory-kicker">
       <p class="eyebrow">Теория</p>
-      <h1>Карта физики</h1>
-      <p>Сначала общая база, затем разделы физики. Внутри каждого раздела теория разбита на самостоятельные темы и подтемы — от законов Ньютона до отдельных сил.</p>
     </section>
 
     <div class="catalog-toolbar">
@@ -35,28 +31,24 @@ const topicNumbers = new Map(
       <span>{topicGroups.length} разделов · {topics.length} тем</span>
     </div>
 
-    <nav class="catalog-group-nav" aria-label="Разделы карты физики">
+    <nav class="catalog-group-nav" aria-label="Разделы теории">
       {groupedTopics.map((group) => <a href={`#${group.id}`} data-group-link={group.id}>{group.title}</a>)}
     </nav>
 
     <div class="catalog-groups" data-topic-list>
       {groupedTopics.map((group) => (
         <section class="catalog-group" id={group.id} data-topic-group>
-          <header class="catalog-group-heading">
-            <div class="catalog-group-accent" aria-hidden="true">{group.accent}</div>
+          <header class:list={["catalog-group-heading", { "has-accent": groupsWithSymbols.has(group.id) }]}>
+            {groupsWithSymbols.has(group.id) && <div class="catalog-group-accent" aria-hidden="true">{group.accent}</div>}
             <div>
-              <p>{group.eyebrow}</p>
               <h2>{group.title}</h2>
               <span>{group.summary}</span>
             </div>
-            <small>{group.topics.length} {group.topics.length === 1 ? "тема" : "темы"}</small>
           </header>
 
           <div class="catalog-list">
             {group.topics.map((topic) => (
               <a class="catalog-row" href={`${base}learn/${topic.slug}/`} data-tracks={topic.tracks.join(",")}>
-                <span class="catalog-index">{String(topicNumbers.get(topic.slug)).padStart(2, "0")}</span>
-                <div class="catalog-symbol">{topic.accent}</div>
                 <div class="catalog-copy">
                   <p>{topic.eyebrow}</p>
                   <h3>{topic.title}</h3>
