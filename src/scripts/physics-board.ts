@@ -1,5 +1,7 @@
 import { KonvaBoardRenderer } from "./physics/konva-board-renderer";
 import { CollaborationController } from "./physics/collaboration-controller";
+import { BoardPresence } from "./physics/board-presence";
+import { getStore } from "../lib/gamification/client";
 import { contextPanelState } from "./physics/context-panel";
 import { BOARD_SETTINGS_KEY, normalizeBoardSettings, physicsEpsilonForLevel, physicsEpsilonLevel, snapVectorEnd } from "./physics/board-settings";
 import { FixedStepClock, PHYSICS_STEP_MS } from "./physics/fixed-step-clock";
@@ -257,6 +259,19 @@ renderPhysicsEpsilonSetting();
 updateJsonActions();
 applyEmbedConfiguration();
 
+// Аватары участников и подсветка говорящего: данные идут по P2P-каналу, рисует их React-оверлей.
+const presence = new BoardPresence({
+  send: (message) => collaboration.sendMessage(message),
+  emit: (participants) => window.dispatchEvent(new CustomEvent("physics:board-participants", { detail: { participants } })),
+  profile: () => {
+    const state = getStore().getState();
+    return { name: state.profile.displayName, avatar: state.avatar as unknown as Record<string, string> };
+  },
+});
+window.addEventListener("physics:local-speaking", (event) => {
+  presence.setLocalSpeaking((event as CustomEvent<{ speaking?: boolean }>).detail?.speaking === true);
+});
+
 const collaboration = new CollaborationController({
   schemaVersion: SCENE_SCHEMA_VERSION,
   getState: () => objects,
@@ -281,6 +296,9 @@ const collaboration = new CollaborationController({
   onShareLink: exposeShareLink,
   onInk: handleInkMessage,
   onHostChannelOpen: sendInkState,
+  onChannelOpen: () => presence.channelOpened(),
+  onPresence: (message) => presence.handleMessage(message),
+  onPeerLeft: () => presence.peerLeft(),
 });
 
 render();
@@ -2318,6 +2336,7 @@ async function copyShareLink() {
 
 function setConnectionStatus(state: "offline" | "waiting" | "online" | "error", text: string) {
   if (!statusPill) return;
+  presence.setSessionActive(state === "waiting" || state === "online");
   statusPill.dataset.state = state;
   statusPill.innerHTML = `<span></span>${escapeHtml(text)}`;
 }

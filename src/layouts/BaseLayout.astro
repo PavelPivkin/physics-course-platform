@@ -1,5 +1,6 @@
 ---
 import "../styles/global.css";
+import "../styles/gamification.css";
 
 interface Props {
   title: string;
@@ -43,6 +44,9 @@ const appleTouchIconPath = `${publicBase}/icons/apple-touch-icon.png`;
   </head>
   <body>
     <slot />
+    <script>
+      import "../lib/gamification/bridge.ts";
+    </script>
     <script>
       const themeToggle = document.querySelector<HTMLButtonElement>("[data-theme-toggle]");
       const themeColor = document.querySelector<HTMLMetaElement>("[data-theme-color]");

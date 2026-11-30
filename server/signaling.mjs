@@ -1,9 +1,33 @@
+import { randomUUID } from "node:crypto";
 import { WebSocketServer, WebSocket } from "ws";
+import { QuizHub } from "./quiz-hub.mjs";
 
 const port = Number(process.env.PORT || 8787);
 const rooms = new Map();
+const sockets = new Map();
 
-const server = new WebSocketServer({ port });
+// Один процесс обслуживает и P2P-сигналинг доски (две стороны), и многопользовательские квиз-комнаты.
+const server = new WebSocketServer({ port, maxPayload: 64 * 1024 });
+
+const hub = new QuizHub({
+  send: (connId, payload) => send(sockets.get(connId), payload),
+  setTimer: (fn, ms) => setTimeout(fn, ms),
+  clearTimer: (handle) => clearTimeout(handle),
+});
+setInterval(() => hub.sweep(), 5 * 60_000).unref();
+
+const RATE_WINDOW_MS = 10_000;
+const RATE_MAX_MESSAGES = 120;
+
+function allowMessage(socket) {
+  const now = Date.now();
+  if (now - socket.windowStart > RATE_WINDOW_MS) {
+    socket.windowStart = now;
+    socket.windowCount = 0;
+  }
+  socket.windowCount += 1;
+  return socket.windowCount <= RATE_MAX_MESSAGES;
+}
 
 function send(socket, payload) {
   if (socket?.readyState === WebSocket.OPEN) {
@@ -29,13 +53,33 @@ function leave(socket) {
   if (room.clients.size === 0) rooms.delete(roomId);
 }
 
+function dropConnection(socket) {
+  leave(socket);
+  hub.disconnect(socket.connId);
+  sockets.delete(socket.connId);
+}
+
 server.on("connection", (socket) => {
+  socket.connId = randomUUID();
+  socket.windowStart = Date.now();
+  socket.windowCount = 0;
+  sockets.set(socket.connId, socket);
+
   socket.on("message", (raw) => {
+    if (!allowMessage(socket)) {
+      send(socket, { type: "error", message: "Слишком много сообщений" });
+      return;
+    }
     let message;
     try {
       message = JSON.parse(raw.toString());
     } catch {
       send(socket, { type: "error", message: "Некорректное сообщение" });
+      return;
+    }
+
+    if (typeof message?.type === "string" && message.type.startsWith("quiz:")) {
+      hub.handle(socket.connId, message);
       return;
     }
 
@@ -72,8 +116,8 @@ server.on("connection", (socket) => {
     }
   });
 
-  socket.on("close", () => leave(socket));
-  socket.on("error", () => leave(socket));
+  socket.on("close", () => dropConnection(socket));
+  socket.on("error", () => dropConnection(socket));
 });
 
 server.on("listening", () => {

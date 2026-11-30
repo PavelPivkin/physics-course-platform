@@ -7,12 +7,16 @@ interface Props {
   title: string;
   description: string;
   questions: TrainerQuestion[];
+  /** Узел карты Интенсива: если задан, результат раунда считается зачётом узла. */
+  nodeId?: string;
+  /** Ссылка на карту для кнопки после зачёта. */
+  mapHref?: string;
 }
 
-const { trainerId, eyebrow, title, description, questions } = Astro.props;
+const { trainerId, eyebrow, title, description, questions, nodeId, mapHref } = Astro.props;
 ---
 
-<section class="question-trainer" data-question-trainer={trainerId}>
+<section class="question-trainer" data-question-trainer={trainerId} data-node-id={nodeId}>
   <div class="trainer-heading">
     <div>
       <p class="eyebrow">{eyebrow}</p>
@@ -49,7 +53,10 @@ const { trainerId, eyebrow, title, description, questions } = Astro.props;
     <h2><span data-final-score></span> / {questions.length}</h2>
     <p data-final-message></p>
     <div data-final-skills></div>
-    <button class="secondary-button" type="button" data-restart>Пройти ещё раз</button>
+    <div class="trainer-finish-actions">
+      <button class="secondary-button" type="button" data-restart>Пройти ещё раз</button>
+      {mapHref && <a class="primary-button" href={mapHref}>К карте подготовки <span>→</span></a>}
+    </div>
   </div>
 
   <script type="application/json" data-questions set:html={JSON.stringify(questions)} />
@@ -79,6 +86,7 @@ const { trainerId, eyebrow, title, description, questions } = Astro.props;
     const data = root.querySelector<HTMLScriptElement>("[data-questions]");
     const questions: Question[] = JSON.parse(data?.textContent ?? "[]");
     const trainerId = root.dataset.questionTrainer ?? "trainer";
+    const nodeId = root.dataset.nodeId || undefined;
     let index = 0;
     let score = 0;
     let locked = false;
@@ -151,6 +159,9 @@ const { trainerId, eyebrow, title, description, questions } = Astro.props;
         if (optionIndex === question.answer) item.classList.add("correct");
       });
       if (!correct) button.classList.add("wrong");
+      window.dispatchEvent(new CustomEvent("physics:answer", {
+        detail: { source: trainerId, questionId: question.id, skill: question.skill, correct },
+      }));
       if (feedbackTitle) feedbackTitle.textContent = correct ? "Верно: модель собрана" : "Проверь ход рассуждения";
       if (explanation) explanation.textContent = question.explanation;
       if (feedback) feedback.hidden = false;
@@ -164,11 +175,20 @@ const { trainerId, eyebrow, title, description, questions } = Astro.props;
       const finalMessage = root.querySelector<HTMLElement>("[data-final-message]");
       const finalSkills = root.querySelector<HTMLElement>("[data-final-skills]");
       if (finalScore) finalScore.textContent = String(score);
-      if (finalMessage) finalMessage.textContent = score === questions.length ? "Все модели распознаны без ошибок." : "Повтори навыки с результатом ниже 100% и запусти новый раунд.";
+      const detail: { source: string; correct: number; total: number; nodeId?: string; passed?: boolean; nodeCompleted?: boolean } = {
+        source: trainerId, correct: score, total: questions.length, nodeId,
+      };
+      window.dispatchEvent(new CustomEvent("physics:round-complete", { detail }));
+      if (finalMessage) {
+        if (nodeId) {
+          finalMessage.textContent = detail.passed
+            ? (detail.nodeCompleted ? "Узел пройден! Награда начислена, дорога на карте открыта." : "Зачёт сдан. Узел уже пройден — импульс за повтор начислен.")
+            : "Для зачёта нужно набрать не меньше 70%. Разбери ошибки и попробуй ещё раз.";
+        } else {
+          finalMessage.textContent = score === questions.length ? "Все модели распознаны без ошибок." : "Повтори навыки с результатом ниже 100% и запусти новый раунд.";
+        }
+      }
       if (finalSkills) finalSkills.innerHTML = Object.entries(results).map(([name, value]) => `<p><span>${name}</span><strong>${value.correct}/${value.total}</strong></p>`).join("");
-      try {
-        localStorage.setItem(`physics-progress:${trainerId}`, JSON.stringify({ score, total: questions.length, results, updatedAt: new Date().toISOString() }));
-      } catch {}
     };
 
     root.querySelector<HTMLButtonElement>("[data-next]")?.addEventListener("click", () => {

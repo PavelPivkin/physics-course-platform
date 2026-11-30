@@ -22,6 +22,10 @@ export interface TrainerQuestion {
   explanation: string;
   formula?: string;
   visual?: "vectors" | "thermal-bars" | "heating-graph" | "friction";
+  /** Узел карты Интенсива, к которому относится вопрос (см. `intensiveGraph.ts`). */
+  node?: string;
+  /** Сложность для «Пятиминутки дня»: 1 — разогрев, 2 — уровень ОГЭ, 3 — повышенный. */
+  level?: 1 | 2 | 3;
 }
 
 export const curriculumModules = [

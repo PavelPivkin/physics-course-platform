@@ -12,6 +12,18 @@ const base = import.meta.env.BASE_URL.replace(/\/?$/, "/");
       <h1>Тренажёры</h1>
       <p>Здесь упражнения собраны не только по темам, но и по навыкам и экзаменационным форматам.</p>
     </section>
+    <a class="trainer-card" href={`${base}room/`}>
+      <div class="trainer-visual" aria-hidden="true">
+        <span>Блиц</span><span>Команда</span><span>5 букв — код</span>
+      </div>
+      <div class="trainer-copy">
+        <p>Вместе · живая комната</p>
+        <h2>Квиз с друзьями</h2>
+        <span>Все отвечают на одни и те же вопросы одновременно: кто быстрее и точнее — или команда против вопросов.</span>
+        <div class="trainer-meta"><span>8 вопросов</span><span>До 12 игроков</span><span>Импульс за раунд</span></div>
+      </div>
+      <span class="trainer-arrow">Играть →</span>
+    </a>
     <a class="trainer-card" href={`${base}practice/foundation/`}>
       <div class="trainer-visual foundation-trainer-visual" aria-hidden="true">
         <span>ΣF⃗</span><span>10⁻³</span><span>км/ч → м/с</span>

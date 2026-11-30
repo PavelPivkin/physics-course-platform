@@ -10,5 +10,9 @@ export default defineConfig({
   integrations: [react(), mdx()],
   vite: {
     plugins: [tailwindcss()],
+    // React-острова подключаются динамически; без явного списка Vite иногда не предбандлит react-dom/client.
+    optimizeDeps: {
+      include: ["react", "react-dom", "react-dom/client", "react/jsx-runtime", "react/jsx-dev-runtime"],
+    },
   },
 });

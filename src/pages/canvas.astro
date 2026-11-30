@@ -3,6 +3,7 @@ import BaseLayout from "../layouts/BaseLayout.astro";
 import "../styles/canvas.css";
 import "katex/dist/katex.min.css";
 import { INK_COLORS } from "../scripts/physics/ink/ink-model";
+import BoardSpeakers from "../components/gamification/BoardSpeakers.tsx";
 
 const homeUrl = import.meta.env.BASE_URL.replace(/\/?$/, "/");
 ---
@@ -12,6 +13,7 @@ const homeUrl = import.meta.env.BASE_URL.replace(/\/?$/, "/");
   description="Совместная интерактивная доска для разбора задач по физике: тела, силы, нити, формулы и схемы."
 >
   <main class="board-app" data-board-app>
+    <BoardSpeakers client:only="react" />
     <header class="board-topbar">
       <a class="board-brand" href={homeUrl} aria-label="Вернуться на главную">
         <svg viewBox="0 0 42 42" aria-hidden="true">

@@ -15,6 +15,12 @@ type CollaborationOptions = {
   onInk?: (message: Record<string, unknown>) => void;
   /** Канал открылся и мы — хозяин комнаты: можно отправить гостю чернила. */
   onHostChannelOpen?: () => void;
+  /** Канал данных открылся (у любой из сторон). */
+  onChannelOpen?: () => void;
+  /** Сообщение `presence`: имя, аватар и признак «говорит сейчас». */
+  onPresence?: (message: Record<string, unknown>) => void;
+  /** Собеседник вышел из комнаты. */
+  onPeerLeft?: () => void;
 };
 
 type SignalData = {
@@ -114,6 +120,7 @@ export class CollaborationController {
     if (message.type === "peer-left") {
       this.options.onConnectionStatus("waiting", "Ученик вышел");
       this.options.onCursor(null, false, false);
+      this.options.onPeerLeft?.();
     }
     if (message.type === "error") {
       this.options.onDialogStatus(typeof message.message === "string" ? message.message : "Ошибка signaling-сервера", true);
@@ -166,6 +173,7 @@ export class CollaborationController {
     this.channel = channel;
     channel.addEventListener("open", () => {
       this.options.onConnectionStatus("online", "Ученик на доске");
+      this.options.onChannelOpen?.();
       if (this.peerRole === "host") {
         this.sendState();
         this.options.onHostChannelOpen?.();
@@ -180,6 +188,10 @@ export class CollaborationController {
           return;
         }
         this.options.onState(message.objects);
+      }
+      if (message.type === "presence" && this.options.onPresence) {
+        this.options.onPresence(message);
+        return;
       }
       if ((message.type === "ink-op" || message.type === "ink-state") && this.options.onInk) {
         this.options.onInk(message);

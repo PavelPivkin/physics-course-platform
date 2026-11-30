@@ -1,0 +1,262 @@
+import assert from "node:assert/strict";
+import test from "node:test";
+import type { PlayerState } from "../../types/gamification.ts";
+import { Account } from "./account.ts";
+import { ApiClientError, createApiClient, SESSION_KEY } from "./api.ts";
+import { OUTBOX_KEY, ServerSync, type OutboxStorage } from "./serverSync.ts";
+import type { EventSink } from "./store.ts";
+
+class MemoryStorage implements OutboxStorage {
+  readonly data = new Map<string, string>();
+  getItem(key: string) {
+    return this.data.get(key) ?? null;
+  }
+  setItem(key: string, value: string) {
+    this.data.set(key, value);
+  }
+  removeItem(key: string) {
+    this.data.delete(key);
+  }
+}
+
+const state = (marker: number) => ({ marker }) as unknown as PlayerState;
+
+function fakeStore(initial = state(0)) {
+  let sink: EventSink | null = null;
+  const current = { value: initial, resets: 0 };
+  return {
+    current,
+    emit: (event: Parameters<EventSink>[0]) => sink?.(event),
+    hasSink: () => sink !== null,
+    store: {
+      getState: () => current.value,
+      replaceState: (next: PlayerState) => {
+        current.value = next;
+      },
+      setEventSink: (next: EventSink | null) => {
+        sink = next;
+      },
+      resetToGuest: () => {
+        current.resets += 1;
+        current.value = state(-1);
+      },
+    },
+  };
+}
+
+const answer = { type: "answer", source: "trainer", questionId: "q1", skill: "S", correct: true } as unknown as Parameters<EventSink>[0];
+
+function jsonResponse(body: unknown, status = 200) {
+  return new Response(JSON.stringify(body), { status, headers: { "content-type": "application/json" } });
+}
+
+test("клиент API: токен сессии уходит в заголовке, 401 сбрасывает сессию и уведомляет подписчиков", async () => {
+  const storage = new MemoryStorage();
+  storage.setItem(SESSION_KEY, JSON.stringify({ token: "tok" }));
+  const calls: Array<{ url: string; auth: string | null }> = [];
+  let status = 200;
+  const api = createApiClient({
+    base: "http://api.test/",
+    storage,
+    fetchImpl: (async (url: string, init: RequestInit) => {
+      calls.push({ url, auth: new Headers(init.headers).get("authorization") });
+      return jsonResponse(status === 200 ? { id: "u1" } : { error: "Нужен вход" }, status);
+    }) as unknown as typeof fetch,
+  });
+  let unauthorized = 0;
+  api.onUnauthorized(() => (unauthorized += 1));
+
+  assert.ok(api.hasSession());
+  await api.me();
+  assert.deepEqual(calls[0], { url: "http://api.test/api/me", auth: "Bearer tok" });
+
+  status = 401;
+  await assert.rejects(api.me(), (error: unknown) => error instanceof ApiClientError && error.status === 401);
+  assert.equal(unauthorized, 1);
+  assert.equal(api.hasSession(), false);
+  assert.equal(storage.getItem(SESSION_KEY), null);
+});
+
+test("клиент API: недоступный сервер превращается в понятную ошибку со статусом 0", async () => {
+  const api = createApiClient({
+    base: "http://api.test",
+    fetchImpl: (async () => {
+      throw new TypeError("fetch failed");
+    }) as unknown as typeof fetch,
+  });
+  await assert.rejects(api.health(), (error: unknown) => error instanceof ApiClientError && error.status === 0 && /Сервер недоступен/.test(error.message));
+});
+
+test("очередь событий: пачка уходит на сервер, локальное состояние заменяется ответом", async () => {
+  const storage = new MemoryStorage();
+  const { store, emit, current } = fakeStore();
+  const sent: unknown[][] = [];
+  const sync = new ServerSync({
+    api: {
+      sendEvents: async (events) => {
+        sent.push(events);
+        return { state: state(42), results: events.map((event) => ({ id: event.id, status: "applied" as const })) };
+      },
+      state: async () => ({ state: state(7) }),
+      importGuest: async () => ({ state: state(1), imported: true }),
+    },
+    store,
+    storage,
+    flushDelayMs: 1,
+  });
+  sync.attach();
+  emit(answer);
+  emit(answer);
+  assert.equal(sync.pending, 2);
+  assert.ok(storage.getItem(OUTBOX_KEY), "очередь сохранена в хранилище");
+
+  await sync.flush();
+  assert.equal(sent.length, 1);
+  assert.equal(sent[0].length, 2);
+  assert.equal(sync.pending, 0);
+  assert.equal(storage.getItem(OUTBOX_KEY), null);
+  assert.deepEqual(current.value, state(42));
+});
+
+test("очередь событий: при обрыве связи события остаются, а после восстановления уходят", async () => {
+  const { store, emit, current } = fakeStore();
+  let online = false;
+  const sync = new ServerSync({
+    api: {
+      sendEvents: async (events) => {
+        if (!online) throw new ApiClientError(0, "Сервер недоступен");
+        return { state: state(5), results: events.map((event) => ({ id: event.id, status: "applied" as const })) };
+      },
+      state: async () => ({ state: state(0) }),
+      importGuest: async () => ({ state: state(0), imported: true }),
+    },
+    store,
+    storage: new MemoryStorage(),
+    flushDelayMs: 100_000,
+    retryDelayMs: 100_000,
+  });
+  sync.attach();
+  emit(answer);
+  await sync.flush();
+  assert.equal(sync.pending, 1, "событие не потеряно");
+  assert.deepEqual(current.value, state(0), "состояние не тронуто");
+
+  online = true;
+  await sync.flush();
+  assert.equal(sync.pending, 0);
+  assert.deepEqual(current.value, state(5));
+  sync.detach();
+});
+
+test("очередь событий: отклонённую сервером пачку (4xx) выбрасываем, чтобы очередь не залипла", async () => {
+  const { store, emit } = fakeStore();
+  const errors: string[] = [];
+  const sync = new ServerSync({
+    api: {
+      sendEvents: async () => {
+        throw new ApiClientError(413, "Слишком много событий");
+      },
+      state: async () => ({ state: state(0) }),
+      importGuest: async () => ({ state: state(0), imported: true }),
+    },
+    store,
+    storage: new MemoryStorage(),
+    onError: (message) => errors.push(message),
+    flushDelayMs: 100_000,
+  });
+  sync.attach();
+  emit(answer);
+  await sync.flush();
+  assert.equal(sync.pending, 0);
+  assert.deepEqual(errors, ["Слишком много событий"]);
+  sync.detach();
+});
+
+test("очередь событий: сохранённая очередь восстанавливается после перезагрузки страницы", () => {
+  const storage = new MemoryStorage();
+  storage.setItem(OUTBOX_KEY, JSON.stringify([{ id: "e1", type: "answer" }, { broken: true }]));
+  const { store } = fakeStore();
+  const sync = new ServerSync({
+    api: { sendEvents: async () => ({ state: state(0), results: [] }), state: async () => ({ state: state(0) }), importGuest: async () => ({ state: state(0), imported: false }) },
+    store,
+    storage,
+  });
+  assert.equal(sync.pending, 1, "битые записи отбрасываются");
+});
+
+function fakeLoginApi() {
+  let session: string | null = null;
+  let polls = 0;
+  const unauthorized = new Set<() => void>();
+  const api = {
+    base: "http://api.test",
+    hasSession: () => session !== null,
+    setSession: (next: { token: string } | null) => {
+      session = next?.token ?? null;
+    },
+    clearSession: () => {
+      session = null;
+    },
+    onUnauthorized: (listener: () => void) => {
+      unauthorized.add(listener);
+      return () => unauthorized.delete(listener);
+    },
+    health: async () => ({ ok: true, dev: true }),
+    startLogin: async () => ({ token: "login-1", expiresAt: "2999-01-01T00:00:00Z", links: { telegram: "https://t.me/bot?start=login_login-1", max: null } }),
+    pollLogin: async () => {
+      polls += 1;
+      return polls < 2 ? { status: "pending" as const } : { status: "ready" as const, sessionToken: "session-1", isNew: true, expiresAt: "2999-01-01T00:00:00Z" };
+    },
+    logout: async () => ({ ok: true }),
+    me: async () => ({ id: "u1", displayName: "Аня", role: "student", friendCode: "ABC123", leagueTier: 1, notifyChannel: "telegram", notifyEnabled: true, invite: { telegram: null, max: null, site: null } }),
+    updateMe: async (patch: { notifyEnabled?: boolean }) => ({ id: "u1", displayName: "Аня", role: "student", friendCode: "ABC123", leagueTier: 1, notifyChannel: "telegram", notifyEnabled: patch.notifyEnabled ?? true }),
+    state: async () => ({ state: state(10) }),
+    importGuest: async () => ({ state: state(11), imported: true }),
+    sendEvents: async () => ({ state: state(12), results: [] }),
+  };
+  return { api, unauthorized };
+}
+
+test("аккаунт: вход через бота — ссылка, ожидание, перенос гостевого прогресса, выход очищает локальные данные", async () => {
+  const { api } = fakeLoginApi();
+  const fake = fakeStore(state(3));
+  const account = new Account({ api: api as never, store: fake.store, storage: new MemoryStorage(), pollMs: 5 });
+
+  assert.equal(account.getState().status, "guest");
+  await account.beginLogin();
+  assert.equal(account.getState().login?.state, "waiting");
+  assert.match(account.getState().login!.links.telegram!, /login_login-1/);
+
+  for (let i = 0; i < 50 && account.getState().status !== "online"; i += 1) await new Promise((resolve) => setTimeout(resolve, 10));
+  assert.equal(account.getState().status, "online");
+  assert.equal(account.getState().me?.displayName, "Аня");
+  assert.equal(account.getState().dev, true);
+  assert.equal(account.getState().login, null);
+  assert.deepEqual(fake.current.value, state(11), "гостевой прогресс слит с аккаунтом, состояние взято у сервера");
+  assert.ok(fake.hasSink(), "после входа события идут на сервер");
+
+  await account.updateNotifications(false);
+  assert.equal(account.getState().me?.notifyEnabled, false);
+
+  await account.logout();
+  assert.equal(account.getState().status, "guest");
+  assert.equal(account.getState().me, null);
+  assert.equal(fake.current.resets, 1);
+  assert.equal(fake.hasSink(), false);
+});
+
+test("аккаунт: при недоступном сервере сессия сохраняется, статус «offline»; без сервера — «disabled»", async () => {
+  const { api } = fakeLoginApi();
+  api.setSession({ token: "old" });
+  api.me = async () => {
+    throw new ApiClientError(0, "Сервер недоступен");
+  };
+  const account = new Account({ api: api as never, store: fakeStore().store, storage: new MemoryStorage() });
+  assert.equal(account.getState().status, "connecting");
+  await account.init();
+  assert.equal(account.getState().status, "offline");
+  assert.ok(api.hasSession(), "сессию не сбрасываем из-за сети");
+
+  const disabled = new Account({ api: null, store: fakeStore().store });
+  assert.equal(disabled.getState().status, "disabled");
+});

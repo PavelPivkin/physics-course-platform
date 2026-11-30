@@ -1,0 +1,19 @@
+---
+import BaseLayout from "../layouts/BaseLayout.astro";
+import SiteHeader from "../components/SiteHeader.astro";
+import ProfileStudio from "../components/gamification/ProfileStudio.tsx";
+
+const base = import.meta.env.BASE_URL.replace(/\/?$/, "/");
+---
+
+<BaseLayout title="Профиль — Физика" description="Аватар, серия дней, Люмены и Импульс, отчёт для родителей.">
+  <SiteHeader active="profile" />
+  <main class="profile-page page-shell">
+    <section class="catalog-intro">
+      <p class="eyebrow">Профиль</p>
+      <h1>Мой профиль</h1>
+      <p>Собери аватар, береги серию дней и трать Люмены на то, что видят друзья: рамки, титулы, очки и спутников.</p>
+    </section>
+    <ProfileStudio client:load base={base} />
+  </main>
+</BaseLayout>

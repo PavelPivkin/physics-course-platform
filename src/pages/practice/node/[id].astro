@@ -1,0 +1,70 @@
+---
+import BaseLayout from "../../../layouts/BaseLayout.astro";
+import SiteHeader from "../../../components/SiteHeader.astro";
+import QuestionTrainer from "../../../components/QuestionTrainer.astro";
+import { graphNodes } from "../../../data/intensiveGraph";
+import { nodeQuiz } from "../../../lib/gamification/graph";
+
+export function getStaticPaths() {
+  return graphNodes.map((node) => ({ params: { id: node.id }, props: { node } }));
+}
+
+const { node } = Astro.props;
+const base = import.meta.env.BASE_URL.replace(/\/?$/, "/");
+const questions = nodeQuiz(node);
+const prerequisites = node.prerequisites;
+---
+
+<BaseLayout title={`${node.title} — зачёт узла`} description={node.summary}>
+  <SiteHeader active="intensive" />
+  <main class="trainer-page page-shell" data-node-gate={node.id} data-prerequisites={JSON.stringify(prerequisites)} data-free={String(node.freeTier)}>
+    <div class="breadcrumbs">
+      <a href={`${base}intensive/`}>Карта подготовки</a><span>/</span><span>{node.short}</span>
+    </div>
+
+    <div class="node-gate-notice" data-gate-notice hidden>
+      <strong data-gate-title></strong>
+      <p data-gate-text></p>
+      <a class="primary-button" href={`${base}intensive/`}>Вернуться к карте <span>→</span></a>
+    </div>
+
+    <div data-gate-content>
+      <QuestionTrainer
+        trainerId={`node-${node.id}`}
+        nodeId={node.id}
+        mapHref={`${base}intensive/`}
+        eyebrow={node.kind === "skill" ? "Зачёт узла" : "Контрольный узел"}
+        title={node.title}
+        description={`${node.summary} Для зачёта нужно набрать не меньше 70% верных ответов.`}
+        questions={questions}
+      />
+    </div>
+  </main>
+
+  <script>
+    import { getStore } from "../../../lib/gamification/client.ts";
+    import { hasFeatureAccess, resolveEntitlementConfig } from "../../../lib/gamification/entitlements.ts";
+    import { computeNodeStatuses } from "../../../lib/gamification/graph.ts";
+
+    const page = document.querySelector<HTMLElement>("[data-node-gate]");
+    const notice = document.querySelector<HTMLElement>("[data-gate-notice]");
+    const content = document.querySelector<HTMLElement>("[data-gate-content]");
+    if (page && notice && content) {
+      const store = getStore();
+      const state = store.getState();
+      const now = store.now();
+      const full = hasFeatureAccess(state.profile, "intensive_full_graph", resolveEntitlementConfig(), now);
+      const status = computeNodeStatuses(state.progress, full, now)[page.dataset.nodeGate ?? ""];
+      if (status === "locked" || status === "paywalled") {
+        content.hidden = true;
+        notice.hidden = false;
+        const title = notice.querySelector("[data-gate-title]");
+        const text = notice.querySelector("[data-gate-text]");
+        if (title) title.textContent = status === "paywalled" ? "Узел открывается по подписке" : "Узел пока закрыт";
+        if (text) text.textContent = status === "paywalled"
+          ? "Эта ветка входит в полный интенсив. Фундамент остаётся бесплатным."
+          : "Сначала пройди предыдущие узлы на карте — так подготовка идёт без пробелов.";
+      }
+    }
+  </script>
+</BaseLayout>

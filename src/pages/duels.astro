@@ -1,0 +1,13 @@
+---
+import BaseLayout from "../layouts/BaseLayout.astro";
+import SiteHeader from "../components/SiteHeader.astro";
+import DuelsPage from "../components/gamification/DuelsPage.tsx";
+const base = import.meta.env.BASE_URL.replace(/\/?$/, "/");
+---
+
+<BaseLayout title="Дуэли — пять вопросов с другом" description="Дуэли по физике: одни и те же вопросы вам и другу, побеждает точнее и быстрее.">
+  <SiteHeader active="social" />
+  <main class="social-main page-shell">
+    <DuelsPage client:only="react" base={base} />
+  </main>
+</BaseLayout>

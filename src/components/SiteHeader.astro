@@ -1,9 +1,13 @@
 ---
+import PlayerHud from "./gamification/PlayerHud.tsx";
+
 interface Props {
-  active?: "home" | "learn" | "practice" | "board" | "intensive";
+  active?: "home" | "learn" | "practice" | "board" | "intensive" | "social" | "profile";
+  /** Скрыть игровую панель (например, на странице отчёта для родителей). */
+  hideHud?: boolean;
 }
 
-const { active = "home" } = Astro.props;
+const { active = "home", hideHud = false } = Astro.props;
 const base = import.meta.env.BASE_URL.replace(/\/?$/, "/");
 const url = (path = "") => `${base}${path}`;
 ---
@@ -24,10 +28,11 @@ const url = (path = "") => `${base}${path}`;
     <a class:list={[{ active: active === "practice" }]} href={url("practice/")}>Решать</a>
     <a class:list={[{ active: active === "board" }]} href={url("board/")}>Доска</a>
     <a class:list={[{ active: active === "intensive" }]} href={url("intensive/")}>Интенсив</a>
+    <a class:list={[{ active: active === "social" }]} href={url("friends/")}>Друзья</a>
   </nav>
 
   <div class="header-actions">
-    <span class="prototype-label">Прототип</span>
+    {hideHud ? <span class="prototype-label">Прототип</span> : <PlayerHud client:load base={base} />}
     <button
       class="theme-toggle"
       type="button"

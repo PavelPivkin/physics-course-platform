@@ -2,6 +2,7 @@
 import BaseLayout from "../layouts/BaseLayout.astro";
 import SiteHeader from "../components/SiteHeader.astro";
 import { topics } from "../data/catalog";
+import DailyFiveMinute from "../components/gamification/DailyFiveMinute.tsx";
 
 const base = import.meta.env.BASE_URL.replace(/\/?$/, "/");
 const url = (path = "") => `${base}${path}`;
@@ -53,6 +54,10 @@ const examDate = "2027-06-10T10:00:00+03:00";
           <p class="date-note">10 июня 2027 · предварительная дата</p>
         </div>
       </div>
+    </section>
+
+    <section class="home-section page-shell daily-section">
+      <DailyFiveMinute client:load base={base} />
     </section>
 
     <section class="home-section page-shell">

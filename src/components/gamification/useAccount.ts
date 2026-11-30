@@ -1,0 +1,14 @@
+import { useEffect, useSyncExternalStore } from "react";
+import { getAccount, type Account, type AccountState } from "../../lib/gamification/account.ts";
+
+const SERVER_ACCOUNT_STATE: AccountState = { status: "disabled", me: null, login: null, dev: false, error: "" };
+
+/** Состояние аккаунта (вход через бота, соединение с сервером). Подключение восстанавливается при первом использовании. */
+export function useAccount(): { account: Account; state: AccountState } {
+  const account = getAccount();
+  const state = useSyncExternalStore(account.subscribe, account.getState, () => SERVER_ACCOUNT_STATE);
+  useEffect(() => {
+    void account.init();
+  }, [account]);
+  return { account, state };
+}

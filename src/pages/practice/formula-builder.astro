@@ -105,6 +105,12 @@ const base = import.meta.env.BASE_URL.replace(/\/?$/, "/");
   let taskAttempts = 0;
   let locked = false;
   let mistakes = [];
+  let roundReported = false;
+  const reportAnswer = (task, correct) => {
+    window.dispatchEvent(new CustomEvent("physics:answer", {
+      detail: { source: "formula-builder", questionId: "formula-builder:" + task.id, skill: "Сборка формул", correct },
+    }));
+  };
 
   const shuffle = (items) => items.map((item) => ({ item, sort: Math.random() }))
     .sort((a, b) => a.sort - b.sort).map(({ item }) => item);
@@ -195,6 +201,7 @@ const base = import.meta.env.BASE_URL.replace(/\/?$/, "/");
   const revealTask = (task, heading) => {
     locked = true;
     recordMistake(task);
+    reportAnswer(task, false);
     setFeedback("is-revealed", heading, "Правильная сборка: " + answerText(task) + ". " + task.explanation);
     if (checkButton) checkButton.hidden = true;
     if (unknownButton) unknownButton.hidden = true;
@@ -213,6 +220,7 @@ const base = import.meta.env.BASE_URL.replace(/\/?$/, "/");
     if (isCorrect(task, assembledAnswer())) {
       score += 1;
       locked = true;
+      reportAnswer(task, true);
       if (scoreNode) scoreNode.textContent = String(score);
       setFeedback("is-correct", "Формула собрана", task.explanation);
       if (checkButton) checkButton.hidden = true;
@@ -226,6 +234,7 @@ const base = import.meta.env.BASE_URL.replace(/\/?$/, "/");
     recordMistake(task);
     if (taskAttempts >= 2) {
       locked = true;
+      reportAnswer(task, false);
       setFeedback("is-revealed", "Разберём формулу", "Правильная сборка: " + answerText(task) + ". " + task.explanation);
       if (checkButton) checkButton.hidden = true;
       if (unknownButton) unknownButton.hidden = true;
@@ -233,6 +242,12 @@ const base = import.meta.env.BASE_URL.replace(/\/?$/, "/");
     } else setFeedback("is-hint", "Пока не совпало", task.hint + " Можно переставить или вернуть детали и проверить ещё раз.");
   };
   function finishGame() {
+    if (!roundReported) {
+      roundReported = true;
+      window.dispatchEvent(new CustomEvent("physics:round-complete", {
+        detail: { source: "formula-builder", correct: score, total: tasks.length },
+      }));
+    }
     if (board) board.hidden = true;
     if (results) results.hidden = false;
     const resultNode = root?.querySelector("[data-formula-result]");
@@ -255,6 +270,7 @@ const base = import.meta.env.BASE_URL.replace(/\/?$/, "/");
     renderTask();
   };
   const startGame = () => {
+    roundReported = false;
     tasks = orderedTasks();
     currentIndex = 0;
     availablePieces = [];

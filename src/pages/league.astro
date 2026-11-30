@@ -1,0 +1,13 @@
+---
+import BaseLayout from "../layouts/BaseLayout.astro";
+import SiteHeader from "../components/SiteHeader.astro";
+import LeaguePage from "../components/gamification/LeaguePage.tsx";
+const base = import.meta.env.BASE_URL.replace(/\/?$/, "/");
+---
+
+<BaseLayout title="Лига — недельное соревнование" description="Недельная лига: соревнуйтесь по Импульсу в группе из 30 игроков и поднимайтесь выше.">
+  <SiteHeader active="social" />
+  <main class="social-main page-shell">
+    <LeaguePage client:only="react" base={base} />
+  </main>
+</BaseLayout>

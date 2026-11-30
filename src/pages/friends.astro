@@ -1,0 +1,13 @@
+---
+import BaseLayout from "../layouts/BaseLayout.astro";
+import SiteHeader from "../components/SiteHeader.astro";
+import FriendsPage from "../components/gamification/FriendsPage.tsx";
+const base = import.meta.env.BASE_URL.replace(/\/?$/, "/");
+---
+
+<BaseLayout title="Друзья — парная серия и приглашения" description="Друзья в физике: приглашайте друзей, держите парную серию и вызывайте на дуэль.">
+  <SiteHeader active="social" />
+  <main class="social-main page-shell">
+    <FriendsPage client:only="react" base={base} />
+  </main>
+</BaseLayout>

@@ -1,0 +1,18 @@
+---
+import BaseLayout from "../layouts/BaseLayout.astro";
+import SiteHeader from "../components/SiteHeader.astro";
+import ParentReportView from "../components/gamification/ParentReportView.tsx";
+
+const base = import.meta.env.BASE_URL.replace(/\/?$/, "/");
+---
+
+<BaseLayout title="Отчёт для родителей — Физика" description="Прогресс ученика в подготовке к ОГЭ по физике: регулярность и освоенные темы.">
+  <SiteHeader active="profile" hideHud />
+  <main class="profile-page page-shell">
+    <section class="catalog-intro">
+      <p class="eyebrow">Для родителей</p>
+      <h1>Отчёт о прогрессе</h1>
+    </section>
+    <ParentReportView client:only="react" base={base} />
+  </main>
+</BaseLayout>

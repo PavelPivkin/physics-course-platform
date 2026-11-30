@@ -35,6 +35,7 @@ const roundCount = Math.ceil(pairs.length / groupSize);
   data-group-size={groupSize}
   data-seconds={seconds}
   data-game-id={gameId}
+  data-skill-label={breadcrumb}
   data-perfect-text={perfectText}
   data-incomplete-text={incompleteText}
 >
@@ -101,6 +102,7 @@ const roundCount = Math.ceil(pairs.length / groupSize);
   const pairs = JSON.parse(root?.querySelector("[data-pair-data]")?.textContent || "[]");
   const seconds = Number(root?.dataset.seconds || "90");
   const gameId = root?.dataset.gameId || "pair-game";
+  const skillLabel = root?.dataset.skillLabel || gameId;
   const perfectText = root?.dataset.perfectText || "Все пары найдены.";
   const incompleteText = root?.dataset.incompleteText || "Повтори трудные пары.";
   const intro = root?.querySelector("[data-pair-intro]");
@@ -130,6 +132,12 @@ const roundCount = Math.ceil(pairs.length / groupSize);
   let soundEnabled = true;
   let mistakes = [];
   let audioContext;
+  let roundReported = false;
+  const reportAnswer = (pairId, correct) => {
+    window.dispatchEvent(new CustomEvent("physics:answer", {
+      detail: { source: gameId, questionId: gameId + ":" + pairId, skill: skillLabel, correct },
+    }));
+  };
 
   const shuffle = (items) => items.map((item) => ({ item, sort: Math.random() }))
     .sort((a, b) => a.sort - b.sort).map(({ item }) => item);
@@ -200,6 +208,7 @@ const roundCount = Math.ceil(pairs.length / groupSize);
     locked = true;
     const isCorrect = selectedLeft.dataset.id === selectedRight.dataset.id;
     const pair = pairs.find((item) => item.id === selectedLeft.dataset.id);
+    reportAnswer(selectedLeft.dataset.id, isCorrect);
     if (isCorrect) {
       score += 1;
       streak += 1;
@@ -248,6 +257,12 @@ const roundCount = Math.ceil(pairs.length / groupSize);
   }
   function finishGame() {
     window.clearInterval(timer);
+    if (!roundReported) {
+      roundReported = true;
+      window.dispatchEvent(new CustomEvent("physics:round-complete", {
+        detail: { source: gameId, correct: score, total: pairs.length },
+      }));
+    }
     if (board) board.hidden = true;
     if (results) results.hidden = false;
     const resultNode = root?.querySelector("[data-pair-result]");
@@ -266,6 +281,7 @@ const roundCount = Math.ceil(pairs.length / groupSize);
       : '<div class="perfect-round">Чистый раунд — все пары собраны без ошибок.</div>';
   }
   const startGame = () => {
+    roundReported = false;
     groups = makeGroups();
     groupIndex = 0;
     score = 0;

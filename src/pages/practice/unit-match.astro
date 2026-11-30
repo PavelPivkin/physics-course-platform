@@ -97,6 +97,7 @@ const base = import.meta.env.BASE_URL.replace(/\/?$/, "/");
     let soundEnabled = true;
     let mistakes = [];
     let audioContext;
+    let roundReported = false;
 
     const shuffle = (items) => items
       .map((item) => ({ item, sort: Math.random() }))
@@ -173,6 +174,9 @@ const base = import.meta.env.BASE_URL.replace(/\/?$/, "/");
       locked = true;
       const isCorrect = selectedQuantity.dataset.id === selectedUnit.dataset.id;
       const pair = unitPairs.find((item) => item.id === selectedQuantity.dataset.id);
+      window.dispatchEvent(new CustomEvent("physics:answer", {
+        detail: { source: "unit-match", questionId: "unit-match:" + selectedQuantity.dataset.id, skill: "Величины и единицы", correct: isCorrect },
+      }));
       if (isCorrect) {
         score += 1;
         streak += 1;
@@ -222,6 +226,12 @@ const base = import.meta.env.BASE_URL.replace(/\/?$/, "/");
 
     const finishGame = () => {
       window.clearInterval(timer);
+      if (!roundReported) {
+        roundReported = true;
+        window.dispatchEvent(new CustomEvent("physics:round-complete", {
+          detail: { source: "unit-match", correct: score, total: unitPairs.length },
+        }));
+      }
       if (board) board.hidden = true;
       if (results) results.hidden = false;
       const resultNode = root?.querySelector("[data-match-result]");
@@ -243,6 +253,7 @@ const base = import.meta.env.BASE_URL.replace(/\/?$/, "/");
     };
 
     const startGame = () => {
+      roundReported = false;
       groups = makeGroups();
       groupIndex = 0;
       score = 0;

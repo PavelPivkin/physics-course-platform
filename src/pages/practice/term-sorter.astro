@@ -213,6 +213,9 @@ const correctMemeImages = [
       const card = deck[currentIndex];
       const chosen = button.dataset.category;
       const isCorrect = chosen === card.category;
+      window.dispatchEvent(new CustomEvent("physics:answer", {
+        detail: { source: "term-sorter", questionId: "term-sorter:" + card.term, skill: "Задание №1: классификация понятий", correct: isCorrect },
+      }));
       if (isCorrect) {
         score += 1;
         streak += 1;
@@ -233,8 +236,15 @@ const correctMemeImages = [
       window.setTimeout(() => { currentIndex += 1; renderCard(); }, isCorrect ? 280 : 720);
     };
 
+    let roundReported = false;
     const finishGame = () => {
       window.clearInterval(timer);
+      if (!roundReported) {
+        roundReported = true;
+        window.dispatchEvent(new CustomEvent("physics:round-complete", {
+          detail: { source: "term-sorter", correct: score, total: score + roundMistakes.length },
+        }));
+      }
       if (board) board.hidden = true;
       if (results) results.hidden = false;
       const resultScore = root?.querySelector("[data-result-score]");
@@ -257,6 +267,7 @@ const correctMemeImages = [
     };
 
     const startGame = () => {
+      roundReported = false;
       deck = makeDeck();
       currentIndex = 0;
       score = 0;

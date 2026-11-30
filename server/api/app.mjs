@@ -1,0 +1,178 @@
+import cors from "@fastify/cors";
+import Fastify from "fastify";
+import { createBotHandler } from "./bot-handler.mjs";
+import { friendLinks, loginLinks, parseMaxUpdate, parseTelegramUpdate, sendBotMessage } from "./bots.mjs";
+import { befriendDevBots, challengeFromBot, isDevBot, scheduleBotReply } from "./devbots.mjs";
+import {
+  acceptInvite,
+  ApiError,
+  createDuel,
+  createLoginSession,
+  findSession,
+  getLeague,
+  getMe,
+  getPlayerState,
+  importGuestState,
+  listDuels,
+  listFriends,
+  pollLoginSession,
+  processEvents,
+  revokeSession,
+  savePushSubscription,
+  submitDuel,
+  updateSettings,
+} from "./service.mjs";
+import { secretsMatch } from "./tokens.mjs";
+
+const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+
+/** Собирает Fastify-приложение. `deps.send` можно подменить в тестах. */
+export function buildApp({ pool, config, send = sendBotMessage, logger = true }) {
+  const app = Fastify({ logger, bodyLimit: 256 * 1024, trustProxy: true });
+
+  app.register(cors, {
+    origin: (origin, callback) => {
+      // Запросы без Origin (вебхуки, curl) пропускаем; браузерам разрешены только перечисленные источники.
+      if (!origin || config.allowedOrigins.includes(origin)) callback(null, true);
+      else callback(null, false);
+    },
+    methods: ["GET", "POST", "PUT", "OPTIONS"],
+    allowedHeaders: ["content-type", "authorization"],
+    maxAge: 86400,
+  });
+
+  app.setErrorHandler((error, request, reply) => {
+    if (error instanceof ApiError) return reply.code(error.status).send({ error: error.message });
+    if (error.validation || error.statusCode === 400) return reply.code(400).send({ error: "Некорректный запрос" });
+    request.log.error(error);
+    return reply.code(500).send({ error: "Внутренняя ошибка сервера" });
+  });
+
+  async function requireUser(request) {
+    const header = String(request.headers.authorization ?? "");
+    const token = header.startsWith("Bearer ") ? header.slice(7).trim() : "";
+    const userId = token ? await findSession(pool, token) : null;
+    if (!userId) throw new ApiError(401, "Нужен вход через бота");
+    request.userId = userId;
+    request.sessionToken = token;
+  }
+  const authed = { preHandler: requireUser };
+
+  /* ----- Служебное ----- */
+  app.get("/api/health", async () => {
+    await pool.query("SELECT 1");
+    return { ok: true, dev: config.devBots };
+  });
+
+  /* ----- Вход через бота ----- */
+  app.post("/api/auth/bot-session", async () => {
+    const session = await createLoginSession(pool, config);
+    return { ...session, links: loginLinks(config, session.token) };
+  });
+
+  app.get("/api/auth/bot-session/:token", async (request) => {
+    const token = String(request.params.token);
+    if (token.length < 16 || token.length > 100) throw new ApiError(400, "Некорректный токен");
+    return pollLoginSession(pool, config, token);
+  });
+
+  app.post("/api/auth/logout", authed, async (request) => {
+    await revokeSession(pool, request.sessionToken);
+    return { ok: true };
+  });
+
+  const handleBotStart = createBotHandler({
+    pool,
+    config,
+    send,
+    onNewUser: config.devBots ? (userId) => befriendDevBots(pool, userId) : undefined,
+  });
+  app.decorate("handleBotStart", handleBotStart);
+
+  app.post("/webhooks/telegram", async (request, reply) => {
+    if (!secretsMatch(config.telegram.webhookSecret, request.headers["x-telegram-bot-api-secret-token"])) {
+      return reply.code(401).send({ error: "forbidden" });
+    }
+    await handleBotStart(parseTelegramUpdate(request.body));
+    return { ok: true };
+  });
+
+  app.post("/webhooks/max", async (request, reply) => {
+    if (!secretsMatch(config.max.webhookSecret, request.headers["x-max-bot-api-secret"])) {
+      return reply.code(401).send({ error: "forbidden" });
+    }
+    await handleBotStart(parseMaxUpdate(request.body));
+    return { ok: true };
+  });
+
+  /* ----- Профиль и состояние ----- */
+  app.get("/api/me", authed, async (request) => {
+    const me = await getMe(pool, request.userId);
+    return { ...me, invite: friendLinks(config, me.friendCode) };
+  });
+
+  app.put("/api/me", authed, async (request) => updateSettings(pool, request.userId, request.body ?? {}));
+
+  app.get("/api/state", authed, async (request) => ({ state: await getPlayerState(pool, request.userId) }));
+
+  app.post("/api/state/import", authed, async (request) => importGuestState(pool, request.userId, request.body?.state));
+
+  app.post("/api/events", authed, async (request) => processEvents(pool, config, request.userId, request.body?.events));
+
+  /* ----- Друзья, дуэли, лиги ----- */
+  app.get("/api/friends", authed, async (request) => ({ friends: await listFriends(pool, request.userId) }));
+
+  app.post("/api/friends/accept", authed, async (request) => {
+    const code = String(request.body?.code ?? "").trim();
+    if (code.length < 4 || code.length > 20) throw new ApiError(400, "Некорректный код");
+    return acceptInvite(pool, request.userId, code);
+  });
+
+  app.get("/api/duels", authed, async (request) => ({ duels: await listDuels(pool, request.userId) }));
+
+  app.post("/api/duels", authed, async (request) => {
+    const friendId = String(request.body?.friendId ?? "");
+    if (!UUID.test(friendId)) throw new ApiError(400, "Некорректный друг");
+    const duel = await createDuel(pool, request.userId, friendId);
+    if (config.devBots && (await isDevBot(pool, friendId))) {
+      scheduleBotReply(pool, friendId, duel.id, duel.questions.map((question) => question.id), request.log);
+    } else {
+      notifyOpponent(friendId, request.userId).catch((error) => request.log.warn(error, "duel notification failed"));
+    }
+    return duel;
+  });
+
+  app.post("/api/duels/:id/submit", authed, async (request) => {
+    if (!UUID.test(String(request.params.id))) throw new ApiError(400, "Некорректная дуэль");
+    return submitDuel(pool, request.userId, request.params.id, request.body?.answers);
+  });
+
+  app.get("/api/league", authed, async (request) => getLeague(pool, request.userId));
+
+  /* ----- Помощники для ручной проверки (только DEV_BOTS=true) ----- */
+  if (config.devBots) {
+    app.post("/api/dev/challenge", authed, async (request) => challengeFromBot(pool, request.userId));
+    app.post("/api/dev/befriend", authed, async (request) => ({ created: await befriendDevBots(pool, request.userId) }));
+  }
+
+  /* ----- Web Push ----- */
+  app.post("/api/push/subscribe", authed, async (request) => {
+    await savePushSubscription(pool, request.userId, request.body?.subscription);
+    return { ok: true };
+  });
+
+  /** Вызов на дуэль приходит другу в тот же бот, где он нажал «Запустить». */
+  async function notifyOpponent(opponentId, challengerId) {
+    const { rows } = await pool.query(
+      `SELECT o.notify_channel, o.notify_enabled, o.max_user_id, o.telegram_user_id, c.display_name
+         FROM users o, users c WHERE o.id = $1 AND c.id = $2`,
+      [opponentId, challengerId],
+    );
+    const row = rows[0];
+    if (!row?.notify_enabled || !row.notify_channel) return;
+    const target = row.notify_channel === "max" ? row.max_user_id : row.telegram_user_id;
+    if (target) await send(config, row.notify_channel, target, `${row.display_name} зовёт тебя на дуэль: 5 вопросов по физике. Открой сайт и прими вызов.`);
+  }
+
+  return app;
+}
