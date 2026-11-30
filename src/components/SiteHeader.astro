@@ -24,8 +24,8 @@ const url = (path = "") => `${base}${path}`;
   </a>
 
   <nav aria-label="Основная навигация">
-    <a class:list={[{ active: active === "learn" }]} href={url("learn/")}>Учиться</a>
-    <a class:list={[{ active: active === "practice" }]} href={url("practice/")}>Решать</a>
+    <a class:list={[{ active: active === "learn" }]} href={url("learn/")}>Теория</a>
+    <a class:list={[{ active: active === "practice" }]} href={url("practice/")}>Задачи</a>
     <a class:list={[{ active: active === "board" }]} href={url("board/")}>Доска</a>
     <a class:list={[{ active: active === "intensive" }]} href={url("intensive/")}>Интенсив</a>
     <a class:list={[{ active: active === "profile" }]} href={url("profile/")}>Профиль</a>

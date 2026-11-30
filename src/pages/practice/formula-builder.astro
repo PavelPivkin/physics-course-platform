@@ -8,7 +8,7 @@ const base = import.meta.env.BASE_URL.replace(/\/?$/, "/");
 <BaseLayout title="Редактор формул — Физика" description="Интерактивный конструктор основных физических формул для ОГЭ.">
   <SiteHeader active="practice" />
   <main class="game-page page-shell formula-builder" data-formula-root>
-    <div class="breadcrumbs"><a href={base + "practice/"}>Решать</a><span>/</span><span>Редактор формул</span></div>
+    <div class="breadcrumbs"><a href={base + "practice/"}>Задачи</a><span>/</span><span>Редактор формул</span></div>
 
     <section class="game-intro" data-formula-intro>
       <div>
@@ -67,7 +67,7 @@ const base = import.meta.env.BASE_URL.replace(/\/?$/, "/");
       <p data-formula-summary></p>
       <div class="result-actions">
         <button class="primary-button" type="button" data-formula-restart>Собрать ещё раз <span>↻</span></button>
-        <a class="secondary-button" href={base + "practice/"}>Все тренажёры</a>
+        <a class="secondary-button" href={base + "practice/"}>Все задачи</a>
       </div>
       <div class="mistake-review">
         <div class="review-heading"><h2>Формулы для повторения</h2><span data-formula-mistake-count></span></div>

@@ -9,7 +9,7 @@ const base = import.meta.env.BASE_URL.replace(/\/?$/, "/");
 <BaseLayout title="Собери пары — величины и единицы" description="Игра на сопоставление физических величин и единиц измерения СИ.">
   <SiteHeader active="practice" />
   <main class="game-page page-shell" data-match-root>
-    <div class="breadcrumbs"><a href={`${base}practice/`}>Решать</a><span>/</span><span>Величины и единицы</span></div>
+    <div class="breadcrumbs"><a href={`${base}practice/`}>Задачи</a><span>/</span><span>Величины и единицы</span></div>
 
     <section class="game-intro" data-match-intro>
       <div>
@@ -61,7 +61,7 @@ const base = import.meta.env.BASE_URL.replace(/\/?$/, "/");
       <p data-match-summary></p>
       <div class="result-actions">
         <button class="primary-button" type="button" data-match-restart>Ещё раз <span>↻</span></button>
-        <a class="secondary-button" href={`${base}practice/`}>Все тренажёры</a>
+        <a class="secondary-button" href={`${base}practice/`}>Все задачи</a>
       </div>
       <div class="mistake-review" data-match-review>
         <div class="review-heading"><h2>Разобрать ошибки</h2><span data-match-mistake-count></span></div>

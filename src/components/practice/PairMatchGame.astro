@@ -39,7 +39,7 @@ const roundCount = Math.ceil(pairs.length / groupSize);
   data-perfect-text={perfectText}
   data-incomplete-text={incompleteText}
 >
-  <div class="breadcrumbs"><a href={base + "practice/"}>Решать</a><span>/</span><span>{breadcrumb}</span></div>
+  <div class="breadcrumbs"><a href={base + "practice/"}>Задачи</a><span>/</span><span>{breadcrumb}</span></div>
   <section class="game-intro" data-pair-intro>
     <div>
       <p class="eyebrow">{eyebrow}</p>
@@ -87,7 +87,7 @@ const roundCount = Math.ceil(pairs.length / groupSize);
     <p data-pair-summary></p>
     <div class="result-actions">
       <button class="primary-button" type="button" data-pair-restart>Ещё раз <span>↻</span></button>
-      <a class="secondary-button" href={base + "practice/"}>Все тренажёры</a>
+      <a class="secondary-button" href={base + "practice/"}>Все задачи</a>
     </div>
     <div class="mistake-review">
       <div class="review-heading"><h2>Разобрать ошибки</h2><span data-pair-mistake-count></span></div>
