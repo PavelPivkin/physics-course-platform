@@ -18,6 +18,7 @@ import type {
   SkillRecord,
   UserProfile,
 } from "../../types/gamification.ts";
+import { currencyText } from "./currency.ts";
 import { addDays, dateKey, daysBetween, isoWeekKey } from "./dates.ts";
 
 /** Все числа экономики в одном месте: их удобно балансировать и проверять тестами. */
@@ -150,7 +151,7 @@ function addLumens(progress: ProgressState, amount: number, reason: string, now:
   if (!amount) return;
   progress.lumens = Math.max(0, progress.lumens + amount);
   pushLedger(progress, now, "lumens", amount, reason);
-  if (amount > 0) events?.push({ kind, amount, text: `+${amount} лм · ${reason}` });
+  if (amount > 0) events?.push({ kind, amount, currency: "lumens", reason, text: `${currencyText("lumens", amount, true)} · ${reason}` });
 }
 
 function addImpulse(progress: ProgressState, amount: number, reason: string, now: Date, events?: RewardEvent[]) {
@@ -158,7 +159,7 @@ function addImpulse(progress: ProgressState, amount: number, reason: string, now
   progress.totalImpulse += amount;
   progress.weeklyImpulse += amount;
   pushLedger(progress, now, "impulse", amount, reason);
-  events?.push({ kind: "impulse", amount, text: `+${amount} импульса` });
+  events?.push({ kind: "impulse", amount, currency: "impulse", text: currencyText("impulse", amount, true) });
 }
 
 /** Переход через границу суток и недели; при пропуске дней тратит заморозки или сбрасывает серию. */
@@ -463,10 +464,16 @@ export function isItemOwned(progress: ProgressState, item: AvatarItem): boolean 
   }
 }
 
+/** Цена предмета в Люменах или `null`, если его нельзя купить. В интерфейсе показывается иконкой (`Currency`). */
+export function itemPrice(item: AvatarItem): number | null {
+  return item.acquisition.kind === "price" ? item.acquisition.lumens : null;
+}
+
+/** Текстовое описание способа получения (для подсказок и скринридеров). */
 export function describeAcquisition(item: AvatarItem): string {
   switch (item.acquisition.kind) {
     case "free": return "Бесплатно";
-    case "price": return `${item.acquisition.lumens} лм`;
+    case "price": return currencyText("lumens", item.acquisition.lumens);
     case "streak": return `Серия ${item.acquisition.days} дн.`;
     case "node": return "За прохождение узла";
   }
@@ -524,7 +531,8 @@ export interface DailyQuestView {
   title: string;
   progress: number;
   goal: number;
-  reward: string;
+  /** Награда в Люменах; в интерфейсе показывается иконкой. */
+  rewardLumens: number;
   done: boolean;
 }
 
@@ -538,7 +546,7 @@ export function dailyQuests(progress: ProgressState): DailyQuestView[] {
       title: "Пройди «Пятиминутку дня»",
       progress: fiveDone,
       goal: ECONOMY.fiveMinute.questions,
-      reward: `+${ECONOMY.fiveMinute.lumens} лм`,
+      rewardLumens: ECONOMY.fiveMinute.lumens,
       done: Boolean(five?.rewarded),
     },
     ...(Object.keys(ECONOMY.quests) as Array<keyof typeof ECONOMY.quests>).map((id) => {
@@ -549,7 +557,7 @@ export function dailyQuests(progress: ProgressState): DailyQuestView[] {
         title: quest.title,
         progress: Math.min(value, quest.goal),
         goal: quest.goal,
-        reward: `+${quest.lumens} лм`,
+        rewardLumens: quest.lumens,
         done: daily.claimedQuests.includes(id),
       };
     }),

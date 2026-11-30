@@ -4,7 +4,7 @@ import test from "node:test";
 import { questionBank } from "../../src/data/questionBank.ts";
 import { createInitialState } from "../../src/lib/gamification/economy.ts";
 import { buildApp } from "./app.mjs";
-import { friendLinks, loginLinks, parseMaxUpdate, parseTelegramUpdate, sendBotMessage } from "./bots.mjs";
+import { configuredBots, friendLinks, linkMessengerLinks, loginLinks, parseMaxUpdate, parseTelegramUpdate, sendBotMessage } from "./bots.mjs";
 import { loadConfig } from "./config.mjs";
 import { applyGameEvent } from "./game.mjs";
 import {
@@ -43,6 +43,7 @@ test("секреты вебхуков: пустой ожидаемый секр�
 test("разбор start-параметра", () => {
   assert.deepEqual(parseStartPayload("login_abc123"), { kind: "login", value: "abc123" });
   assert.deepEqual(parseStartPayload("friend_K7M2Q9XA"), { kind: "friend", value: "K7M2Q9XA" });
+  assert.deepEqual(parseStartPayload("link_tokenABCD"), { kind: "link", value: "tokenABCD" });
   assert.equal(parseStartPayload("hack_abc123"), null);
   assert.equal(parseStartPayload("login_"), null);
   assert.equal(parseStartPayload(undefined), null);
@@ -81,6 +82,8 @@ test("ссылки входа и приглашения строятся из н
   assert.equal(loginLinks(config, "tok").max, "https://max.ru/physics?start=login_tok");
   assert.equal(friendLinks(config, "ABCD2345").site, "https://example.org/p/friends/?invite=ABCD2345");
   assert.equal(loginLinks({ telegram: {}, max: {} }, "tok").telegram, null);
+  assert.equal(linkMessengerLinks(config, "tok").max, "https://max.ru/physics?start=link_tok");
+  assert.deepEqual(configuredBots({ telegram: { token: "t", username: "b" }, max: { token: "", botLink: "https://max.ru/x" } }), { max: false, telegram: true });
 });
 
 test("sendBotMessage: Telegram и MAX используют свои адреса и заголовки; без токена ничего не шлёт", async () => {

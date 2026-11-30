@@ -260,3 +260,73 @@ test("аккаунт: при недоступном сервере сессия 
   const disabled = new Account({ api: null, store: fakeStore().store });
   assert.equal(disabled.getState().status, "disabled");
 });
+
+test("аккаунт: привязка второго мессенджера, смена канала уведомлений и отвязка", async () => {
+  const { api } = fakeLoginApi();
+  api.setSession({ token: "s" });
+  let me = { id: "u1", displayName: "Аня", role: "student", friendCode: "ABC123", leagueTier: 1, notifyChannel: "telegram", notifyEnabled: true, linked: { max: false, telegram: true }, bots: { max: true, telegram: true }, invite: { telegram: null, max: null, site: null } };
+  const calls: string[] = [];
+  let polls = 0;
+  Object.assign(api, {
+    me: async () => me,
+    startLink: async () => ({ token: "link-1", expiresAt: "2999-01-01T00:00:00Z", links: { telegram: "https://t.me/bot?start=link_link-1", max: "https://max.ru/bot?start=link_link-1" } }),
+    pollLink: async () => {
+      polls += 1;
+      if (polls < 2) return { status: "pending" };
+      me = { ...me, linked: { max: true, telegram: true } };
+      return { status: "linked", channel: "max" };
+    },
+    updateMe: async (patch: { notifyChannel?: string }) => {
+      calls.push(`updateMe:${patch.notifyChannel}`);
+      me = { ...me, notifyChannel: (patch.notifyChannel ?? me.notifyChannel) as "max" | "telegram" };
+      return me;
+    },
+    unlink: async (channel: string) => {
+      calls.push(`unlink:${channel}`);
+      me = { ...me, linked: { ...me.linked, [channel]: false }, notifyChannel: "telegram" };
+      return me;
+    },
+    notifyTest: async () => ({ ok: true, channel: "telegram" }),
+  });
+  const account = new Account({ api: api as never, store: fakeStore().store, storage: new MemoryStorage(), pollMs: 5 });
+  await account.init();
+  assert.equal(account.getState().status, "online");
+
+  await account.beginLink("max");
+  assert.equal(account.getState().link?.state, "waiting");
+  assert.equal(account.getState().link?.url, "https://max.ru/bot?start=link_link-1", "ссылка именно на выбранный мессенджер");
+  for (let i = 0; i < 50 && account.getState().link; i += 1) await new Promise((resolve) => setTimeout(resolve, 10));
+  assert.equal(account.getState().link, null);
+  assert.deepEqual(account.getState().me?.linked, { max: true, telegram: true });
+  assert.equal(account.getState().me?.notifyChannel, "telegram", "канал уведомлений не меняется сам");
+
+  await account.setNotifyChannel("max");
+  assert.equal(account.getState().me?.notifyChannel, "max");
+  await account.unlinkMessenger("max");
+  assert.deepEqual(calls, ["updateMe:max", "unlink:max"]);
+  assert.equal(account.getState().me?.notifyChannel, "telegram");
+  assert.match((await account.sendNotifyTest()).message, /Telegram/);
+});
+
+test("аккаунт: привязка не удалась — причина с сервера показывается пользователю; без настроенного бота ссылки нет", async () => {
+  const { api } = fakeLoginApi();
+  api.setSession({ token: "s" });
+  Object.assign(api, {
+    me: async () => ({ id: "u1", displayName: "Аня", role: "student", friendCode: "A", leagueTier: 1, notifyChannel: "telegram", notifyEnabled: true, linked: { max: false, telegram: true }, bots: { max: true, telegram: true }, invite: { telegram: null, max: null, site: null } }),
+    startLink: async () => ({ token: "link-2", expiresAt: "2999-01-01T00:00:00Z", links: { telegram: null, max: "https://max.ru/bot?start=link_link-2" } }),
+    pollLink: async () => ({ status: "failed", channel: "max", reason: "Этот аккаунт MAX уже связан с другим профилем" }),
+  });
+  const account = new Account({ api: api as never, store: fakeStore().store, storage: new MemoryStorage(), pollMs: 5 });
+  await account.init();
+
+  await account.beginLink("telegram");
+  assert.equal(account.getState().link, null);
+  assert.match(account.getState().error, /не настроен/);
+
+  await account.beginLink("max");
+  for (let i = 0; i < 50 && account.getState().link?.state === "waiting"; i += 1) await new Promise((resolve) => setTimeout(resolve, 10));
+  assert.equal(account.getState().link?.state, "failed");
+  assert.match(account.getState().link!.message, /уже связан с другим профилем/);
+  account.cancelLink();
+  assert.equal(account.getState().link, null);
+});

@@ -1,7 +1,6 @@
 import { useEffect, useState, type ReactNode } from "react";
+import { MessengerSettings } from "./MessengerSettings.tsx";
 import { useAccount } from "./useAccount.ts";
-
-const BASE = import.meta.env.BASE_URL.replace(/\/?$/, "/");
 
 function secondsUntil(iso: string): number {
   return Math.max(0, Math.round((new Date(iso).getTime() - Date.now()) / 1000));
@@ -85,7 +84,6 @@ export function AccountPanel() {
   }
 
   const me = state.me!;
-  const channel = me.notifyChannel === "max" ? "MAX" : me.notifyChannel === "telegram" ? "Telegram" : "бота";
   const copy = async () => {
     try {
       await navigator.clipboard.writeText(me.friendCode);
@@ -97,19 +95,29 @@ export function AccountPanel() {
 
   return (
     <div className="account-card is-online">
-      <p><strong>Вы вошли:</strong> {me.displayName} · через {channel}</p>
+      <p><strong>Вы вошли:</strong> {me.displayName}</p>
       <p className="profile-note">Прогресс хранится на сервере. Ваш код друга: <button className="code-chip" type="button" onClick={copy} title="Скопировать">{me.friendCode}</button>{copied ? " скопирован" : ""}</p>
-      <label className="account-toggle">
-        <input type="checkbox" checked={me.notifyEnabled} onChange={(event) => void account.updateNotifications(event.target.checked)} />
-        <span>Напоминания и вызовы на дуэль в {channel}</span>
-      </label>
-      <div className="account-actions">
-        <a className="secondary-button" href={`${BASE}friends/`}>Друзья</a>
-        <a className="secondary-button" href={`${BASE}duels/`}>Дуэли</a>
-        <a className="secondary-button" href={`${BASE}league/`}>Лига</a>
-        <button className="secondary-button" type="button" onClick={() => { if (window.confirm("Выйти из аккаунта? Прогресс сохранён на сервере, а на этом устройстве будет очищен.")) void account.logout(); }}>Выйти</button>
-      </div>
+      <MessengerSettings />
       {state.error && <p className="room-error" role="alert">{state.error}</p>}
+    </div>
+  );
+}
+
+/** «Выйти» внизу страницы профиля: спокойная ссылка, а не кнопка. Видна только вошедшему. */
+export function LogoutLink() {
+  const { account, state } = useAccount();
+  if (state.status !== "online") return null;
+  return (
+    <div className="profile-logout">
+      <button
+        className="link-button"
+        type="button"
+        onClick={() => {
+          if (window.confirm("Выйти из аккаунта? Прогресс сохранён на сервере, а на этом устройстве будет очищен.")) void account.logout();
+        }}
+      >
+        Выйти из аккаунта
+      </button>
     </div>
   );
 }

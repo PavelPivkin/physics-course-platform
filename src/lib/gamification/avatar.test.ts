@@ -68,3 +68,21 @@ test("сервер и доска принимают от клиента ровн
   assert.deepEqual(Object.keys(sanitizeAvatar(full)).sort(), Object.keys(defaultAvatar).sort());
   assert.deepEqual(Object.keys(sanitizePresenceAvatar(full)).sort(), Object.keys(defaultAvatar).sort());
 });
+
+test("рамка концентрична обрезке: внешний край рамки лежит на краю фона", async () => {
+  const { AVATAR_VIEW, CARD_RADIUS, CIRCLE_RADIUS, ringGeometry } = await import("./avatarGeometry.ts");
+  for (const width of [2, 4, 7, 8]) {
+    const center = width / 2;
+    const card = ringGeometry("card", center);
+    assert.equal(card.kind, "rect");
+    if (card.kind === "rect") {
+      assert.equal(card.offset - width / 2, 0, "внешний край рамки совпадает с краем фона");
+      assert.equal(card.size + 2 * card.offset, AVATAR_VIEW);
+      assert.equal(card.rx + width / 2, CARD_RADIUS, "внешнее скругление рамки равно скруглению фона");
+    }
+    const circle = ringGeometry("circle", center);
+    assert.equal(circle.kind === "circle" && circle.r + width / 2, CIRCLE_RADIUS);
+  }
+  const inner = ringGeometry("card", 10);
+  assert.ok(inner.kind === "rect" && inner.rx === CARD_RADIUS - 10, "внутренние кольца сохраняют концентричность");
+});

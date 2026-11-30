@@ -1,6 +1,7 @@
 import { sendBotMessage } from "./bots.mjs";
 import { withTransaction } from "./db.mjs";
-import { addFriendByCode, ApiError, completeBotLogin } from "./service.mjs";
+import { CHANNEL_LABEL } from "./logic.mjs";
+import { addFriendByCode, ApiError, completeBotLink, completeBotLogin } from "./service.mjs";
 
 /**
  * Общая обработка `/start` из любого бота (и из вебхука, и из локального опроса).
@@ -18,6 +19,17 @@ export function createBotHandler({ pool, config, send = sendBotMessage, onNewUse
           ? "Готово! Вернись на сайт — вход выполнен. Здесь я буду напоминать о серии и звать на дуэли."
           : "Эта ссылка входа устарела. Открой сайт и нажми «Войти» ещё раз.",
       );
+      return;
+    }
+    if (parsed.start?.kind === "link") {
+      const result = await completeBotLink(pool, parsed);
+      if (!result.ok) {
+        await reply(result.reason);
+      } else if (result.notifyChannel === parsed.channel) {
+        await reply(`Готово! ${CHANNEL_LABEL[parsed.channel]} привязан к твоему профилю. Напоминания и вызовы на дуэль будут приходить сюда.`);
+      } else {
+        await reply(`Готово! ${CHANNEL_LABEL[parsed.channel]} привязан к твоему профилю. Напоминания пока приходят в ${CHANNEL_LABEL[result.notifyChannel] ?? "другой мессенджер"}; поменять можно в профиле на сайте.`);
+      }
       return;
     }
     if (parsed.start?.kind === "friend") {

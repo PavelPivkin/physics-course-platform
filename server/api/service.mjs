@@ -4,6 +4,7 @@ import { createInitialState, grantLumens, mergeGuestIntoAccount, normalizeState 
 import { withTransaction } from "./db.mjs";
 import { applyGameEvent, ledgerDelta } from "./game.mjs";
 import {
+  CHANNEL_LABEL,
   DUEL_QUESTIONS,
   DUEL_TTL_HOURS,
   DUEL_WIN_LUMENS,
@@ -22,6 +23,10 @@ import { hashToken, randomFriendCode, randomToken } from "./tokens.mjs";
 
 const PROVIDER_COLUMN = { max: "max_user_id", telegram: "telegram_user_id" };
 const FRIEND_LIMIT = 100;
+
+function assertChannel(channel) {
+  if (!Object.hasOwn(PROVIDER_COLUMN, channel)) throw new ApiError(400, "Неизвестный мессенджер");
+}
 const DUEL_POOL = questionBank.filter((question) => !question.visual);
 
 export class ApiError extends Error {
@@ -76,7 +81,12 @@ export async function getPlayerState(pool, userId) {
 }
 
 export async function getMe(pool, userId) {
-  const result = await pool.query("SELECT id, display_name, role, friend_code, league_tier, notify_channel, notify_enabled FROM users WHERE id = $1", [userId]);
+  const result = await pool.query(
+    `SELECT id, display_name, role, friend_code, league_tier, notify_channel, notify_enabled,
+            max_user_id IS NOT NULL AS max_linked, telegram_user_id IS NOT NULL AS telegram_linked
+       FROM users WHERE id = $1`,
+    [userId],
+  );
   if (!result.rowCount) throw new ApiError(404, "Пользователь не найден");
   const row = result.rows[0];
   return {
@@ -87,10 +97,17 @@ export async function getMe(pool, userId) {
     leagueTier: row.league_tier,
     notifyChannel: row.notify_channel,
     notifyEnabled: row.notify_enabled,
+    linked: { max: row.max_linked, telegram: row.telegram_linked },
   };
 }
 
-export async function updateSettings(pool, userId, { displayName, notifyEnabled }) {
+export async function updateSettings(pool, userId, { displayName, notifyEnabled, notifyChannel }) {
+  if (notifyChannel !== undefined) {
+    assertChannel(notifyChannel);
+    // Уведомления можно слать только в мессенджер, где пользователь уже нажал «Запустить» (то есть привязанный).
+    const changed = await pool.query(`UPDATE users SET notify_channel = $2 WHERE id = $1 AND ${PROVIDER_COLUMN[notifyChannel]} IS NOT NULL`, [userId, notifyChannel]);
+    if (!changed.rowCount) throw new ApiError(409, `Сначала привяжите ${CHANNEL_LABEL[notifyChannel]}`);
+  }
   if (typeof displayName === "string") {
     const clean = displayName.replace(/\s+/g, " ").trim().slice(0, 24);
     if (clean) await pool.query("UPDATE users SET display_name = $2 WHERE id = $1", [userId, clean]);
@@ -114,8 +131,8 @@ async function upsertBotUser(client, channel, providerUserId, name) {
   const existing = await client.query(`SELECT id FROM users WHERE ${column} = $1 FOR UPDATE`, [providerUserId]);
   if (existing.rowCount) {
     const id = existing.rows[0].id;
-    // Пользователь снова нажал «Запустить»: канал уведомлений обновляем.
-    await client.query("UPDATE users SET notify_channel = $2, notify_enabled = true WHERE id = $1", [id, channel]);
+    // Выбранный пользователем канал уведомлений не трогаем; заполняем его, только если он ещё не выбран.
+    await client.query("UPDATE users SET notify_channel = COALESCE(notify_channel, $2) WHERE id = $1", [id, channel]);
     if (cleanName) await client.query("UPDATE users SET display_name = $2 WHERE id = $1 AND display_name = 'Гость'", [id, cleanName]);
     return { id, isNew: false };
   }
@@ -165,6 +182,123 @@ export async function pollLoginSession(pool, config, token) {
     await client.query("UPDATE bot_login_sessions SET status = 'consumed' WHERE token_hash = $1", [hashToken(token)]);
     return { status: "ready", sessionToken, isNew: row.is_new_user, expiresAt: expires.toISOString() };
   });
+}
+
+/* ---------- Привязка мессенджера ---------- */
+
+/** Залогиненный пользователь хочет привязать ещё один мессенджер: создаём одноразовый токен для ссылки `link_<токен>`. */
+export async function createLinkToken(pool, config, userId) {
+  const token = randomToken();
+  const expiresAt = new Date(Date.now() + config.loginTtlSeconds * 1000);
+  await withTransaction(pool, async (client) => {
+    await client.query("DELETE FROM bot_link_tokens WHERE user_id = $1 AND status = 'pending'", [userId]);
+    await client.query("INSERT INTO bot_link_tokens (token_hash, user_id, expires_at) VALUES ($1, $2, $3)", [hashToken(token), userId, expiresAt]);
+  });
+  return { token, expiresAt: expiresAt.toISOString() };
+}
+
+/** Сайт спрашивает, нажал ли пользователь «Запустить» в нужном боте. */
+export async function pollLinkToken(pool, userId, token) {
+  const result = await pool.query(
+    "SELECT status, channel, reason, expires_at FROM bot_link_tokens WHERE token_hash = $1 AND user_id = $2",
+    [hashToken(token), userId],
+  );
+  if (!result.rowCount) return { status: "expired" };
+  const row = result.rows[0];
+  if (row.status === "done") return { status: "linked", channel: row.channel };
+  if (row.status === "failed") return { status: "failed", channel: row.channel, reason: row.reason };
+  return new Date(row.expires_at) > new Date() ? { status: "pending" } : { status: "expired" };
+}
+
+/**
+ * Аккаунт, который только что создан входом через бот и ещё ничего не делал, можно «поглотить»:
+ * человек вошёл на другом устройстве другим мессенджером и не успел начать. Аккаунт с прогрессом, друзьями
+ * или дуэлями не трогаем — слияние двух живых профилей решается вручную.
+ */
+async function absorbEmptyAccount(client, userId, channel) {
+  const otherColumn = PROVIDER_COLUMN[channel === "max" ? "telegram" : "max"];
+  const { rows } = await client.query(
+    `SELECT ${otherColumn} IS NULL AS single,
+            (SELECT count(*) FROM friendships f
+               JOIN users peer ON peer.id = CASE WHEN f.user_a = u.id THEN f.user_b ELSE f.user_a END
+              WHERE (f.user_a = u.id OR f.user_b = u.id) AND COALESCE(peer.telegram_user_id, '') NOT LIKE 'dev-bot-%')::int AS friends,
+            (SELECT count(*) FROM duels WHERE challenger_id = u.id OR opponent_id = u.id)::int AS duels,
+            (SELECT count(*) FROM processed_events WHERE user_id = u.id)::int AS events,
+            COALESCE((SELECT (state->'progress'->>'totalImpulse')::numeric FROM player_state WHERE user_id = u.id), 0) AS impulse
+       FROM users u WHERE u.id = $1`,
+    [userId],
+  );
+  const info = rows[0];
+  if (!info || !info.single || info.friends || info.duels || info.events || Number(info.impulse) > 0) return false;
+  await client.query("DELETE FROM users WHERE id = $1", [userId]);
+  return true;
+}
+
+/** Пользователь нажал «Запустить» по ссылке `link_<токен>`: привязываем этот мессенджер к аккаунту, начавшему привязку. */
+export async function completeBotLink(pool, parsed) {
+  return withTransaction(pool, async (client) => {
+    const token = await client.query(
+      "SELECT token_hash, user_id FROM bot_link_tokens WHERE token_hash = $1 AND status = 'pending' AND expires_at > now() FOR UPDATE",
+      [hashToken(parsed.start.value)],
+    );
+    if (!token.rowCount) return { ok: false, reason: "Эта ссылка привязки устарела. Откройте профиль на сайте и нажмите «Привязать» ещё раз." };
+    const { token_hash: tokenHash, user_id: userId } = token.rows[0];
+    const column = PROVIDER_COLUMN[parsed.channel];
+    const label = CHANNEL_LABEL[parsed.channel];
+
+    const fail = async (reason) => {
+      await client.query("UPDATE bot_link_tokens SET status = 'failed', channel = $2, reason = $3 WHERE token_hash = $1", [tokenHash, parsed.channel, reason]);
+      return { ok: false, reason };
+    };
+
+    const mine = await client.query(`SELECT ${column} AS provider_id FROM users WHERE id = $1 FOR UPDATE`, [userId]);
+    const currentId = mine.rows[0]?.provider_id;
+    if (currentId && currentId !== parsed.providerUserId) {
+      return fail(`К вашему профилю уже привязан другой аккаунт ${label}. Сначала отвяжите его на сайте.`);
+    }
+
+    const owner = await client.query(`SELECT id FROM users WHERE ${column} = $1 FOR UPDATE`, [parsed.providerUserId]);
+    if (owner.rowCount && owner.rows[0].id !== userId) {
+      const absorbed = await absorbEmptyAccount(client, owner.rows[0].id, parsed.channel);
+      if (!absorbed) return fail(`Этот аккаунт ${label} уже связан с другим профилем, где есть прогресс. Войдите на сайте через ${label}, если хотите пользоваться им, или привяжите другой аккаунт.`);
+    }
+
+    const updated = await client.query(
+      `UPDATE users SET ${column} = $2, notify_channel = COALESCE(notify_channel, $3) WHERE id = $1 RETURNING notify_channel`,
+      [userId, parsed.providerUserId, parsed.channel],
+    );
+    await client.query("UPDATE bot_link_tokens SET status = 'done', channel = $2 WHERE token_hash = $1", [tokenHash, parsed.channel]);
+    return { ok: true, channel: parsed.channel, notifyChannel: updated.rows[0].notify_channel };
+  });
+}
+
+/** Отвязывает мессенджер. Последний способ входа убрать нельзя; канал уведомлений переключается на оставшийся. */
+export async function unlinkMessenger(pool, userId, channel) {
+  assertChannel(channel);
+  await withTransaction(pool, async (client) => {
+    const { rows } = await client.query("SELECT max_user_id, telegram_user_id, notify_channel FROM users WHERE id = $1 FOR UPDATE", [userId]);
+    if (!rows.length) throw new ApiError(404, "Пользователь не найден");
+    const row = rows[0];
+    const other = channel === "max" ? "telegram" : "max";
+    if (!row[PROVIDER_COLUMN[channel]]) throw new ApiError(409, `${CHANNEL_LABEL[channel]} не привязан`);
+    if (!row[PROVIDER_COLUMN[other]]) throw new ApiError(409, "Это единственный способ входа: сначала привяжите второй мессенджер");
+    await client.query(
+      `UPDATE users SET ${PROVIDER_COLUMN[channel]} = NULL,
+              notify_channel = CASE WHEN notify_channel = $2 THEN $3 ELSE notify_channel END
+        WHERE id = $1`,
+      [userId, channel, other],
+    );
+  });
+  return getMe(pool, userId);
+}
+
+/** Куда сейчас слать уведомления пользователю (или null, если канал не выбран). */
+export async function getNotifyTarget(pool, userId) {
+  const { rows } = await pool.query("SELECT notify_channel, max_user_id, telegram_user_id FROM users WHERE id = $1", [userId]);
+  const row = rows[0];
+  if (!row?.notify_channel) return null;
+  const target = row.notify_channel === "max" ? row.max_user_id : row.telegram_user_id;
+  return target ? { channel: row.notify_channel, target } : null;
 }
 
 export async function findSession(pool, token) {

@@ -5,6 +5,7 @@ import { FEATURE_LABELS, hasFeatureAccess, resolveEntitlementConfig } from "../.
 import { computeNodeStatuses, currentNodeIds, graphSummary, isNodeStale, nodeQuiz } from "../../lib/gamification/graph.ts";
 import type { GraphNodeStatus } from "../../types/gamification.ts";
 import { usePlayer, usePlayerStore } from "./usePlayer.ts";
+import { Currency } from "./Currency.tsx";
 
 const STATUS_LABEL: Record<GraphNodeStatus, string> = {
   locked: "Закрыт",
@@ -99,7 +100,7 @@ export default function IntensiveGraphMap({ base }: { base: string }) {
         {record && (
           <p className="sheet-note">
             Лучший результат: {Math.round(record.bestRatio * 100)}% · попыток: {record.attempts}
-            {stale ? ` · прошло больше ${REFRESH_AFTER_DAYS} дней, пора освежить (+${ECONOMY.node.refreshLumens} лм)` : ""}
+            {stale ? <> · прошло больше {REFRESH_AFTER_DAYS} дней, пора освежить (<Currency kind="lumens" amount={ECONOMY.node.refreshLumens} sign />)</> : null}
           </p>
         )}
 

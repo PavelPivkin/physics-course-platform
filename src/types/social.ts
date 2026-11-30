@@ -2,14 +2,20 @@ import type { AvatarConfig, PlayerState } from "./gamification.ts";
 
 /** Ответы API социального слоя (см. `server/api/app.mjs`). */
 
+export type MessengerChannel = "max" | "telegram";
+
 export interface Me {
   id: string;
   displayName: string;
   role: "student" | "teacher" | "admin";
   friendCode: string;
   leagueTier: number;
-  notifyChannel: "max" | "telegram" | null;
+  notifyChannel: MessengerChannel | null;
   notifyEnabled: boolean;
+  /** К каким мессенджерам привязан аккаунт. */
+  linked: Record<MessengerChannel, boolean>;
+  /** Какие боты настроены на сервере (остальные привязать нельзя). */
+  bots: Record<MessengerChannel, boolean>;
   invite: { telegram: string | null; max: string | null; site: string | null };
 }
 
@@ -18,6 +24,12 @@ export interface LoginSession {
   expiresAt: string;
   links: { telegram: string | null; max: string | null };
 }
+
+export type LinkPoll =
+  | { status: "pending" }
+  | { status: "expired" }
+  | { status: "linked"; channel: MessengerChannel }
+  | { status: "failed"; channel: MessengerChannel | null; reason: string };
 
 export type LoginPoll =
   | { status: "pending" }

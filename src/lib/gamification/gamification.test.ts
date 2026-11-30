@@ -421,3 +421,20 @@ test("отчёт кодируется в адрес и декодируется;
   assert.equal(decodeReport("!!!"), null);
   assert.equal(decodeReport(encodeReport({ ...report, v: 2 } as never)), null);
 });
+
+test("цена предмета и описание получения используют единое представление валюты", async () => {
+  const { itemPrice, describeAcquisition } = await import("./economy.ts");
+  const { avatarItems } = await import("../../data/avatarCatalog.ts");
+  const { currencyText, pluralRu } = await import("./currency.ts");
+  const priced = avatarItems.find((item) => item.acquisition.kind === "price");
+  const free = avatarItems.find((item) => item.acquisition.kind === "free");
+  assert.ok(priced && free);
+  assert.equal(itemPrice(free), null);
+  const price = itemPrice(priced);
+  assert.ok(typeof price === "number" && price > 0);
+  assert.equal(describeAcquisition(priced), currencyText("lumens", price));
+  assert.equal(currencyText("lumens", 5, true).startsWith("+5"), true);
+  assert.equal(pluralRu(1, "день", "дня", "дней"), "день");
+  assert.equal(pluralRu(2, "день", "дня", "дней"), "дня");
+  assert.equal(pluralRu(11, "день", "дня", "дней"), "дней");
+});

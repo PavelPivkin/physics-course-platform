@@ -6,9 +6,11 @@ import type {
   EventsResponse,
   Friend,
   League,
+  LinkPoll,
   LoginPoll,
   LoginSession,
   Me,
+  MessengerChannel,
 } from "../../types/social.ts";
 import type { ServerEvent } from "./store.ts";
 
@@ -117,7 +119,11 @@ export function createApiClient({ base, fetchImpl, storage = null, timeoutMs = 1
     logout: () => request<{ ok: boolean }>("POST", "/api/auth/logout"),
 
     me: () => request<Me>("GET", "/api/me"),
-    updateMe: (patch: { displayName?: string; notifyEnabled?: boolean }) => request<Omit<Me, "invite">>("PUT", "/api/me", patch),
+    updateMe: (patch: { displayName?: string; notifyEnabled?: boolean; notifyChannel?: MessengerChannel }) => request<Me>("PUT", "/api/me", patch),
+    startLink: () => request<LoginSession>("POST", "/api/me/link"),
+    pollLink: (linkToken: string) => request<LinkPoll>("GET", `/api/me/link/${encodeURIComponent(linkToken)}`),
+    unlink: (channel: MessengerChannel) => request<Me>("POST", "/api/me/unlink", { channel }),
+    notifyTest: () => request<{ ok: boolean; channel: MessengerChannel }>("POST", "/api/me/notify-test"),
     state: () => request<{ state: PlayerState }>("GET", "/api/state"),
     importGuest: (state: PlayerState) => request<{ state: PlayerState; imported: boolean }>("POST", "/api/state/import", { state }),
     sendEvents: (events: Array<ServerEvent & { id: string }>) => request<EventsResponse>("POST", "/api/events", { events }),

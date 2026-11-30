@@ -74,6 +74,7 @@ export async function settleLeagues(pool, now = new Date()) {
 export async function expireDuelsAndSessions(pool) {
   await pool.query("UPDATE duels SET status = 'expired' WHERE status = 'open' AND expires_at < now()");
   await pool.query("DELETE FROM bot_login_sessions WHERE expires_at < now() - interval '1 day'");
+  await pool.query("DELETE FROM bot_link_tokens WHERE expires_at < now() - interval '1 day'");
   await pool.query("DELETE FROM sessions WHERE expires_at < now()");
 }
 

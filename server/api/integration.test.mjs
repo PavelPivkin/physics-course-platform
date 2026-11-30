@@ -15,7 +15,8 @@ import { sendStreakReminders, settleLeagues } from "./scheduler.mjs";
 const url = process.env.TEST_DATABASE_URL;
 const skip = !url ? "нет TEST_DATABASE_URL" : !/_test(\?|$)/.test(url) ? "имя тестовой базы должно оканчиваться на _test" : false;
 
-test("полный сценарий: вход через бота, события, друзья, дуэль, лига, напоминание", { skip }, async (t) => {
+/** Пересоздаёт схему, поднимает приложение с поддельной отправкой сообщений и даёт помощники входа и запросов. */
+async function createHarness(t, extraEnv = {}) {
   const pool = createPool(url);
   await pool.query("DROP SCHEMA public CASCADE; CREATE SCHEMA public;");
   await migrate(pool, { info() {} });
@@ -30,6 +31,7 @@ test("полный сценарий: вход через бота, событи�
     TELEGRAM_WEBHOOK_SECRET: "tg",
     MAX_WEBHOOK_SECRET: "mx",
     TELEGRAM_BOT_USERNAME: "physics_bot",
+    ...extraEnv,
   });
   const app = buildApp({ pool, config, send, logger: false });
   t.after(async () => {
@@ -67,6 +69,31 @@ test("полный сценарий: вход через бота, событи�
     const response = await app.inject({ method, url: path, headers: auth.headers, payload });
     return { status: response.statusCode, body: response.json() };
   };
+
+  /** Пользователь нажимает «Запустить» в боте с произвольным параметром start. */
+  async function start(channel, providerId, name, payload) {
+    if (channel === "telegram") {
+      await app.inject({
+        method: "POST",
+        url: "/webhooks/telegram",
+        headers: { "x-telegram-bot-api-secret-token": "tg" },
+        payload: { message: { text: `/start ${payload}`, from: { id: providerId, first_name: name }, chat: { id: providerId } } },
+      });
+    } else {
+      await app.inject({
+        method: "POST",
+        url: "/webhooks/max",
+        headers: { "x-max-bot-api-secret": "mx" },
+        payload: { update_type: "bot_started", user: { user_id: providerId, name }, payload },
+      });
+    }
+  }
+
+  return { pool, app, config, sent, send, login, call, start };
+}
+
+test("полный сценарий: вход через бота, события, друзья, дуэль, лига, напоминание", { skip }, async (t) => {
+  const { pool, config, sent, send, login, call } = await createHarness(t);
 
   const anna = await login("telegram", 1001, "Анна");
   const boris = await login("max", 2002, "Борис");
@@ -177,4 +204,105 @@ test("полный сценарий: вход через бота, событи�
   /* --- Выход --- */
   assert.equal((await call(anna, "POST", "/api/auth/logout")).status, 200);
   assert.equal((await call(anna, "GET", "/api/me")).status, 401);
+});
+
+test("привязка второго мессенджера, выбор канала уведомлений, отвязка и конфликты", { skip }, async (t) => {
+  const { pool, sent, login, call, start } = await createHarness(t, {
+    TELEGRAM_BOT_TOKEN: "t",
+    MAX_BOT_TOKEN: "m",
+    MAX_BOT_LINK: "https://max.ru/physics",
+  });
+
+  const anna = await login("telegram", 1001, "Анна");
+  const me = (await call(anna, "GET", "/api/me")).body;
+  assert.deepEqual(me.linked, { max: false, telegram: true });
+  assert.deepEqual(me.bots, { max: true, telegram: true });
+  assert.equal(me.notifyChannel, "telegram");
+
+  assert.equal((await call(anna, "PUT", "/api/me", { notifyChannel: "max" })).status, 409, "нельзя выбрать непривязанный мессенджер");
+  assert.equal((await call(anna, "PUT", "/api/me", { notifyChannel: "icq" })).status, 400);
+  assert.equal((await call(anna, "POST", "/api/me/unlink", { channel: "telegram" })).status, 409, "единственный способ входа не отвязать");
+
+  /** Привязка: сайт получает токен, пользователь жмёт «Запустить» в нужном боте. */
+  async function link(user, channel, providerId) {
+    const created = (await call(user, "POST", "/api/me/link")).body;
+    assert.match(created.links[channel], new RegExp(`start=link_${created.token}$`));
+    assert.equal((await call(user, "GET", `/api/me/link/${created.token}`)).body.status, "pending");
+    await start(channel, providerId, "Имя", `link_${created.token}`);
+    return (await call(user, "GET", `/api/me/link/${created.token}`)).body;
+  }
+
+  /* --- Успешная привязка MAX к Telegram-аккаунту --- */
+  sent.length = 0;
+  const linked = await link(anna, "max", 3003);
+  assert.deepEqual(linked, { status: "linked", channel: "max" });
+  assert.ok(sent.some((item) => item.channel === "max" && /приходят в Telegram/.test(item.text)), "бот объясняет, куда идут уведомления");
+  const afterLink = (await call(anna, "GET", "/api/me")).body;
+  assert.deepEqual(afterLink.linked, { max: true, telegram: true });
+  assert.equal(afterLink.notifyChannel, "telegram", "выбранный канал не меняется сам");
+
+  // Теперь вход через MAX открывает тот же аккаунт.
+  const viaMax = await login("max", 3003, "Анна");
+  assert.equal(viaMax.isNew, false);
+  assert.equal((await call(viaMax, "GET", "/api/me")).body.id, me.id);
+  assert.equal((await call(viaMax, "GET", "/api/me")).body.notifyChannel, "telegram", "повторный вход не перебивает выбор");
+
+  // Токен привязки одноразовый и принадлежит создавшему.
+  const stray = (await call(anna, "POST", "/api/me/link")).body;
+  assert.equal((await call(anna, "GET", `/api/me/link/${stray.token}`)).body.status, "pending");
+  const other = await login("telegram", 9009, "Чужой");
+  assert.equal((await call(other, "GET", `/api/me/link/${stray.token}`)).body.status, "expired", "чужой токен не виден");
+
+  /* --- Выбор канала и проверочное сообщение --- */
+  assert.equal((await call(anna, "PUT", "/api/me", { notifyChannel: "max" })).body.notifyChannel, "max");
+  sent.length = 0;
+  const test1 = await call(anna, "POST", "/api/me/notify-test");
+  assert.equal(test1.status, 200);
+  assert.deepEqual(sent.map((item) => [item.channel, item.target]), [["max", "3003"]], "проверка уходит в выбранный мессенджер");
+  assert.equal((await call(anna, "POST", "/api/me/notify-test")).status, 429, "частые проверки ограничены");
+
+  /* --- Отвязка: канал уведомлений переключается на оставшийся --- */
+  const unlinked = await call(anna, "POST", "/api/me/unlink", { channel: "max" });
+  assert.equal(unlinked.status, 200);
+  assert.deepEqual(unlinked.body.linked, { max: false, telegram: true });
+  assert.equal(unlinked.body.notifyChannel, "telegram");
+  assert.equal((await call(anna, "POST", "/api/me/unlink", { channel: "max" })).status, 409, "повторная отвязка");
+
+  /* --- Конфликт: этот MAX принадлежит профилю с прогрессом --- */
+  const carl = await login("max", 5005, "Карл");
+  const question = questionBank[0];
+  await call(carl, "POST", "/api/events", { events: [{ id: "c1", type: "answer", payload: { source: "t", questionId: question.id, answerIndex: question.answer } }] });
+  sent.length = 0;
+  const conflict = await link(anna, "max", 5005);
+  assert.equal(conflict.status, "failed");
+  assert.match(conflict.reason, /уже связан с другим профилем/);
+  assert.ok(sent.some((item) => item.target === "5005" && /уже связан/.test(item.text)));
+  assert.equal((await call(carl, "GET", "/api/me")).status, 200, "чужой аккаунт не пострадал");
+  assert.equal((await call(anna, "GET", "/api/me")).body.linked.max, false);
+
+  /* --- Другой аккаунт того же мессенджера уже привязан --- */
+  assert.equal((await link(anna, "max", 3003)).status, "linked");
+  const wrongPhone = await link(anna, "max", 7007);
+  assert.equal(wrongPhone.status, "failed");
+  assert.match(wrongPhone.reason, /уже привязан другой аккаунт MAX/);
+  await call(anna, "POST", "/api/me/unlink", { channel: "max" });
+
+  /* --- Пустой аккаунт, созданный входом, поглощается --- */
+  const dana = await login("max", 6006, "Дана");
+  const danaId = (await call(dana, "GET", "/api/me")).body.id;
+  const before = (await pool.query("SELECT count(*)::int AS n FROM users")).rows[0].n;
+  assert.equal((await link(anna, "max", 6006)).status, "linked");
+  assert.equal((await pool.query("SELECT count(*)::int AS n FROM users")).rows[0].n, before - 1);
+  assert.equal((await pool.query("SELECT 1 FROM users WHERE id = $1", [danaId])).rowCount, 0);
+  assert.equal((await call(dana, "GET", "/api/me")).status, 401, "сессия поглощённого аккаунта закрыта");
+  assert.equal((await login("max", 6006, "Дана")).isNew, false);
+  assert.equal((await call(anna, "GET", "/api/me")).body.linked.max, true);
+
+  /* --- Просроченная ссылка --- */
+  const stale = (await call(anna, "POST", "/api/me/link")).body;
+  await pool.query("UPDATE bot_link_tokens SET expires_at = now() - interval '1 minute'");
+  sent.length = 0;
+  await start("telegram", 1001, "Анна", `link_${stale.token}`);
+  assert.equal((await call(anna, "GET", `/api/me/link/${stale.token}`)).body.status, "expired");
+  assert.ok(sent.some((item) => /устарела/.test(item.text)));
 });

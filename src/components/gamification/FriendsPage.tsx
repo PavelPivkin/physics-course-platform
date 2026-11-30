@@ -1,11 +1,11 @@
 import { useEffect, useState } from "react";
 import type { Friend } from "../../types/social.ts";
 import { AuthGate } from "./AccountPanel.tsx";
-import { plural, SocialAvatar, SocialTabs, useLoad } from "./socialShared.tsx";
+import { Currency } from "./Currency.tsx";
+import { plural, SocialAvatar, ProfileTabs, useLoad } from "./socialShared.tsx";
 import { useAccount } from "./useAccount.ts";
 
 const PENDING_INVITE_KEY = "physics-pending-invite";
-const number = new Intl.NumberFormat("ru-RU");
 
 /** Код друга из ссылки `?invite=…` запоминаем до входа: после входа он применится сам. */
 function rememberInviteFromUrl() {
@@ -35,7 +35,7 @@ function FriendCard({ friend, busy, onChallenge }: { friend: Friend; busy: boole
         <strong className="friend-name">{friend.displayName}</strong>
         <p className="friend-meta">
           <span>Серия: {friend.streak} {plural(friend.streak, "день", "дня", "дней")}</span>
-          <span>За неделю: {number.format(friend.weeklyImpulse)} имп.</span>
+          <span>За неделю: <Currency kind="impulse" amount={friend.weeklyImpulse} /></span>
         </p>
         <p className="friend-badges">
           <span className={`social-chip${friend.doneToday ? " is-good" : ""}`}>{friend.doneToday ? "Сегодня занимался(ась)" : "Сегодня ещё нет"}</span>
@@ -191,11 +191,10 @@ export default function FriendsPage({ base }: { base: string }) {
   useEffect(rememberInviteFromUrl, []);
   return (
     <div className="social-page">
+      <ProfileTabs base={base} active="friends" />
       <header className="social-head">
-        <p className="eyebrow">Социальный режим</p>
         <h1>Друзья</h1>
       </header>
-      <SocialTabs base={base} active="friends" />
       <AuthGate title="Войдите, чтобы дружить">
         <FriendsContent base={base} />
       </AuthGate>

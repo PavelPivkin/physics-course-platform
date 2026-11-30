@@ -1,19 +1,22 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import { defaultAvatar } from "../../data/avatarCatalog.ts";
+import { pluralRu } from "../../lib/gamification/currency.ts";
 import type { AvatarConfig } from "../../types/gamification.ts";
 import { AvatarRenderer } from "./AvatarRenderer.tsx";
 
-export type SocialSection = "friends" | "duels" | "league";
+export type ProfileSection = "profile" | "friends" | "duels" | "league";
 
-const TABS: Array<{ id: SocialSection; label: string; path: string }> = [
+const TABS: Array<{ id: ProfileSection; label: string; path: string }> = [
+  { id: "profile", label: "Профиль", path: "profile/" },
   { id: "friends", label: "Друзья", path: "friends/" },
   { id: "duels", label: "Дуэли", path: "duels/" },
   { id: "league", label: "Лига", path: "league/" },
 ];
 
-export function SocialTabs({ base, active }: { base: string; active: SocialSection }) {
+/** Подменю раздела «Профиль»: сам профиль, друзья, дуэли и лига. */
+export function ProfileTabs({ base, active }: { base: string; active: ProfileSection }) {
   return (
-    <nav className="social-tabs" aria-label="Раздел">
+    <nav className="profile-tabs" aria-label="Раздел профиля">
       {TABS.map((tab) => (
         <a key={tab.id} href={`${base}${tab.path}`} className={tab.id === active ? "is-active" : ""} aria-current={tab.id === active ? "page" : undefined}>
           {tab.label}
@@ -27,14 +30,7 @@ export function SocialAvatar({ avatar, name, size = 48 }: { avatar: Partial<Avat
   return <AvatarRenderer config={{ ...defaultAvatar, ...(avatar ?? {}) } as AvatarConfig} size={size} shape="circle" label={name} />;
 }
 
-export function plural(count: number, one: string, few: string, many: string): string {
-  const n = Math.abs(count) % 100;
-  const last = n % 10;
-  if (n > 10 && n < 20) return many;
-  if (last > 1 && last < 5) return few;
-  if (last === 1) return one;
-  return many;
-}
+export const plural = pluralRu;
 
 export interface Loaded<T> {
   data: T | null;

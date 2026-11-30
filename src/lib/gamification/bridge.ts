@@ -1,6 +1,7 @@
 import type { AnswerEventDetail, RewardEvent, RoundCompleteEventDetail } from "../../types/gamification.ts";
 import { getAccount } from "./account.ts";
 import { getStore } from "./client.ts";
+import { createCurrencyIconElement, type CurrencyKind } from "./currency.ts";
 
 /**
  * Мост между тренажёрами и игровым стором. Тренажёры (в том числе inline-скрипты без модулей)
@@ -28,14 +29,42 @@ function ensureContainer(): HTMLElement {
   return container;
 }
 
-function summarize(events: RewardEvent[]): Array<{ text: string; kind: string }> {
+interface ToastLine {
+  kind: string;
+  text: string;
+  /** Если задано, вместо слов рисуется иконка валюты: «+5 [иконка] · причина». */
+  currency?: CurrencyKind;
+  amount?: number;
+  reason?: string;
+}
+
+function summarize(events: RewardEvent[]): ToastLine[] {
   const impulse = events.filter((event) => event.kind === "impulse").reduce((sum, event) => sum + (event.amount ?? 0), 0);
-  const lines: Array<{ text: string; kind: string }> = [];
-  if (impulse > 0) lines.push({ text: `+${impulse} импульса`, kind: "impulse" });
+  const lines: ToastLine[] = [];
+  if (impulse > 0) lines.push({ kind: "impulse", currency: "impulse", amount: impulse, text: `+${impulse} импульса` });
   for (const event of events) {
-    if (event.kind !== "impulse") lines.push({ text: event.text, kind: event.kind });
+    if (event.kind === "impulse") continue;
+    lines.push({ kind: event.kind, text: event.text, currency: event.currency, amount: event.amount, reason: event.reason });
   }
   return lines.slice(0, MAX_LINES);
+}
+
+function fillToast(toast: HTMLElement, line: ToastLine) {
+  if (!line.currency || !line.amount) {
+    toast.textContent = line.text;
+    return;
+  }
+  // Полный текст для скринридера; видимая часть — число и иконка.
+  toast.setAttribute("aria-label", line.text);
+  const amount = document.createElement("b");
+  amount.textContent = `+${line.amount}`;
+  toast.append(amount, createCurrencyIconElement(line.currency));
+  if (line.reason) {
+    const reason = document.createElement("span");
+    reason.className = "toast-reason";
+    reason.textContent = line.reason;
+    toast.append(reason);
+  }
 }
 
 function flush() {
@@ -47,7 +76,7 @@ function flush() {
   for (const line of lines) {
     const toast = document.createElement("div");
     toast.className = `reward-toast reward-${line.kind}`;
-    toast.textContent = line.text;
+    fillToast(toast, line);
     root.append(toast);
     window.setTimeout(() => toast.remove(), TOAST_LIFETIME_MS);
   }

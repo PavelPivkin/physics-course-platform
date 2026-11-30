@@ -1,4 +1,4 @@
-import type { LoginSession, Me } from "../../types/social.ts";
+import type { LoginSession, Me, MessengerChannel } from "../../types/social.ts";
 import { ApiClientError, createApiClient, resolveApiBase, type ApiClient } from "./api.ts";
 import { getStore } from "./client.ts";
 import { ServerSync, type OutboxStorage } from "./serverSync.ts";
@@ -20,10 +20,22 @@ export interface PendingLogin {
   message: string;
 }
 
+/** Привязка ещё одного мессенджера к уже созданному аккаунту. */
+export interface PendingLink {
+  channel: MessengerChannel;
+  token: string;
+  /** Ссылка на бота именно этого мессенджера; `null`, если бот не настроен. */
+  url: string | null;
+  expiresAt: string;
+  state: "waiting" | "failed";
+  message: string;
+}
+
 export interface AccountState {
   status: AccountStatus;
   me: Me | null;
   login: PendingLogin | null;
+  link: PendingLink | null;
   /** Включены тестовые друзья и боты-соперники (DEV_BOTS на сервере). */
   dev: boolean;
   error: string;
@@ -45,6 +57,7 @@ export class Account {
   private readonly sync: ServerSync | null;
   private readonly deps: AccountDeps;
   private pollTimer: ReturnType<typeof setInterval> | null = null;
+  private linkTimer: ReturnType<typeof setInterval> | null = null;
   private initPromise: Promise<void> | null = null;
 
   constructor(deps: AccountDeps) {
@@ -58,11 +71,12 @@ export class Account {
           onError: (message) => this.patch({ error: message }),
         })
       : null;
-    this.state = { status: deps.api ? (deps.api.hasSession() ? "connecting" : "guest") : "disabled", me: null, login: null, dev: false, error: "" };
+    this.state = { status: deps.api ? (deps.api.hasSession() ? "connecting" : "guest") : "disabled", me: null, login: null, link: null, dev: false, error: "" };
     this.api?.onUnauthorized(() => {
       this.sync?.detach();
       this.sync?.clear();
-      this.patch({ status: "guest", me: null, error: "Сессия закончилась, войдите снова." });
+      this.stopLinkPolling();
+      this.patch({ status: "guest", me: null, link: null, error: "Сессия закончилась, войдите снова." });
     });
   }
 
@@ -176,7 +190,8 @@ export class Account {
     this.sync?.detach();
     this.sync?.clear();
     this.deps.store.resetToGuest();
-    this.patch({ status: "guest", me: null, login: null, error: "" });
+    this.stopLinkPolling();
+    this.patch({ status: "guest", me: null, login: null, link: null, error: "" });
   }
 
   /** Забирает актуальное состояние игрока (например, после награды за дуэль). */
@@ -186,6 +201,83 @@ export class Account {
       await this.sync?.pull();
     } catch {
       // Данные обновятся при следующей синхронизации.
+    }
+  }
+
+  /** Привязка второго мессенджера: создаём токен, показываем ссылку на бота и ждём, пока пользователь нажмёт «Запустить». */
+  async beginLink(channel: MessengerChannel): Promise<void> {
+    if (!this.api || this.state.status !== "online") return;
+    this.stopLinkPolling();
+    this.patch({ error: "" });
+    try {
+      const session = await this.api.startLink();
+      const url = session.links[channel];
+      if (!url) {
+        this.patch({ error: "Бот этого мессенджера пока не настроен на сервере." });
+        return;
+      }
+      this.patch({ link: { channel, token: session.token, url, expiresAt: session.expiresAt, state: "waiting", message: "" } });
+      this.linkTimer = setInterval(() => void this.pollLinkOnce(), this.deps.pollMs ?? POLL_MS);
+    } catch (error) {
+      this.patch({ error: error instanceof Error ? error.message : "Не удалось начать привязку" });
+    }
+  }
+
+  cancelLink() {
+    this.stopLinkPolling();
+    this.patch({ link: null });
+  }
+
+  private async pollLinkOnce() {
+    const link = this.state.link;
+    if (!link || !this.api) return;
+    try {
+      const result = await this.api.pollLink(link.token);
+      if (result.status === "pending") return;
+      this.stopLinkPolling();
+      if (result.status === "expired") {
+        this.patch({ link: { ...link, state: "failed", message: "Ссылка устарела. Нажмите «Привязать» ещё раз." } });
+      } else if (result.status === "failed") {
+        this.patch({ link: { ...link, state: "failed", message: result.reason } });
+      } else {
+        this.patch({ me: await this.api.me(), link: null });
+      }
+    } catch (error) {
+      this.stopLinkPolling();
+      if (this.state.status === "online") this.patch({ link: { ...link, state: "failed", message: error instanceof Error ? error.message : "Привязка не удалась" } });
+    }
+  }
+
+  private stopLinkPolling() {
+    if (this.linkTimer) clearInterval(this.linkTimer);
+    this.linkTimer = null;
+  }
+
+  async unlinkMessenger(channel: MessengerChannel) {
+    await this.updateMeVia(() => this.api!.unlink(channel), "Не удалось отвязать");
+  }
+
+  async setNotifyChannel(channel: MessengerChannel) {
+    await this.updateMeVia(() => this.api!.updateMe({ notifyChannel: channel }), "Не удалось сохранить");
+  }
+
+  /** Отправляет проверочное сообщение в выбранный мессенджер. Возвращает текст для показа пользователю. */
+  async sendNotifyTest(): Promise<{ ok: boolean; message: string }> {
+    if (!this.api) return { ok: false, message: "Сервер не подключён" };
+    try {
+      const result = await this.api.notifyTest();
+      return { ok: true, message: `Сообщение отправлено в ${result.channel === "max" ? "MAX" : "Telegram"}. Проверьте чат с ботом.` };
+    } catch (error) {
+      return { ok: false, message: error instanceof Error ? error.message : "Не удалось отправить" };
+    }
+  }
+
+  private async updateMeVia(action: () => Promise<Me>, fallback: string) {
+    if (!this.api || this.state.status !== "online") return;
+    try {
+      this.patch({ me: await action(), error: "" });
+    } catch (error) {
+      this.patch({ error: error instanceof Error ? error.message : fallback });
     }
   }
 

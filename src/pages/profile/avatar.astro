@@ -1,0 +1,16 @@
+---
+import BaseLayout from "../../layouts/BaseLayout.astro";
+import SiteHeader from "../../components/SiteHeader.astro";
+import AvatarStudio from "../../components/gamification/AvatarStudio.tsx";
+
+const base = import.meta.env.BASE_URL.replace(/\/?$/, "/");
+---
+
+<BaseLayout title="Мой образ — Физика" description="Соберите образ: причёска, одежда, рамки и титулы. Люмены тратятся на то, что видят друзья.">
+  <SiteHeader active="profile" />
+  <main class="profile-page avatar-page page-shell">
+    <AvatarStudio client:only="react" base={base}>
+      <div slot="fallback" class="profile-skeleton" aria-hidden="true"></div>
+    </AvatarStudio>
+  </main>
+</BaseLayout>

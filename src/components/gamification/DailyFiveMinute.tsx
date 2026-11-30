@@ -7,6 +7,7 @@ import { hasFeatureAccess, resolveEntitlementConfig } from "../../lib/gamificati
 import { computeNodeStatuses, currentNodeIds } from "../../lib/gamification/graph.ts";
 import { FlameIcon } from "./PlayerHud.tsx";
 import { usePlayer, usePlayerStore } from "./usePlayer.ts";
+import { Currency } from "./Currency.tsx";
 
 /** Вопросы, которым нужна иллюстрация, в быстрой пятиминутке не используем. */
 const dailyBank = questionBank.filter((question) => !question.visual);
@@ -148,7 +149,7 @@ export default function DailyFiveMinute({ base }: { base: string }) {
           <li key={quest.id} className={quest.done ? "is-done" : ""}>
             <span className="quest-title">{quest.title}</span>
             <span className="quest-meter" aria-hidden="true"><i style={{ width: `${(quest.progress / quest.goal) * 100}%` }} /></span>
-            <span className="quest-reward">{quest.done ? "Готово" : `${quest.progress}/${quest.goal} · ${quest.reward}`}</span>
+            <span className="quest-reward">{quest.done ? "Готово" : <>{quest.progress}/{quest.goal} · <Currency kind="lumens" amount={quest.rewardLumens} sign /></>}</span>
           </li>
         ))}
       </ul>

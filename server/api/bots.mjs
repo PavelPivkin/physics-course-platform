@@ -35,11 +35,22 @@ export function parseMaxUpdate(update) {
   };
 }
 
-export function loginLinks(config, token) {
-  const payload = `login_${token}`;
+/** Ссылки-приглашения в ботов с параметром `start`. Пользователь сам нажмёт «Запустить», поэтому бот вправе писать первым. */
+export function botLinks(config, payload) {
   return {
     telegram: config.telegram.username ? `https://t.me/${config.telegram.username}?start=${payload}` : null,
     max: config.max.botLink ? `${config.max.botLink}?start=${payload}` : null,
+  };
+}
+
+export const loginLinks = (config, token) => botLinks(config, `login_${token}`);
+export const linkMessengerLinks = (config, token) => botLinks(config, `link_${token}`);
+
+/** Какие боты реально настроены на сервере (токен и ссылка): остальные на сайте не предлагаем. */
+export function configuredBots(config) {
+  return {
+    max: Boolean(config.max.token && config.max.botLink),
+    telegram: Boolean(config.telegram.token && config.telegram.username),
   };
 }
 

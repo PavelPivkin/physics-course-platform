@@ -1,5 +1,6 @@
 import type { ReactNode } from "react";
 import { lineColor } from "../../../lib/gamification/avatarColor.ts";
+import { AVATAR_VIEW, ringGeometry } from "../../../lib/gamification/avatarGeometry.ts";
 
 /** Сосна из трёх ярусов: `x` — ось, `base` — низ ствола, `s` — масштаб. */
 function pinePath(x: number, base: number, s: number): string {
@@ -225,16 +226,19 @@ export function Companion({ id }: { id: string }): ReactNode {
 }
 
 export function Frame({ id, uid, shape }: { id: string; uid: string; shape: "circle" | "card" }): ReactNode {
-  const outline = (props: Record<string, string | number>, inset = 0) =>
-    shape === "circle"
-      ? <circle cx="100" cy="100" r={98 - inset} fill="none" {...props} />
-      : <rect x={2 + inset} y={2 + inset} width={196 - inset * 2} height={196 - inset * 2} rx={30 - inset} fill="none" {...props} />;
+  /** Кольцо концентрично обрезке: по умолчанию его внешний край лежит ровно на краю фона. */
+  const outline = (props: Record<string, string | number>, center = Number(props.strokeWidth) / 2) => {
+    const ring = ringGeometry(shape, center);
+    return ring.kind === "circle"
+      ? <circle cx={AVATAR_VIEW / 2} cy={AVATAR_VIEW / 2} r={ring.r} fill="none" {...props} />
+      : <rect x={ring.offset} y={ring.offset} width={ring.size} height={ring.size} rx={ring.rx} fill="none" {...props} />;
+  };
   switch (id) {
     case "frame-wood":
       return (
         <>
-          {outline({ stroke: "#6a3f1d", strokeWidth: 7 }, 3)}
-          {outline({ stroke: "#c98c4a", strokeWidth: 2.2, strokeDasharray: "26 5" }, 3)}
+          {outline({ stroke: "#6a3f1d", strokeWidth: 7 })}
+          {outline({ stroke: "#c98c4a", strokeWidth: 2.2, strokeDasharray: "26 5" }, 3.5)}
         </>
       );
     case "frame-plasma":
@@ -246,22 +250,22 @@ export function Frame({ id, uid, shape }: { id: string; uid: string; shape: "cir
             </linearGradient>
             <filter id={`${uid}-glow`} x="-20%" y="-20%" width="140%" height="140%"><feGaussianBlur stdDeviation="3" /></filter>
           </defs>
-          <g filter={`url(#${uid}-glow)`} opacity="0.9">{outline({ stroke: `url(#${uid}-plasma)`, strokeWidth: 8 }, 3)}</g>
-          {outline({ stroke: `url(#${uid}-plasma)`, strokeWidth: 5 }, 3)}
+          <g filter={`url(#${uid}-glow)`} opacity="0.9">{outline({ stroke: `url(#${uid}-plasma)`, strokeWidth: 8 })}</g>
+          {outline({ stroke: `url(#${uid}-plasma)`, strokeWidth: 5 }, 4)}
         </>
       );
     case "frame-tesla":
       return (
         <>
-          {outline({ stroke: "#9fd0ff", strokeWidth: 4, strokeDasharray: "12 6 3 6", strokeLinecap: "round" }, 3)}
-          {outline({ stroke: "#3b6fd4", strokeWidth: 2 }, 8)}
+          {outline({ stroke: "#9fd0ff", strokeWidth: 4, strokeDasharray: "12 6 3 6", strokeLinecap: "round" })}
+          {outline({ stroke: "#3b6fd4", strokeWidth: 2 }, 7)}
         </>
       );
     case "frame-orbit":
       return (
         <>
-          {outline({ stroke: "#639bf2", strokeWidth: 4 }, 3)}
-          <circle cx="100" cy={shape === "circle" ? 4 : 5} r="7" fill="#ff401c" />
+          {outline({ stroke: "#639bf2", strokeWidth: 4 })}
+          <circle cx="100" cy="6" r="6" fill="#ff401c" />
         </>
       );
     case "frame-gold":
@@ -272,8 +276,8 @@ export function Frame({ id, uid, shape }: { id: string; uid: string; shape: "cir
               <stop offset="0" stopColor="#ffe08a" /><stop offset="0.5" stopColor="#e0a030" /><stop offset="1" stopColor="#fff0b8" />
             </linearGradient>
           </defs>
-          {outline({ stroke: `url(#${uid}-gold)`, strokeWidth: 7 }, 3)}
-          {outline({ stroke: "#7a5210", strokeWidth: 1.2, strokeOpacity: 0.6 }, 8)}
+          {outline({ stroke: `url(#${uid}-gold)`, strokeWidth: 7 })}
+          {outline({ stroke: "#7a5210", strokeWidth: 1.2, strokeOpacity: 0.6 }, 10)}
         </>
       );
     default:

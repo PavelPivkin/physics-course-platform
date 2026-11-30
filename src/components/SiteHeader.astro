@@ -2,7 +2,7 @@
 import PlayerHud from "./gamification/PlayerHud.tsx";
 
 interface Props {
-  active?: "home" | "learn" | "practice" | "board" | "intensive" | "social" | "profile";
+  active?: "home" | "learn" | "practice" | "board" | "intensive" | "profile";
   /** Скрыть игровую панель (например, на странице отчёта для родителей). */
   hideHud?: boolean;
 }
@@ -28,11 +28,13 @@ const url = (path = "") => `${base}${path}`;
     <a class:list={[{ active: active === "practice" }]} href={url("practice/")}>Решать</a>
     <a class:list={[{ active: active === "board" }]} href={url("board/")}>Доска</a>
     <a class:list={[{ active: active === "intensive" }]} href={url("intensive/")}>Интенсив</a>
-    <a class:list={[{ active: active === "social" }]} href={url("friends/")}>Друзья</a>
+    <a class:list={[{ active: active === "profile" }]} href={url("profile/")}>Профиль</a>
   </nav>
 
   <div class="header-actions">
-    {hideHud ? <span class="prototype-label">Прототип</span> : <PlayerHud client:load base={base} />}
+    {hideHud ? <span class="prototype-label">Прототип</span> : <PlayerHud client:only="react" base={base}>
+        <span slot="fallback" class="player-hud player-hud-skeleton" aria-hidden="true"></span>
+      </PlayerHud>}
     <button
       class="theme-toggle"
       type="button"

@@ -1,25 +1,29 @@
 import cors from "@fastify/cors";
 import Fastify from "fastify";
 import { createBotHandler } from "./bot-handler.mjs";
-import { friendLinks, loginLinks, parseMaxUpdate, parseTelegramUpdate, sendBotMessage } from "./bots.mjs";
+import { configuredBots, friendLinks, linkMessengerLinks, loginLinks, parseMaxUpdate, parseTelegramUpdate, sendBotMessage } from "./bots.mjs";
 import { befriendDevBots, challengeFromBot, isDevBot, scheduleBotReply } from "./devbots.mjs";
 import {
   acceptInvite,
   ApiError,
   createDuel,
+  createLinkToken,
   createLoginSession,
   findSession,
   getLeague,
   getMe,
+  getNotifyTarget,
   getPlayerState,
   importGuestState,
   listDuels,
   listFriends,
+  pollLinkToken,
   pollLoginSession,
   processEvents,
   revokeSession,
   savePushSubscription,
   submitDuel,
+  unlinkMessenger,
   updateSettings,
 } from "./service.mjs";
 import { secretsMatch } from "./tokens.mjs";
@@ -106,12 +110,42 @@ export function buildApp({ pool, config, send = sendBotMessage, logger = true })
   });
 
   /* ----- Профиль и состояние ----- */
-  app.get("/api/me", authed, async (request) => {
-    const me = await getMe(pool, request.userId);
-    return { ...me, invite: friendLinks(config, me.friendCode) };
+  /** Профиль вместе со ссылками-приглашениями и списком настроенных ботов. */
+  const meResponse = (me) => ({ ...me, invite: friendLinks(config, me.friendCode), bots: configuredBots(config) });
+
+  app.get("/api/me", authed, async (request) => meResponse(await getMe(pool, request.userId)));
+
+  app.put("/api/me", authed, async (request) => meResponse(await updateSettings(pool, request.userId, request.body ?? {})));
+
+  /* ----- Привязка мессенджеров и выбор канала уведомлений ----- */
+  app.post("/api/me/link", authed, async (request) => {
+    const session = await createLinkToken(pool, config, request.userId);
+    return { ...session, links: linkMessengerLinks(config, session.token) };
   });
 
-  app.put("/api/me", authed, async (request) => updateSettings(pool, request.userId, request.body ?? {}));
+  app.get("/api/me/link/:token", authed, async (request) => {
+    const token = String(request.params.token);
+    if (token.length < 16 || token.length > 100) throw new ApiError(400, "Некорректный токен");
+    return pollLinkToken(pool, request.userId, token);
+  });
+
+  app.post("/api/me/unlink", authed, async (request) => meResponse(await unlinkMessenger(pool, request.userId, request.body?.channel)));
+
+  const lastTest = new Map();
+  app.post("/api/me/notify-test", authed, async (request) => {
+    const target = await getNotifyTarget(pool, request.userId);
+    if (!target) throw new ApiError(409, "Не выбран мессенджер для уведомлений");
+    const previous = lastTest.get(request.userId) ?? 0;
+    if (Date.now() - previous < 30_000) throw new ApiError(429, "Подождите полминуты перед следующей проверкой");
+    lastTest.set(request.userId, Date.now());
+    try {
+      const delivered = await send(config, target.channel, target.target, "Проверка связи: сюда будут приходить напоминания о серии и вызовы на дуэль.");
+      if (!delivered) throw new Error("not configured");
+    } catch {
+      throw new ApiError(502, "Не удалось отправить сообщение. Откройте бота и нажмите «Запустить» ещё раз, затем повторите проверку.");
+    }
+    return { ok: true, channel: target.channel };
+  });
 
   app.get("/api/state", authed, async (request) => ({ state: await getPlayerState(pool, request.userId) }));
 

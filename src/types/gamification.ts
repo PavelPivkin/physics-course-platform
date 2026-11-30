@@ -140,6 +140,11 @@ export type RewardEventKind = "impulse" | "lumens" | "streak" | "milestone" | "q
 export interface RewardEvent {
   kind: RewardEventKind;
   amount?: number;
+  /** Какая валюта начислена: для неё в наградах рисуется иконка вместо слов. */
+  currency?: "lumens" | "impulse";
+  /** За что начислено (для Люменов), например «рубеж серии: 7 дн.». */
+  reason?: string;
+  /** Полный текст (скринридеры, тесты). */
   text: string;
 }
 

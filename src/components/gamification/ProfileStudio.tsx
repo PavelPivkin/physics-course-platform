@@ -1,22 +1,13 @@
-import { useMemo, useState } from "react";
-import {
-  avatarItemById,
-  avatarSlotLabels,
-  avatarSlotOrder,
-  itemsForSlot,
-  rarityLabels,
-  STREAK_FREEZE_MAX,
-  STREAK_FREEZE_PRICE,
-  type AvatarItem,
-} from "../../data/avatarCatalog.ts";
-import { describeAcquisition, devModeOf, ECONOMY, isItemOwned, streakStatus, type DevMode } from "../../lib/gamification/economy.ts";
+import { useState } from "react";
+import { avatarItemById, STREAK_FREEZE_MAX } from "../../data/avatarCatalog.ts";
+import { devModeOf, streakStatus, type DevMode } from "../../lib/gamification/economy.ts";
 import { hasFeatureAccess, resolveEntitlementConfig } from "../../lib/gamification/entitlements.ts";
 import { computeNodeStatuses } from "../../lib/gamification/graph.ts";
 import { buildReport, encodeReport } from "../../lib/gamification/report.ts";
-import type { AvatarConfig, AvatarSlot } from "../../types/gamification.ts";
+import { AccountPanel, LogoutLink } from "./AccountPanel.tsx";
 import { AvatarRenderer } from "./AvatarRenderer.tsx";
-import { AccountPanel } from "./AccountPanel.tsx";
 import { FlameIcon, ImpulseIcon, LumenIcon } from "./PlayerHud.tsx";
+import { ProfileTabs } from "./socialShared.tsx";
 import { useAccount } from "./useAccount.ts";
 import { usePlayer, usePlayerStore } from "./usePlayer.ts";
 
@@ -28,12 +19,11 @@ const modeLabels: Array<{ mode: DevMode; label: string }> = [
   { mode: "teacher", label: "Учитель" },
 ];
 
+/** Профиль: аватар (по клику открывается сборка образа), имя, показатели, аккаунт и отчёт для родителей. */
 export default function ProfileStudio({ base }: { base: string }) {
   const player = usePlayer();
   const store = usePlayerStore();
   const { account, state: accountState } = useAccount();
-  const [slot, setSlot] = useState<AvatarSlot>("hairStyle");
-  const [preview, setPreview] = useState<Partial<AvatarConfig>>({});
   const [message, setMessage] = useState("");
   const [reportUrl, setReportUrl] = useState("");
   const [copied, setCopied] = useState(false);
@@ -42,61 +32,18 @@ export default function ProfileStudio({ base }: { base: string }) {
   const now = store.now();
   const entitlementConfig = resolveEntitlementConfig();
   const { progress, profile } = player;
-  const config: AvatarConfig = { ...player.avatar, ...preview };
   const streak = streakStatus(progress, now);
   const fullAccess = hasFeatureAccess(profile, "intensive_full_graph", entitlementConfig, now);
   const parentFull = hasFeatureAccess(profile, "full_parent_analytics", entitlementConfig, now);
-  const items = useMemo(() => itemsForSlot(slot), [slot]);
-  const previewItem = avatarItemById.get(preview[slot] ?? "");
-  const previewOwned = previewItem ? isItemOwned(progress, previewItem) : true;
-  const titleItem = avatarItemById.get(config.titleId);
-
-  const pick = (item: AvatarItem) => {
-    setMessage("");
-    if (isItemOwned(progress, item)) {
-      const result = store.equip(item.id);
-      if (!result.ok) setMessage(result.reason ?? "");
-      setPreview((current) => {
-        const next = { ...current };
-        delete next[item.slot];
-        return next;
-      });
-    } else {
-      setPreview((current) => ({ ...current, [item.slot]: item.id }));
-    }
-  };
-
-  const buy = (item: AvatarItem) => {
-    const result = store.purchase(item.id);
-    if (!result.ok) {
-      setMessage(result.reason ?? "Не получилось купить");
-      return;
-    }
-    store.equip(item.id);
-    setPreview((current) => {
-      const next = { ...current };
-      delete next[item.slot];
-      return next;
-    });
-    setMessage(`Куплено: ${item.name}`);
-  };
-
-  const cancelPreview = () => {
-    setPreview((current) => {
-      const next = { ...current };
-      delete next[slot];
-      return next;
-    });
-    setMessage("");
-  };
-
-  const act = (result: { ok: boolean; reason?: string }, okText: string) => setMessage(result.ok ? okText : result.reason ?? "");
+  const titleItem = avatarItemById.get(player.avatar.titleId);
+  const avatarHref = `${base}profile/avatar/`;
 
   const createReport = () => {
     const statuses = computeNodeStatuses(progress, fullAccess, now);
     const report = buildReport(player, statuses, now, parentFull);
     setReportUrl(`${window.location.origin}${base}parent-report/#r=${encodeReport(report)}`);
     setCopied(false);
+    setMessage("");
   };
 
   const copyReport = async () => {
@@ -108,14 +55,19 @@ export default function ProfileStudio({ base }: { base: string }) {
     }
   };
 
-  const activeBet = progress.bet?.status === "active" ? progress.bet : null;
   const mode = devModeOf(profile);
 
   return (
     <div className="profile-studio">
+      <ProfileTabs base={base} active="profile" />
+
       <section className="profile-card" aria-label="Профиль">
-        <div className="profile-avatar">
-          <AvatarRenderer config={config} size="100%" shape="card" label={`Аватар: ${profile.displayName}`} />
+        <div className="profile-visual">
+          <a className="profile-avatar" href={avatarHref} aria-label="Изменить образ">
+            <AvatarRenderer config={player.avatar} size="100%" shape="card" label={`Аватар: ${profile.displayName}`} />
+            <span className="profile-avatar-edit" aria-hidden="true">Изменить образ</span>
+          </a>
+          <p className="profile-title">{titleItem?.text ?? "Новичок лаборатории"}</p>
         </div>
         <div className="profile-identity">
           <label className="profile-name">
@@ -137,7 +89,6 @@ export default function ProfileStudio({ base }: { base: string }) {
               }}
             />
           </label>
-          <p className="profile-title">{titleItem?.text ?? "Новичок лаборатории"}</p>
           <dl className="profile-stats">
             <div className={`is-${streak.state}`}><dt><FlameIcon /> Серия</dt><dd>{streak.current} дн.</dd></div>
             <div><dt>Рекорд серии</dt><dd>{progress.longestStreak} дн.</dd></div>
@@ -147,115 +98,6 @@ export default function ProfileStudio({ base }: { base: string }) {
             <div><dt>Заморозки</dt><dd>{progress.streakFreezes} / {STREAK_FREEZE_MAX}</dd></div>
           </dl>
           <AccountPanel />
-        </div>
-      </section>
-
-      <section className="profile-panel" aria-label="Редактор аватара">
-        <header className="panel-heading">
-          <p className="eyebrow">Аватар</p>
-          <h2>Собери свой образ</h2>
-        </header>
-        <div className="slot-tabs" role="tablist" aria-label="Разделы редактора">
-          {avatarSlotOrder.map((value) => (
-            <button
-              key={value}
-              type="button"
-              role="tab"
-              aria-selected={slot === value}
-              className={slot === value ? "is-active" : ""}
-              onClick={() => { setSlot(value); setMessage(""); }}
-            >
-              {avatarSlotLabels[value]}
-            </button>
-          ))}
-        </div>
-        <div className="item-grid" role="list">
-          {items.map((item) => {
-            const owned = isItemOwned(progress, item);
-            const equipped = player.avatar[item.slot] === item.id;
-            const previewed = preview[item.slot] === item.id;
-            return (
-              <button
-                key={item.id}
-                type="button"
-                role="listitem"
-                className={`item-chip rarity-${item.rarity} ${equipped ? "is-equipped" : ""} ${previewed ? "is-previewed" : ""}`}
-                onClick={() => pick(item)}
-                aria-pressed={equipped || previewed}
-              >
-                {item.slot === "titleId" ? (
-                  <span className="item-title-text">{item.text}</span>
-                ) : (
-                  <AvatarRenderer config={{ ...config, [item.slot]: item.id }} size={64} shape="circle" label={item.name} />
-                )}
-                <span className="item-name">{item.name}</span>
-                <span className="item-status">
-                  {equipped ? "Надето" : owned ? "Есть" : describeAcquisition(item)}
-                </span>
-              </button>
-            );
-          })}
-        </div>
-        {previewItem && !previewOwned && (
-          <div className="buy-bar" role="group" aria-label="Покупка предмета">
-            <div>
-              <strong>{previewItem.name}</strong>
-              <span>{rarityLabels[previewItem.rarity]} · {describeAcquisition(previewItem)}</span>
-            </div>
-            {previewItem.acquisition.kind === "price" ? (
-              <button
-                className="primary-button"
-                type="button"
-                disabled={progress.lumens < previewItem.acquisition.lumens}
-                onClick={() => buy(previewItem)}
-              >
-                {progress.lumens < previewItem.acquisition.lumens ? "Не хватает люменов" : "Купить и надеть"}
-              </button>
-            ) : (
-              <span className="buy-lock">Этот предмет выдаётся за достижение</span>
-            )}
-            <button className="secondary-button" type="button" onClick={cancelPreview}>Отмена</button>
-          </div>
-        )}
-        <p className="panel-message" role="status" aria-live="polite">{message}</p>
-      </section>
-
-      <section className="profile-panel" aria-label="Серия дней">
-        <header className="panel-heading">
-          <p className="eyebrow">Серия дней</p>
-          <h2>Береги огонёк</h2>
-        </header>
-        <div className="shop-row">
-          <div>
-            <strong>Заморозка серии</strong>
-            <span>Спасает серию, если пропустил день. Хранится до {STREAK_FREEZE_MAX} шт.</span>
-          </div>
-          <button
-            className="secondary-button"
-            type="button"
-            disabled={progress.lumens < STREAK_FREEZE_PRICE || progress.streakFreezes >= STREAK_FREEZE_MAX}
-            onClick={() => act(store.buyStreakFreeze(), "Заморозка куплена")}
-          >
-            {STREAK_FREEZE_PRICE} лм · купить
-          </button>
-        </div>
-        <div className="shop-row">
-          <div>
-            <strong>Ставка на серию</strong>
-            <span>
-              {activeBet
-                ? `Ставка ${activeBet.stake} лм: дойди до серии ${activeBet.targetStreak} дн. и получи ${ECONOMY.bet.payout} лм.`
-                : `Поставь ${ECONOMY.bet.stake} лм, что продержишься ещё ${ECONOMY.bet.days} дней подряд, и получи ${ECONOMY.bet.payout} лм.`}
-            </span>
-          </div>
-          <button
-            className="secondary-button"
-            type="button"
-            disabled={Boolean(activeBet) || progress.currentStreak < 1 || progress.lumens < ECONOMY.bet.stake}
-            onClick={() => act(store.placeStreakBet(), "Ставка сделана. Удачи!")}
-          >
-            {activeBet ? "Ставка идёт" : `${ECONOMY.bet.stake} лм · поставить`}
-          </button>
         </div>
       </section>
 
@@ -279,6 +121,7 @@ export default function ProfileStudio({ base }: { base: string }) {
           </div>
         )}
         <p className="panel-text small">Данные отчёта находятся в самой ссылке и хранятся только у тех, кому вы её отправите. Чтобы обновить отчёт, создайте ссылку заново.</p>
+        {message && <p className="panel-message" role="status" aria-live="polite">{message}</p>}
       </section>
 
       {entitlementConfig.intensiveOpenBeta && accountState.status !== "online" && (
@@ -305,6 +148,8 @@ export default function ProfileStudio({ base }: { base: string }) {
           </div>
         </section>
       )}
+
+      <LogoutLink />
     </div>
   );
 }

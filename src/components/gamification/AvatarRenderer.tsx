@@ -1,5 +1,6 @@
 import { useId } from "react";
 import { avatarItemById, defaultAvatar } from "../../data/avatarCatalog.ts";
+import { AVATAR_VIEW, CARD_RADIUS, CIRCLE_RADIUS } from "../../lib/gamification/avatarGeometry.ts";
 import { lineColor, shadeColor } from "../../lib/gamification/avatarColor.ts";
 import type { AvatarConfig } from "../../types/gamification.ts";
 import { Brows, Ears, Eyes, FaceDetail, HeadShape, Mouth, Nose } from "./avatar/face.tsx";
@@ -50,7 +51,7 @@ export function AvatarRenderer({ config, size = 96, shape = "card", className, l
     >
       <defs>
         <clipPath id={`${uid}-clip`}>
-          {shape === "circle" ? <circle cx="100" cy="100" r="100" /> : <rect width="200" height="200" rx="32" />}
+          {shape === "circle" ? <circle cx={AVATAR_VIEW / 2} cy={AVATAR_VIEW / 2} r={CIRCLE_RADIUS} /> : <rect width={AVATAR_VIEW} height={AVATAR_VIEW} rx={CARD_RADIUS} />}
         </clipPath>
       </defs>
       <g clipPath={`url(#${uid}-clip)`}>

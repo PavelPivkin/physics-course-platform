@@ -11,10 +11,13 @@ export const DUEL_QUESTIONS = 5;
 export const DUEL_TTL_HOURS = 24;
 export const DUEL_WIN_LUMENS = 10;
 
-/** Разбор параметра `start`: `login_<token>` или `friend_<code>`. */
+/** Названия мессенджеров для текстов бота и сайта. */
+export const CHANNEL_LABEL = { max: "MAX", telegram: "Telegram" };
+
+/** Разбор параметра `start`: `login_<token>`, `link_<token>` (привязка мессенджера) или `friend_<code>`. */
 export function parseStartPayload(payload) {
   const text = String(payload ?? "").trim();
-  const match = /^(login|friend)_([A-Za-z0-9_-]{4,80})$/.exec(text);
+  const match = /^(login|friend|link)_([A-Za-z0-9_-]{4,80})$/.exec(text);
   return match ? { kind: match[1], value: match[2] } : null;
 }
 

@@ -745,6 +745,9 @@ h1, h2, h3, strong { font-weight: 300; }
   .catalog-page > .catalog-toolbar,
   .catalog-page > .catalog-group-nav { margin-right: 1rem; margin-left: 1rem; }
   .catalog-group-heading { padding-right: 1rem; padding-left: 1rem; }
+  .catalog-group-heading { grid-template-columns: 2.2rem minmax(0, 1fr); gap: 0.7rem; }
+  .catalog-group-accent { font-size: 1.7rem; }
+  .catalog-group-heading h2 { font-size: clamp(1.45rem, 8vw, 2rem); overflow-wrap: anywhere; }
   .catalog-row { padding-right: 1rem; padding-left: 1rem; }
   .game-page.page-shell { padding-inline: 0; }
   .game-page > .breadcrumbs,

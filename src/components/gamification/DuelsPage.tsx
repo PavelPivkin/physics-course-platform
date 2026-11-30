@@ -1,7 +1,8 @@
 import { useEffect, useRef, useState } from "react";
 import type { Duel, DuelAnswer, DuelQuestion, DuelResult } from "../../types/social.ts";
 import { AuthGate } from "./AccountPanel.tsx";
-import { SocialTabs, useLoad } from "./socialShared.tsx";
+import { Currency } from "./Currency.tsx";
+import { ProfileTabs, useLoad } from "./socialShared.tsx";
 import { useAccount } from "./useAccount.ts";
 
 const LETTERS = ["А", "Б", "В", "Г", "Д"];
@@ -209,7 +210,7 @@ function DuelsContent({ base }: { base: string }) {
     <>
       <section className="social-card" aria-label="Правила дуэли">
         <h2>Как работает дуэль</h2>
-        <p className="social-lead">Вы и друг отвечаете на одни и те же 5 вопросов, когда вам удобно: в течение 24 часов. Побеждает тот, кто ответил правильнее, а при равенстве — быстрее. За победу — 10 люменов.</p>
+        <p className="social-lead">Вы и друг отвечаете на одни и те же 5 вопросов, когда вам удобно: в течение 24 часов. Побеждает тот, кто ответил правильнее, а при равенстве — быстрее. За победу — <Currency kind="lumens" amount={10} />.</p>
         <div className="quiz-actions">
           <a className="primary-button" href={`${base}friends/`}>Выбрать соперника среди друзей</a>
           {state.dev && (
@@ -257,11 +258,10 @@ function DuelsContent({ base }: { base: string }) {
 export default function DuelsPage({ base }: { base: string }) {
   return (
     <div className="social-page">
+      <ProfileTabs base={base} active="duels" />
       <header className="social-head">
-        <p className="eyebrow">Социальный режим</p>
         <h1>Дуэли</h1>
       </header>
-      <SocialTabs base={base} active="duels" />
       <AuthGate title="Войдите, чтобы играть дуэли">
         <DuelsContent base={base} />
       </AuthGate>

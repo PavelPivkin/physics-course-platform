@@ -1,9 +1,9 @@
 import type { League, LeagueStanding } from "../../types/social.ts";
 import { AuthGate } from "./AccountPanel.tsx";
-import { plural, SocialAvatar, SocialTabs, useLoad } from "./socialShared.tsx";
+import { Currency } from "./Currency.tsx";
+import { plural, SocialAvatar, ProfileTabs, useLoad } from "./socialShared.tsx";
 import { useAccount } from "./useAccount.ts";
 
-const number = new Intl.NumberFormat("ru-RU");
 /** Зона вылета включается, только когда в группе достаточно людей (правило сервера). */
 const MIN_FOR_DEMOTION = 10;
 
@@ -46,7 +46,7 @@ function LeagueContent() {
           Сезон заканчивается в воскресенье: {days > 0 ? `осталось ${days} ${plural(days, "день", "дня", "дней")}` : "последний день"}. Соревнуются {total} {plural(total, "игрок", "игрока", "игроков")}, очки — это Импульс за неделю.
           Топ-{league.promote} поднимается в следующую лигу{total >= MIN_FOR_DEMOTION ? `, последние ${league.demote} опускаются` : ""}.
         </p>
-        {me && <p className="league-me">Вы на {me.rank}-м месте: {number.format(me.impulse)} имп.</p>}
+        {me && <p className="league-me">Вы на {me.rank}-м месте: <Currency kind="impulse" amount={me.impulse} /></p>}
       </section>
 
       <section className="social-card" aria-label="Таблица лиги">
@@ -60,7 +60,7 @@ function LeagueContent() {
                 <SocialAvatar avatar={row.avatar} name={row.displayName} size={40} />
                 <span className="league-name">{row.displayName}{row.isMe ? " (вы)" : ""}</span>
                 <span className="league-zone" aria-label={zone === "up" ? "Зона повышения" : zone === "down" ? "Зона вылета" : undefined}>{zone === "up" ? "▲" : zone === "down" ? "▼" : ""}</span>
-                <b className="league-score">{number.format(row.impulse)}</b>
+                <b className="league-score"><Currency kind="impulse" amount={row.impulse} /></b>
               </li>
             );
           })}
@@ -75,11 +75,10 @@ function LeagueContent() {
 export default function LeaguePage({ base }: { base: string }) {
   return (
     <div className="social-page">
+      <ProfileTabs base={base} active="league" />
       <header className="social-head">
-        <p className="eyebrow">Социальный режим</p>
         <h1>Лига</h1>
       </header>
-      <SocialTabs base={base} active="league" />
       <AuthGate title="Войдите, чтобы попасть в лигу">
         <LeagueContent />
       </AuthGate>
