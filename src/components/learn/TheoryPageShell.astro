@@ -52,16 +52,20 @@ const module = curriculumModules.find((item) => item.theoryHref === `learn/${top
     <section class="theory-layout page-shell">
       <aside class="topic-aside">
         <p>В этой теме</p>
-        <ol>
-          {sectionTitles.map((title, index) => <li><a href={`#step-${index + 1}`}>{title}</a></li>)}
-        </ol>
+        {sectionTitles.length > 0 ? (
+          <ol>
+            {sectionTitles.map((title, index) => <li><a href={`#step-${index + 1}`}>{title}</a></li>)}
+          </ol>
+        ) : (
+          <p class="topic-aside-note">Конспект появится позже.</p>
+        )}
         <div class="skill-box">
           <span>Навыки</span>
           {topic.skills.map((skill) => <p>✓ {skill}</p>)}
         </div>
       </aside>
 
-      <article class="theory-content">
+      <article class:list={["theory-content", { "is-placeholder": sectionTitles.length === 0 }]}>
         <div class="content-kicker"><span></span> Теория</div>
         <slot />
       </article>

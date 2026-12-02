@@ -15,6 +15,12 @@ const sectionTitles = topic.theory.map((section) => section.title);
 ---
 
 <TheoryPageShell {topic} {sectionTitles}>
+  {topic.theory.length === 0 && (
+    <>
+      <div class="status-chip"><span></span> Конспект появится позже</div>
+      <p class="theory-placeholder">Страница уже стоит в разделе теории. Текст темы ещё готовится.</p>
+    </>
+  )}
   {topic.theory.map((section, index) => (
     <TheoryStep
       number={index + 1}

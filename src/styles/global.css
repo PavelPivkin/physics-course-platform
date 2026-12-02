@@ -324,6 +324,10 @@ h1, h2, h3, strong { font-weight: 300; }
 .theory-layout { display: grid; grid-template-columns: 280px minmax(0, 780px); justify-content: center; gap: clamp(3rem, 8vw, 8rem); padding-top: 6rem; padding-bottom: 7rem; }
 .topic-aside { position: sticky; top: 2rem; align-self: start; }
 .topic-aside > p { color: var(--blue-text); text-transform: uppercase; letter-spacing: 0.14em; font-size: 0.68rem; }
+.topic-aside > p.topic-aside-note { margin: 0 0 2.5rem; color: var(--muted); text-transform: none; letter-spacing: 0; font-size: 0.84rem; line-height: 1.45; }
+.theory-content.is-placeholder .content-kicker { margin-bottom: 1.5rem; }
+.theory-content.is-placeholder .status-chip { margin-top: 0; }
+.theory-placeholder { max-width: 40rem; margin: 1.25rem 0 0; color: var(--muted); font-size: 1.08rem; line-height: 1.7; }
 .topic-aside ol { margin: 0 0 2.5rem; padding: 0; list-style: none; counter-reset: aside; }
 .topic-aside li { position: relative; padding: 0.75rem 0 0.75rem 2.3rem; border-bottom: 1px solid var(--fine-line); color: var(--muted); font-size: 0.84rem; line-height: 1.35; counter-increment: aside; }
 .topic-aside li::before { position: absolute; left: 0; color: var(--blue-text); content: "0" counter(aside); }
