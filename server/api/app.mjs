@@ -2,7 +2,7 @@ import cors from "@fastify/cors";
 import Fastify from "fastify";
 import { createBotHandler } from "./bot-handler.mjs";
 import { configuredBots, friendLinks, linkMessengerLinks, loginLinks, parseMaxUpdate, parseTelegramUpdate, sendBotMessage } from "./bots.mjs";
-import { befriendDevBots, challengeFromBot, isDevBot, scheduleBotReply } from "./devbots.mjs";
+import { befriendDevBots, challengeFromBot, createDevGroup, isDevBot, scheduleBotReply } from "./devbots.mjs";
 import {
   acceptInvite,
   ApiError,
@@ -27,7 +27,9 @@ import {
   updateSettings,
 } from "./service.mjs";
 import { secretsMatch } from "./tokens.mjs";
-import { createBoard, getBoard, listBoards, updateBoard, listBoardMembers, setBoardAccess } from "./boards.mjs";
+import { createBoard, getBoard, listBoards, updateBoard, listBoardMembers, setBoardAccess, deleteBoard, listBoardContacts, getBoardLink, setBoardLink, joinBoardLink, setBoardGroup } from "./boards.mjs";
+import { registerBoardLive } from "./board-live.mjs";
+import { createGroup, getGroup, joinInvite, leaveGroup, listGroupBoards, listGroups, listMembers, previewInvite, removeMember, setInvite, setMemberLabel, updateGroup } from "./groups.mjs";
 
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
@@ -41,7 +43,7 @@ export function buildApp({ pool, config, send = sendBotMessage, logger = true })
       if (!origin || config.allowedOrigins.includes(origin)) callback(null, true);
       else callback(null, false);
     },
-    methods: ["GET", "POST", "PUT", "OPTIONS"],
+    methods: ["GET", "POST", "PUT", "PATCH", "DELETE", "OPTIONS"],
     allowedHeaders: ["content-type", "authorization"],
     maxAge: 86400,
   });
@@ -62,6 +64,7 @@ export function buildApp({ pool, config, send = sendBotMessage, logger = true })
     request.sessionToken = token;
   }
   const authed = { preHandler: requireUser };
+  registerBoardLive(app, pool, config, authed);
 
   /* ----- Служебное ----- */
   app.get("/api/health", async () => {
@@ -156,11 +159,31 @@ export function buildApp({ pool, config, send = sendBotMessage, logger = true })
 
   /* ----- Сохранённые доски: один владелец, индивидуальные права участников ----- */
   app.get("/api/boards", authed, async (request) => ({ boards: await listBoards(pool, request.userId) }));
+  app.get("/api/boards/contacts", authed, async (request) => ({ contacts: await listBoardContacts(pool, request.userId) }));
   app.post("/api/boards", authed, async (request) => createBoard(pool, request.userId, request.body ?? {}));
   app.get("/api/boards/:id", authed, async (request) => getBoard(pool, request.userId, request.params.id));
+  app.delete("/api/boards/:id", authed, async (request) => deleteBoard(pool, request.userId, request.params.id));
   app.put("/api/boards/:id", { ...authed, bodyLimit: 4 * 1024 * 1024 + 4096 }, async (request) => updateBoard(pool, request.userId, request.params.id, request.body ?? {}));
   app.get("/api/boards/:id/access", authed, async (request) => ({ members: await listBoardMembers(pool, request.userId, request.params.id) }));
   app.put("/api/boards/:id/access", authed, async (request) => setBoardAccess(pool, request.userId, request.params.id, request.body ?? {}));
+  app.get("/api/boards/:id/link", authed, async (request) => getBoardLink(pool, request.userId, request.params.id));
+  app.put("/api/boards/:id/link", authed, async (request) => setBoardLink(pool, request.userId, request.params.id, request.body ?? {}));
+  app.put("/api/boards/:id/group", authed, async (request) => setBoardGroup(pool, request.userId, request.params.id, request.body ?? {}));
+  app.post("/api/boards/:id/join-link", authed, async (request) => joinBoardLink(pool, request.userId, request.params.id, request.body ?? {}));
+
+  /* ----- Учебные группы: преподаватели ведут состав и приглашение, ученики вступают по ссылке ----- */
+  app.get("/api/groups", authed, async (request) => ({ groups: await listGroups(pool, request.userId) }));
+  app.post("/api/groups", authed, async (request) => createGroup(pool, request.userId, request.body ?? {}));
+  app.get("/api/groups/:id", authed, async (request) => getGroup(pool, request.userId, request.params.id));
+  app.patch("/api/groups/:id", authed, async (request) => updateGroup(pool, request.userId, request.params.id, request.body ?? {}));
+  app.get("/api/groups/:id/members", authed, async (request) => ({ members: await listMembers(pool, request.userId, request.params.id) }));
+  app.patch("/api/groups/:id/members/:userId", authed, async (request) => setMemberLabel(pool, request.userId, request.params.id, request.params.userId, request.body ?? {}));
+  app.delete("/api/groups/:id/members/:userId", authed, async (request) => removeMember(pool, request.userId, request.params.id, request.params.userId));
+  app.put("/api/groups/:id/invite", authed, async (request) => setInvite(pool, request.userId, request.params.id, request.body ?? {}));
+  app.get("/api/groups/:id/boards", authed, async (request) => ({ boards: await listGroupBoards(pool, request.userId, request.params.id) }));
+  app.post("/api/groups/:id/leave", authed, async (request) => leaveGroup(pool, request.userId, request.params.id));
+  app.get("/api/invites/:token", authed, async (request) => previewInvite(pool, request.userId, request.params.token));
+  app.post("/api/invites/:token/join", authed, async (request) => joinInvite(pool, request.userId, request.params.token, request.body ?? {}));
 
   /* ----- Друзья, дуэли, лиги ----- */
   app.get("/api/friends", authed, async (request) => ({ friends: await listFriends(pool, request.userId) }));
@@ -195,6 +218,7 @@ export function buildApp({ pool, config, send = sendBotMessage, logger = true })
   /* ----- Помощники для ручной проверки (только DEV_BOTS=true) ----- */
   if (config.devBots) {
     app.post("/api/dev/challenge", authed, async (request) => challengeFromBot(pool, request.userId));
+    app.post("/api/dev/group", authed, async (request) => createDevGroup(pool, request.userId));
     app.post("/api/dev/befriend", authed, async (request) => ({ created: await befriendDevBots(pool, request.userId) }));
   }
 

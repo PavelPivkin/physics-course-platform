@@ -87,6 +87,26 @@ test("клиент API: недоступный сервер превращает
   await assert.rejects(api.health(), (error: unknown) => error instanceof ApiClientError && error.status === 0 && /Сервер недоступен/.test(error.message));
 });
 
+test("клиент API: старый сервер без маршрута досок даёт понятное сообщение вместо Not Found", async () => {
+  const api = createApiClient({ base: "http://api.test", fetchImpl: (async () => jsonResponse({ message: "Route GET:/api/boards not found", error: "Not Found", statusCode: 404 }, 404)) as typeof fetch });
+  await assert.rejects(api.boards(), (error: unknown) => error instanceof ApiClientError && error.status === 404 && /Сервис досок сейчас недоступен/.test(error.message) && !/Not Found/.test(error.message));
+  await assert.rejects(api.createBoard({ title: "Доска" }), (error: unknown) => error instanceof ApiClientError && /сервер ещё не обновлён/.test(error.message));
+});
+
+test("клиент API: смысловая 404 о закрытом доступе сохраняется", async () => {
+  const detail = "Доска не найдена или доступ закрыт";
+  const api = createApiClient({ base: "http://api.test", fetchImpl: (async () => jsonResponse({ error: detail }, 404)) as typeof fetch });
+  await assert.rejects(api.board("missing"), (error: unknown) => error instanceof ApiClientError && error.message === detail);
+});
+
+test("клиент API: HTML-ошибки proxy тоже получают понятное описание", async () => {
+  let status = 404;
+  const api = createApiClient({ base: "http://api.test", fetchImpl: (async () => new Response("<h1>Not Found</h1>", { status, headers: { "content-type": "text/html" } })) as typeof fetch });
+  await assert.rejects(api.boards(), /Сервис досок сейчас недоступен/);
+  status = 502;
+  await assert.rejects(api.boards(), /Сервер временно недоступен/);
+});
+
 test("очередь событий: пачка уходит на сервер, локальное состояние заменяется ответом", async () => {
   const storage = new MemoryStorage();
   const { store, emit, current } = fakeStore();

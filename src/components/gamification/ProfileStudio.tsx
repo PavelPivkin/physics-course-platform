@@ -4,6 +4,7 @@ import { devModeOf, streakStatus, type DevMode } from "../../lib/gamification/ec
 import { hasFeatureAccess, resolveEntitlementConfig } from "../../lib/gamification/entitlements.ts";
 import { computeNodeStatuses } from "../../lib/gamification/graph.ts";
 import { buildReport, encodeReport } from "../../lib/gamification/report.ts";
+import ProfileGroupsCard from "../groups/ProfileGroupsCard.tsx";
 import { AccountPanel, LogoutLink } from "./AccountPanel.tsx";
 import { AvatarRenderer } from "./AvatarRenderer.tsx";
 import { FlameIcon, ImpulseIcon, LumenIcon } from "./PlayerHud.tsx";
@@ -100,6 +101,8 @@ export default function ProfileStudio({ base }: { base: string }) {
           <AccountPanel />
         </div>
       </section>
+
+      <ProfileGroupsCard base={base} />
 
       <section className="profile-panel" aria-label="Отчёт для родителей">
         <header className="panel-heading">

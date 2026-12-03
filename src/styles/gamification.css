@@ -638,6 +638,47 @@ body.sheet-open { overflow: hidden; }
   .profile-tabs { padding-inline: 0.5rem; }
   .social-card, .social-gate { border-right: 0; border-left: 0; }
   .league-row { grid-template-columns: 1.4rem 36px minmax(0, 1fr) 1rem auto; gap: 0.5rem; padding-inline: 0.5rem; }
+  /* Пять вкладок профиля должны помещаться в 320 px. */
+  .profile-tabs { gap: 0.25rem; }
+  .profile-tabs a { padding-inline: 0.15rem; font-size: 0.78rem; }
+}
+
+/* ---------- Учебные группы ---------- */
+.group-list { display: grid; gap: 0.6rem; margin: 0; padding: 0; list-style: none; }
+.group-card { display: grid; gap: 0.4rem; width: 100%; min-height: 2.75rem; padding: 0.8rem 0.9rem; border: 1px solid var(--fine-line); background: var(--navy); color: var(--white); font: inherit; text-align: left; cursor: pointer; }
+.group-card:hover { border-color: var(--light-blue); }
+.group-card .friend-name { font-size: 1.05rem; }
+.group-archive summary { display: flex; align-items: center; min-height: 2.75rem; cursor: pointer; font-size: clamp(1.1rem, 4vw, 1.4rem); }
+.group-archive[open] summary { margin-bottom: 0.6rem; }
+.group-back { justify-self: start; }
+.group-head { display: grid; gap: 0.5rem; }
+.group-head h2 { margin: 0; font-size: clamp(1.5rem, 5.5vw, 2.3rem); overflow-wrap: anywhere; }
+.group-tabs button { flex: 1 1 0; min-width: 0; min-height: 2.9rem; padding: 0.3rem 0.4rem; border: 1px solid var(--line); background: transparent; color: var(--muted); font: inherit; font-size: 0.88rem; cursor: pointer; }
+.group-tabs button:hover { color: var(--white); border-color: var(--light-blue); }
+.group-tabs button.is-active { border-color: var(--orange-text); color: var(--white); background: var(--panel-soft); }
+.group-panel { display: grid; gap: 1.2rem; min-width: 0; }
+.group-empty { display: grid; justify-items: start; gap: 0.8rem; }
+.member-card { grid-template-columns: auto minmax(0, 1fr); }
+.member-card > .member-actions, .member-card > .member-edit, .member-card > .member-problem { grid-column: 1 / -1; }
+.member-actions { display: flex; flex-wrap: wrap; gap: 0.5rem; }
+.member-actions .primary-button, .member-actions .secondary-button { flex: 1 1 9rem; min-height: 2.75rem; padding-inline: 1rem; font-size: 0.85rem; }
+.member-edit { display: grid; gap: 0.6rem; }
+.member-edit label { display: grid; gap: 0.3rem; }
+.member-edit label span { color: var(--muted); font-size: 0.8rem; line-height: 1.4; }
+.member-edit input, .invite-url input, .invite-add select { width: 100%; min-width: 0; min-height: 3rem; padding: 0.5rem 0.8rem; border: 1px solid var(--line); border-radius: 0.25rem; background: var(--navy); color: var(--white); font: inherit; font-size: 1rem; }
+.invite-url { display: flex; flex-wrap: wrap; gap: 0.6rem; }
+.invite-url input { flex: 1 1 14rem; width: auto; font-size: 0.85rem; }
+.invite-url .secondary-button { min-height: 3rem; }
+.invite-add .mode-switch { flex: 1 1 100%; }
+.group-board-row { display: grid; grid-template-columns: minmax(0, 1fr) auto; align-items: center; gap: 0.8rem; padding: 0.7rem 0.8rem; border: 1px solid var(--fine-line); background: var(--navy); }
+.profile-groups { display: grid; gap: 0.4rem; margin: 0; padding: 0; list-style: none; color: var(--muted); overflow-wrap: anywhere; }
+.profile-groups a { color: var(--white); }
+.group-board-row .secondary-button { min-height: 2.75rem; padding-inline: 1rem; font-size: 0.85rem; }
+@media (max-width: 640px) {
+  .group-board-row { grid-template-columns: 1fr; }
+}
+@media (max-width: 474px) {
+  .group-back, .group-head { margin-inline: 1rem; }
 }
 
 /* ---------- Мессенджеры: привязка и выбор канала уведомлений ---------- */

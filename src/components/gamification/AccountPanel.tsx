@@ -123,7 +123,7 @@ export function LogoutLink() {
 }
 
 /** Показывает содержимое только вошедшему игроку; остальным объясняет, что нужно сделать. */
-export function AuthGate({ children, title }: { children: ReactNode; title: string }) {
+export function AuthGate({ children, title, guestText }: { children: ReactNode; title: string; guestText?: string }) {
   const { account, state } = useAccount();
   if (state.status === "online") return <>{children}</>;
   return (
@@ -141,7 +141,7 @@ export function AuthGate({ children, title }: { children: ReactNode; title: stri
       )}
       {state.status === "guest" && (
         <>
-          <p>Здесь живут друзья, дуэли и лига. Чтобы они появились, войдите через бота: пароль не нужен, прогресс с этого устройства сохранится.</p>
+          <p>{guestText ?? "Здесь живут друзья, дуэли и лига. Чтобы они появились, войдите через бота: пароль не нужен, прогресс с этого устройства сохранится."}</p>
           <LoginButton />
         </>
       )}

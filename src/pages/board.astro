@@ -10,6 +10,6 @@ const base = import.meta.env.BASE_URL.replace(/\/?$/, "/");
   <main class="catalog-page page-shell">
     <section class="catalog-intro"><p class="eyebrow">Задачи · уроки · совместный разбор</p><h1>Мои доски</h1><p>Каждая доска сохраняет своё решение, схемы и рукописные записи.</p></section>
     <BoardLibrary base={base} client:only="react" />
-    <p><a href={`${base}canvas/?legacy=1`}>Открыть прежнюю локальную доску</a> · <a href={`${base}canvas/?live=1`}>Временная P2P-комната для урока</a></p>
+    <p><a href={`${base}canvas/?live=1`}>Временная P2P-комната для урока</a></p>
   </main>
 </BaseLayout>

@@ -5,7 +5,7 @@ import { createInitialState, normalizeState } from "../../src/lib/gamification/e
 import { withTransaction } from "./db.mjs";
 import { createDuel, submitDuel, ApiError } from "./service.mjs";
 import { pickLeagueGroup } from "./logic.mjs";
-import { randomFriendCode } from "./tokens.mjs";
+import { randomFriendCode, randomToken } from "./tokens.mjs";
 
 /**
  * Тестовые «друзья» для ручной проверки в одиночку (DEV_BOTS=true).
@@ -163,4 +163,33 @@ export async function challengeFromBot(pool, userId) {
   const duel = await createDuel(pool, botId, userId);
   await submitDuel(pool, botId, duel.id, botAnswers(duel.questions.map((question) => question.id), await accuracyOf(pool, botId)));
   return { id: duel.id };
+}
+
+export const DEV_GROUP_TITLE = "Тестовая группа (боты)";
+
+/**
+ * Для ручной проверки кабинета преподавателя: делает пользователя преподавателем и заводит группу,
+ * куда уже вступили тестовые боты. Повторный вызов ничего не дублирует.
+ */
+export async function createDevGroup(pool, userId) {
+  return withTransaction(pool, async (client) => {
+    await client.query("UPDATE users SET role = 'teacher' WHERE id = $1 AND role = 'student'", [userId]);
+    let id = (await client.query("SELECT id FROM groups WHERE created_by = $1 AND title = $2", [userId, DEV_GROUP_TITLE])).rows[0]?.id;
+    if (!id) {
+      id = (await client.query(
+        "INSERT INTO groups (kind, title, created_by, invite_token) VALUES ('class', $1, $2, $3) RETURNING id",
+        [DEV_GROUP_TITLE, userId, randomToken(24)],
+      )).rows[0].id;
+      await client.query("INSERT INTO group_members (group_id, user_id, role) VALUES ($1, $2, 'teacher')", [id, userId]);
+    }
+    const bots = await client.query(`SELECT id FROM users WHERE ${BOT_FILTER} AND id <> $1`, [userId]);
+    for (const bot of bots.rows) {
+      await client.query(
+        `INSERT INTO group_members (group_id, user_id, role) VALUES ($1, $2, 'student')
+         ON CONFLICT (group_id, user_id) DO UPDATE SET left_at = NULL WHERE group_members.role = 'student'`,
+        [id, bot.id],
+      );
+    }
+    return { id, students: bots.rowCount };
+  });
 }

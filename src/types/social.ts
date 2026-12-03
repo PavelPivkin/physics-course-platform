@@ -109,3 +109,71 @@ export interface EventsResponse {
   state: PlayerState;
   results: EventResult[];
 }
+
+/** Учебные группы (см. `server/api/groups.mjs`). */
+export type GroupKind = "class" | "cohort";
+export type GroupRole = "teacher" | "student";
+
+export interface GroupInvite {
+  enabled: boolean;
+  token: string;
+}
+
+export interface Group {
+  id: string;
+  kind: GroupKind;
+  title: string;
+  /** Моя роль в группе. */
+  role: GroupRole;
+  createdAt: string;
+  archived: boolean;
+  /** Имена преподавателей группы. */
+  teachers: string[];
+  /** Только для преподавателя. */
+  studentCount?: number;
+  lastActiveAt?: string | null;
+  /** Только для преподавателя на карточке одной группы. */
+  invite?: GroupInvite;
+}
+
+export interface GroupMemberProgress {
+  currentStreak: number;
+  longestStreak: number;
+  lastCompletedOn: string | null;
+  streakFreezes: number;
+  weeklyImpulse: number;
+  weekKey: string | null;
+  totalImpulse: number;
+}
+
+export interface GroupMember {
+  userId: string;
+  role: GroupRole;
+  displayName: string;
+  /** Личная подпись преподавателя; видна только преподавателям группы. */
+  label: string | null;
+  joinedAt: string;
+  avatar: Partial<AvatarConfig> | null;
+  /** Только у учеников. */
+  lastActiveAt?: string | null;
+  progress?: GroupMemberProgress;
+}
+
+export interface GroupBoard {
+  id: string;
+  title: string;
+  taskId: string | null;
+  updatedAt: string;
+  ownerId: string;
+  ownerName: string;
+  own: boolean;
+}
+
+export interface InvitePreview {
+  title: string;
+  kind: GroupKind;
+  teachers: string[];
+  alreadyMember: boolean;
+  /** Есть только если пользователь уже состоит в группе. */
+  groupId: string | null;
+}

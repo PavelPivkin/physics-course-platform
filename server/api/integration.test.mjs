@@ -1,6 +1,7 @@
 import "./tz.mjs";
 import assert from "node:assert/strict";
 import test from "node:test";
+import { WebSocket } from "ws";
 import { questionBank, questionById } from "../../src/data/questionBank.ts";
 import { buildApp } from "./app.mjs";
 import { loadConfig } from "./config.mjs";
@@ -14,6 +15,77 @@ import { sendStreakReminders, settleLeagues } from "./scheduler.mjs";
  */
 const url = process.env.TEST_DATABASE_URL;
 const skip = !url ? "нет TEST_DATABASE_URL" : !/_test(\?|$)/.test(url) ? "имя тестовой базы должно оканчиваться на _test" : false;
+
+test("saved board live: auth, two slots, durable operations, reconnect, fencing and revocation", { skip }, async (t) => {
+  const { call, login, app, pool } = await createHarness(t);
+  const owner = await login("telegram", 9001, "Хост"), editor = await login("telegram", 9002, "Редактор"), viewer = await login("telegram", 9003, "Зритель"), stranger = await login("telegram", 9004, "Чужой");
+  const ownerId = (await call(owner, "GET", "/api/me")).body.id;
+  const editorId = (await call(editor, "GET", "/api/me")).body.id;
+  const viewerId = (await call(viewer, "GET", "/api/me")).body.id;
+  const board = (await call(owner, "POST", "/api/boards", { title: "Вдвоём" })).body;
+  const path = `/api/boards/${board.id}`;
+  for (const [userId, role] of [[editorId, "editor"], [viewerId, "viewer"]]) await call(owner, "PUT", `${path}/access`, { userId, role });
+  assert.equal((await call(stranger, "POST", `${path}/live-ticket`)).status, 404);
+  const address = await app.listen({ host: "127.0.0.1", port: 0 });
+  async function socket(auth, ticketOverride) {
+    const ticket = ticketOverride ?? (await call(auth, "POST", `${path}/live-ticket`)).body.ticket;
+    const ws = new WebSocket(`${address.replace("http:", "ws:")}/api/boards/live`);
+    const messages = []; let wake;
+    ws.on("message", (raw) => { messages.push(JSON.parse(raw.toString())); wake?.(); });
+    await new Promise((resolve, reject) => { ws.once("open", resolve); ws.once("error", reject); });
+    t.after(() => ws.terminate());
+    const send = (value) => ws.send(JSON.stringify(value));
+    async function next(type) {
+      const end = Date.now() + 5000;
+      while (!messages.some((value) => value.type === type)) {
+        if (Date.now() > end) throw new Error(`Timeout ${type}: ${JSON.stringify(messages)}`);
+        await new Promise((resolve) => { const timer = setTimeout(resolve, 30); wake = () => { clearTimeout(timer); resolve(); }; });
+      }
+      return messages.splice(messages.findIndex((value) => value.type === type), 1)[0];
+    }
+    send({ type: "join", ticket }); return { ws, send, next, ticket };
+  }
+  const earlyViewer = await socket(viewer); assert.match((await earlyViewer.next("error")).message, /Дождитесь/);
+  const host = await socket(owner); const joined = await host.next("joined"); assert.equal(joined.host, true);
+  const duplicate = await socket(owner); assert.match((await duplicate.next("error")).message, /вкладке/);
+  const replayTicket = await socket(owner, host.ticket); assert.match((await replayTicket.next("error")).message, /устарело/);
+  const peer = await socket(editor); assert.equal((await peer.next("joined")).host, false); await host.next("ready"); await peer.next("ready");
+  const third = await socket(viewer); assert.match((await third.next("error")).message, /два участника/);
+  assert.equal((await call(owner, "PUT", path, { revision: 1, document: board.document })).status, 409);
+  host.send({ type: "signal", data: { candidate: "test" } }); assert.deepEqual((await peer.next("signal")).data, { candidate: "test" });
+  const patch = [{ collection: "objects", id: "body", kind: "add", value: { id: "body", kind: "block", color: "#ffffff", x: 1 } }];
+  const commit = { type: "commit", authorId: editorId, opId: "edit-1", patch };
+  host.send(commit); const receipt = await host.next("committed"); assert.equal(receipt.revision, 2);
+  host.send(commit); assert.equal((await host.next("committed")).revision, 2);
+  assert.equal((await call(editor, "GET", path)).body.document.objects[0].x, 1);
+  host.send({ type: "commit", authorId: ownerId, opId: "conflict", patch: [{ collection: "objects", id: "body", kind: "update", fields: [{ path: ["x"], before: 0, after: 5 }] }] });
+  assert.match((await host.next("rejected")).message, /поле/);
+  peer.ws.close(); await host.next("peer-left");
+  const reconnect = await socket(editor); const restored = await reconnect.next("joined");
+  assert.equal(restored.epoch, joined.epoch); assert.ok(restored.receipts.includes("edit-1")); assert.equal(restored.revision, 2);
+  await host.next("ready");
+  // Отзыв доступа инвалидирует DB-fence сразу, не дожидаясь фоновой проверки.
+  await call(owner, "PUT", `${path}/access`, { userId: editorId, role: null });
+  host.send({ type: "commit", authorId: ownerId, opId: "after-revoke", patch: [] });
+  await host.next("ended"); await reconnect.next("ended");
+  assert.equal((await call(owner, "GET", path)).body.revision, 2);
+  assert.equal((await call(editor, "POST", `${path}/live-ticket`)).status, 404);
+  // Зритель может смотреть, но его правку координатор не вправе сохранить.
+  const host2 = await socket(owner); await host2.next("joined");
+  const observer = await socket(viewer); assert.equal((await observer.next("joined")).role, "viewer");
+  host2.send({ type: "commit", authorId: viewerId, opId: "forged-viewer", patch: [] });
+  await host2.next("error"); await host2.next("ended"); await observer.next("ended");
+  const host3 = await socket(owner); await host3.next("joined");
+  const observer2 = await socket(viewer); await observer2.next("joined");
+  host3.ws.close(); await observer2.next("ended");
+  assert.equal((await call(owner, "PUT", path, { revision: 2, document: (await call(owner, "GET", path)).body.document })).status, 200);
+  const state = await pool.query("SELECT live_epoch FROM boards WHERE id=$1", [board.id]); assert.equal(state.rows[0].live_epoch, null);
+  const expired = await socket(owner); await expired.next("joined");
+  await pool.query("UPDATE boards SET live_until=now()-interval '1 second' WHERE id=$1", [board.id]);
+  expired.send({ type: "commit", authorId: ownerId, opId: "stale-lease", patch: [] });
+  await expired.next("ended");
+  assert.equal((await call(owner, "GET", path)).body.revision, 3);
+});
 
 test("доски: один владелец, несколько досок, права участников, отзыв доступа и конфликт версий", { skip }, async (t) => {
   const { call, login, app, pool } = await createHarness(t);
@@ -58,9 +130,199 @@ test("доски: один владелец, несколько досок, пр
   assert.equal((await call(editor, "GET", "/api/boards")).body.boards.length, 1);
   assert.equal((await call(owner, "PUT", `${path}/access`, { userId: board.ownerId, role: null })).status, 400);
   assert.equal((await call(owner, "PUT", path, { revision: 2, document: {} })).status, 400);
+  assert.equal((await call(owner, "PUT", path, { revision: 2, document: { ...document, objects: [{ id: "duplicate" }, { id: "duplicate" }] } })).status, 400);
   assert.equal((await call(owner, "POST", "/api/boards", { taskId: "missing" })).status, 400);
   // Независимое ограничение БД: роль владельца нельзя продублировать в ACL.
   await assert.rejects(pool.query("INSERT INTO board_access(board_id,user_id,role) VALUES ($1,$2,'editor')", [board.id, board.ownerId]));
+});
+
+test("учебные группы: роли, приглашение, состав, подписи, выход и доски группы", { skip }, async (t) => {
+  const { call, login, pool } = await createHarness(t);
+  const teacher = await login("telegram", 7001, "Учитель");
+  const coTeacher = await login("telegram", 7005, "Второй учитель");
+  const masha = await login("telegram", 7002, "Маша");
+  const vanya = await login("telegram", 7003, "Ваня");
+  const stranger = await login("telegram", 7004, "Посторонний");
+  const me = async (auth) => (await call(auth, "GET", "/api/me")).body;
+  const [teacherMe, coTeacherMe, mashaMe, vanyaMe, strangerMe] = [await me(teacher), await me(coTeacher), await me(masha), await me(vanya), await me(stranger)];
+
+  // Группы создают только преподаватели; роль выдаётся в базе.
+  assert.equal((await call(masha, "POST", "/api/groups", { title: "Моя группа" })).status, 403);
+  await pool.query("UPDATE users SET role='teacher' WHERE id = ANY($1::uuid[])", [[teacherMe.id, coTeacherMe.id]]);
+  assert.equal((await call(teacher, "POST", "/api/groups", { title: "   " })).status, 400);
+  assert.equal((await call(teacher, "POST", "/api/groups", { title: "Группа", kind: "other" })).status, 400);
+  const created = await call(teacher, "POST", "/api/groups", { title: "  ОГЭ-2027,   вторник " });
+  assert.equal(created.status, 200);
+  const group = created.body;
+  assert.equal(group.title, "ОГЭ-2027, вторник");
+  assert.equal(group.kind, "class");
+  assert.equal(group.role, "teacher");
+  assert.equal(group.studentCount, 0);
+  assert.equal(group.invite.enabled, true);
+  const path = `/api/groups/${group.id}`;
+
+  // Посторонние не видят группу, ссылку и состав.
+  assert.equal((await call(stranger, "GET", path)).status, 404);
+  assert.equal((await call(stranger, "GET", `${path}/members`)).status, 404);
+  assert.equal((await call(stranger, "PUT", `${path}/invite`, { regenerate: true })).status, 404);
+  assert.equal((await call(stranger, "GET", "/api/groups")).body.groups.length, 0);
+  assert.equal((await call(stranger, "GET", "/api/invites/short")).status, 404);
+
+  // Превью не раскрывает состав и не вступает в группу.
+  const preview = await call(masha, "GET", `/api/invites/${group.invite.token}`);
+  assert.equal(preview.status, 200);
+  assert.deepEqual(preview.body, { title: group.title, kind: "class", teachers: ["Учитель"], alreadyMember: false, groupId: null });
+  assert.equal((await call(masha, "GET", "/api/groups")).body.groups.length, 0);
+
+  // Вступление требует согласия.
+  const joinPath = `/api/invites/${group.invite.token}/join`;
+  assert.equal((await call(masha, "POST", joinPath, {})).status, 400);
+  const joined = await call(masha, "POST", joinPath, { consent: true });
+  assert.equal(joined.status, 200);
+  assert.equal(joined.body.role, "student");
+  assert.equal(joined.body.invite, undefined);
+  assert.equal((await call(masha, "POST", joinPath, { consent: true })).status, 200);
+  await call(vanya, "POST", joinPath, { consent: true });
+
+  // Ученик видит группу и учителя, но не состав, ссылку и настройки.
+  const studentList = (await call(masha, "GET", "/api/groups")).body.groups;
+  assert.equal(studentList.length, 1);
+  assert.equal(studentList[0].studentCount, undefined);
+  assert.deepEqual(studentList[0].teachers, ["Учитель"]);
+  assert.equal((await call(masha, "GET", `${path}/members`)).status, 403);
+  assert.equal((await call(masha, "PATCH", path, { title: "Взлом" })).status, 403);
+  assert.equal((await call(masha, "PUT", `${path}/invite`, { regenerate: true })).status, 403);
+  assert.equal((await call(masha, "GET", path)).body.invite, undefined);
+
+  // Состав: учитель видит учеников с прогрессом и задаёт личную подпись.
+  await pool.query("UPDATE users SET display_name='Маша!' WHERE id=$1", [mashaMe.id]);
+  const roster = (await call(teacher, "GET", `${path}/members`)).body.members;
+  assert.deepEqual(roster.map((member) => [member.role, member.displayName]), [["teacher", "Учитель"], ["student", "Ваня"], ["student", "Маша!"]]);
+  const mashaRow = roster.find((member) => member.userId === mashaMe.id);
+  assert.equal(mashaRow.progress.currentStreak, 0);
+  assert.equal(roster[0].progress, undefined);
+  assert.equal((await call(teacher, "PATCH", `${path}/members/${mashaMe.id}`, { label: "x".repeat(41) })).status, 400);
+  assert.equal((await call(teacher, "PATCH", `${path}/members/${teacherMe.id}`, { label: "Я" })).status, 400);
+  assert.equal((await call(teacher, "PATCH", `${path}/members/${strangerMe.id}`, { label: "Чужой" })).status, 404);
+  assert.equal((await call(teacher, "PATCH", `${path}/members/${mashaMe.id}`, { label: "Маша К." })).body.label, "Маша К.");
+  assert.equal((await call(teacher, "GET", `${path}/members`)).body.members.find((member) => member.userId === mashaMe.id).label, "Маша К.");
+  assert.equal((await call(teacher, "GET", "/api/groups")).body.groups[0].studentCount, 2);
+
+  // Приглашение: выключение закрывает вступление, перегенерация отзывает старую ссылку.
+  assert.equal((await call(teacher, "PUT", `${path}/invite`, { enabled: false })).body.enabled, false);
+  assert.equal((await call(stranger, "POST", joinPath, { consent: true })).status, 404);
+  const reopened = (await call(teacher, "PUT", `${path}/invite`, { enabled: true, regenerate: true })).body;
+  assert.notEqual(reopened.token, group.invite.token);
+  assert.equal((await call(stranger, "POST", joinPath, { consent: true })).status, 404);
+  assert.equal((await call(coTeacher, "GET", `/api/invites/${reopened.token}`)).body.alreadyMember, false);
+
+  // Доски группы: только преподаватель создаёт, доступ выводится из членства.
+  assert.equal((await call(masha, "POST", "/api/boards", { title: "Чужая", groupId: group.id })).status, 403);
+  assert.equal((await call(stranger, "POST", "/api/boards", { title: "Чужая", groupId: group.id })).status, 404);
+  assert.equal((await call(teacher, "POST", "/api/boards", { title: "Плохая", groupId: "not-a-uuid" })).status, 400);
+  const board = (await call(teacher, "POST", "/api/boards", { title: "Урок во вторник", groupId: group.id })).body;
+  assert.equal(board.groupId, group.id);
+  const taskBoard = (await call(teacher, "POST", "/api/boards", { taskId: "friction-spring", groupId: group.id })).body;
+  const personalTaskBoard = (await call(teacher, "POST", "/api/boards", { taskId: "friction-spring" })).body;
+  assert.notEqual(taskBoard.id, personalTaskBoard.id);
+  assert.equal((await call(teacher, "POST", "/api/boards", { taskId: "friction-spring", groupId: group.id })).body.id, taskBoard.id);
+  const boardPath = `/api/boards/${board.id}`;
+  assert.equal((await call(masha, "GET", boardPath)).body.role, "editor");
+  assert.equal((await call(stranger, "GET", boardPath)).status, 404);
+  assert.equal((await call(masha, "GET", "/api/boards")).body.boards.length, 2);
+  assert.equal((await call(masha, "GET", `${path}/boards`)).body.boards.length, 2);
+  assert.equal((await call(stranger, "GET", `${path}/boards`)).status, 404);
+  assert.equal((await call(masha, "PUT", boardPath, { revision: 1, document: board.document ?? (await call(masha, "GET", boardPath)).body.document })).status, 200);
+  assert.equal((await call(masha, "DELETE", boardPath)).status, 403);
+  assert.ok((await call(teacher, "GET", "/api/boards/contacts")).body.contacts.some((contact) => contact.userId === vanyaMe.id));
+
+  // Готовую личную доску можно передать группе и вернуть обратно; решает только владелец-преподаватель группы.
+  const mine = (await call(teacher, "POST", "/api/boards", { title: "Личная" })).body;
+  const minePath = `/api/boards/${mine.id}`;
+  assert.equal((await call(masha, "GET", minePath)).status, 404);
+  assert.equal((await call(teacher, "PUT", `${minePath}/group`, {})).status, 400);
+  assert.equal((await call(teacher, "PUT", `${minePath}/group`, { groupId: "nope" })).status, 400);
+  assert.equal((await call(coTeacher, "PUT", `${minePath}/group`, { groupId: group.id })).status, 404);
+  assert.equal((await call(teacher, "PUT", `${minePath}/group`, { groupId: group.id })).body.groupId, group.id);
+  assert.equal((await call(masha, "GET", minePath)).body.role, "editor");
+  assert.equal((await call(masha, "PUT", `${minePath}/group`, { groupId: null })).status, 403);
+  assert.equal((await call(teacher, "GET", minePath)).body.groupId, group.id);
+  assert.equal((await call(teacher, "PUT", `${minePath}/group`, { groupId: null })).body.groupId, null);
+  assert.equal((await call(masha, "GET", minePath)).status, 404);
+  assert.equal((await call(masha, "GET", `${path}/boards`)).body.boards.length, 2);
+  const duplicate = (await call(teacher, "POST", "/api/boards", { taskId: "friction-spring", groupId: group.id })).body;
+  assert.equal(duplicate.id, taskBoard.id);
+  assert.equal((await call(teacher, "PUT", `/api/boards/${personalTaskBoard.id}/group`, { groupId: group.id })).status, 409);
+
+  // Исключение и выход сразу закрывают доступ к группе и её доскам; возвращение — только по ссылке.
+  assert.equal((await call(teacher, "DELETE", `${path}/members/${teacherMe.id}`)).status, 400);
+  assert.equal((await call(teacher, "DELETE", `${path}/members/${vanyaMe.id}`)).status, 200);
+  assert.equal((await call(vanya, "GET", path)).status, 404);
+  assert.equal((await call(vanya, "GET", boardPath)).status, 404);
+  assert.equal((await call(vanya, "GET", "/api/groups")).body.groups.length, 0);
+  assert.equal((await call(teacher, "GET", `${path}/members`)).body.members.length, 2);
+  assert.equal((await call(teacher, "POST", `${path}/leave`)).status, 400);
+  assert.equal((await call(masha, "POST", `${path}/leave`)).status, 200);
+  assert.equal((await call(masha, "GET", boardPath)).status, 404);
+  assert.equal((await call(masha, "POST", `${path}/leave`)).status, 404);
+  const back = await call(masha, "POST", `/api/invites/${reopened.token}/join`, { consent: true });
+  assert.equal(back.status, 200);
+  assert.equal((await call(masha, "GET", boardPath)).body.role, "editor");
+  assert.equal((await call(teacher, "GET", `${path}/members`)).body.members.find((member) => member.userId === mashaMe.id).label, "Маша К.");
+
+  // Чужая ссылка делает вошедшего учеником, даже если он преподаватель; свою группу он по ссылке не теряет.
+  const asTeacher = await call(coTeacher, "POST", `/api/invites/${reopened.token}/join`, { consent: true });
+  assert.equal(asTeacher.status, 200);
+  assert.equal(asTeacher.body.role, "student");
+  const own = (await call(coTeacher, "POST", "/api/groups", { title: "Когорта", kind: "cohort" })).body;
+  assert.equal(own.kind, "cohort");
+  assert.equal((await call(coTeacher, "POST", `/api/invites/${own.invite.token}/join`, { consent: true })).body.role, "teacher");
+
+  // Архив: ученики группу больше не видят, ссылка закрыта, доски группы создавать нельзя.
+  const renamed = await call(teacher, "PATCH", path, { title: "Новое имя", kind: "cohort" });
+  assert.equal(renamed.body.title, "Новое имя");
+  assert.equal(renamed.body.kind, "cohort");
+  assert.equal((await call(teacher, "PATCH", path, { title: "" })).status, 400);
+  assert.equal((await call(teacher, "PATCH", path, { archived: "yes" })).status, 400);
+  const archived = (await call(teacher, "PATCH", path, { archived: true })).body;
+  assert.equal(archived.archived, true);
+  assert.equal(archived.invite.enabled, false);
+  assert.equal((await call(masha, "GET", path)).status, 404);
+  assert.equal((await call(masha, "GET", boardPath)).status, 404);
+  assert.equal((await call(teacher, "GET", boardPath)).body.role, "owner");
+  assert.equal((await call(masha, "GET", "/api/groups")).body.groups.length, 0);
+  assert.equal((await call(teacher, "GET", "/api/groups")).body.groups.find((item) => item.id === group.id).archived, true);
+  assert.equal((await call(teacher, "POST", "/api/boards", { title: "Поздно", groupId: group.id })).status, 409);
+  assert.equal((await call(stranger, "POST", `/api/invites/${reopened.token}/join`, { consent: true })).status, 404);
+  assert.equal((await call(teacher, "PATCH", path, { archived: false })).body.archived, false);
+  assert.equal((await call(masha, "GET", boardPath)).body.role, "editor");
+});
+
+test("роль преподавателя и тестовая группа с ботами", { skip }, async (t) => {
+  const { call, login, pool } = await createHarness(t, { DEV_BOTS: "true" });
+  const { ensureDevBots } = await import("./devbots.mjs");
+  const { setUserRole } = await import("./set-role.mjs");
+  await ensureDevBots(pool);
+  const user = await login("telegram", 6001, "Новый учитель");
+  const me = (await call(user, "GET", "/api/me")).body;
+  assert.equal((await call(user, "POST", "/api/groups", { title: "Без роли" })).status, 403);
+
+  // Скрипт выдаёт роль по коду друга (без учёта регистра) и по id; чужих не находит.
+  assert.equal(await setUserRole(pool, "no-such-code", "teacher"), null);
+  await assert.rejects(setUserRole(pool, me.friendCode, "boss"));
+  assert.deepEqual(await setUserRole(pool, me.friendCode.toLowerCase(), "teacher"), { id: me.id, displayName: "Новый учитель", role: "teacher" });
+  assert.equal((await call(user, "POST", "/api/groups", { title: "Настоящая" })).status, 200);
+  assert.equal((await setUserRole(pool, me.id, "student")).role, "student");
+
+  // Dev-маршрут: роль, группа, боты в составе; повтор ничего не дублирует.
+  const first = (await call(user, "POST", "/api/dev/group")).body;
+  assert.ok(first.students >= 5);
+  assert.equal((await call(user, "GET", "/api/me")).body.role, "teacher");
+  assert.equal((await call(user, "POST", "/api/dev/group")).body.id, first.id);
+  const members = (await call(user, "GET", `/api/groups/${first.id}/members`)).body.members;
+  assert.equal(members.filter((member) => member.role === "student").length, first.students);
+  assert.ok(members.some((member) => member.displayName === "Соня" && member.progress.currentStreak === 27));
+  assert.equal((await call(user, "GET", "/api/groups")).body.groups.filter((group) => group.title.startsWith("Тестовая")).length, 1);
 });
 
 /** Пересоздаёт схему, поднимает приложение с поддельной отправкой сообщений и даёт помощники входа и запросов. */

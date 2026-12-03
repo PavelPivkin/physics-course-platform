@@ -6,6 +6,8 @@ export interface SavedBoard {
   ownerId: string | null;
   title: string;
   taskId: string | null;
+  /** Группа, которой принадлежит доска; `null` у личных досок. */
+  groupId?: string | null;
   taskRevision: number | null;
   revision: number;
   role: BoardRole;
@@ -14,3 +16,5 @@ export interface SavedBoard {
 }
 export type BoardSummary = Omit<SavedBoard, "document">;
 export interface BoardMember { userId: string; displayName: string; role: "editor" | "viewer" }
+export interface BoardContact { userId: string; displayName: string }
+export interface BoardLink { role: "viewer" | "editor" | null; token: string | null }

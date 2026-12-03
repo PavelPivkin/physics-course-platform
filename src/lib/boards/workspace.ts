@@ -3,6 +3,7 @@ import { ApiClientError } from "../gamification/api.ts";
 import { LocalBoards } from "./local.ts";
 import { readBoardPayload, type BoardDocument } from "../../scripts/physics/scene-storage.ts";
 import type { SavedBoard } from "../../types/boards.ts";
+import type { SavedBoardLive } from "./live.ts";
 
 /** Один контроллер на открытую доску. Версия защищает от потери чужих правок. */
 export async function openBoardWorkspace(params: URLSearchParams, status: (text: string) => void) {
@@ -17,6 +18,8 @@ export async function openBoardWorkspace(params: URLSearchParams, status: (text:
   if (account.getState().status === "offline") throw new Error("Не удалось проверить аккаунт. Подключитесь к серверу и обновите страницу.");
   const legacy = params.get("legacy") === "1";
   const cloud = id ? !id.startsWith("local-") : !legacy && Boolean(userId);
+  const liveRequested = cloud && params.get("together") === "1";
+  let live: SavedBoardLive | null = null;
   if (cloud && (!userId || !api)) throw new Error("Для этой доски нужно войти в аккаунт через меню профиля, затем обновить страницу.");
   let board: SavedBoard = id ? (cloud ? await api!.board(id) : local.read(id))
     : cloud ? await api!.createBoard({ taskId }) : local.create({ taskId, legacy: !taskId });
@@ -37,20 +40,21 @@ export async function openBoardWorkspace(params: URLSearchParams, status: (text:
     if (raw) {
       const draft = JSON.parse(raw) as { revision: number; document: BoardDocument };
       readBoardPayload(draft.document);
-      if (board.role !== "viewer" && draft.revision === board.revision) {
+      if (!liveRequested && board.role !== "viewer" && draft.revision === board.revision) {
         board = { ...board, document: draft.document }; pending = draft.document;
       } else recovery = draft.document;
     }
   } catch { status("Не удалось прочитать локальную копию. Серверная версия открыта."); }
   if (recovery) blocked = true;
   const identity = () => (account.getState().me?.id ?? null) === userId;
-  const editable = () => identity() && board.role !== "viewer" && !blocked;
+  const editable = () => identity() && board.role !== "viewer" && !blocked && (!liveRequested || Boolean(live?.editable()));
   const saveDraft = (document: BoardDocument) => {
     try { localStorage.setItem(draftKey, JSON.stringify({ revision: board.revision, document })); }
     catch { status("В браузере недостаточно места для резервной копии"); }
   };
   const message = () => status(board.role === "viewer" ? "Только просмотр · обновите страницу для новых правок" : cloud ? "Сохранено в аккаунте" : "Сохранено в этом браузере");
   async function flush() {
+    if (liveRequested) { live?.flush(); return; }
     if (saving || !pending || !editable()) return;
     saving = true;
     const document = pending;
@@ -74,19 +78,29 @@ export async function openBoardWorkspace(params: URLSearchParams, status: (text:
   message();
   if (recovery) status("Есть несохранённая копия другой версии. Скачайте её перед продолжением.");
   if (pending) void flush();
-  account.subscribe(() => { if (!identity()) { blocked = true; status("Аккаунт изменён. Обновите страницу, чтобы открыть свои доски."); } });
+  account.subscribe(() => { if (!identity()) { blocked = true; live?.stop(); status("Аккаунт изменён. Обновите страницу, чтобы открыть свои доски."); } });
   window.addEventListener("storage", (event) => {
-    if (event.key === "physics-session:v1") { blocked = true; status("Аккаунт изменён в другой вкладке. Обновите страницу."); }
+    if (event.key === "physics-session:v1") { blocked = true; live?.stop(); status("Аккаунт изменён в другой вкладке. Обновите страницу."); }
   });
   window.addEventListener("beforeunload", (event) => {
     if (pending || saving) { event.preventDefault(); }
   });
   return {
-    board, cloud, editable,
-    get recovery() { return recovery; },
+    get board() { return board; }, cloud, editable, api, userId, liveRequested,
+    canJoinLive: () => identity() && !blocked,
+    attachLive(controller: SavedBoardLive) { live = controller; },
+    get recovery() { return recovery || live?.recovery || pending; },
+    async startLive() {
+      if (!cloud) return;
+      window.clearTimeout(timer);
+      await flush();
+      if (pending || saving || blocked) throw new Error("Сначала завершите сохранение доски или скачайте копию и откройте актуальную версию.");
+      const target = new URL(location.href); target.searchParams.set("together", "1"); location.assign(target);
+    },
     useLatest() {
       if (saving) throw new Error("Дождитесь завершения сохранения и повторите обновление");
       const raw = localStorage.getItem(draftKey);
+      live?.useLatest();
       if (raw) localStorage.setItem(`${draftKey}:backup:${Date.now()}`, raw);
       localStorage.removeItem(draftKey);
       window.clearTimeout(timer);
@@ -96,6 +110,7 @@ export async function openBoardWorkspace(params: URLSearchParams, status: (text:
     },
     queue(document: BoardDocument) {
       if (!editable()) return;
+      if (liveRequested) { live?.queue(document); return; }
       pending = structuredClone(document); saveDraft(pending); status("Изменения сохраняются…");
       window.clearTimeout(timer); timer = window.setTimeout(() => void flush(), 500);
     },

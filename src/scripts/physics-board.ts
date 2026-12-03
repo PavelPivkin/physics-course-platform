@@ -31,6 +31,7 @@ import { normalizeTaskSolutionData, normalizeTaskSolutionLayout, validateTaskSol
 import { createGuidedFrictionDemo, GUIDED_FRICTION_DEMO_KEY, upgradeGuidedFrictionDemo } from "./physics/task-solution-demo";
 import { alignAttachedTaskCard, attachTaskCardNear, detachSolutionFromTask } from "./physics/task-card-layout";
 import { openBoardWorkspace } from "../lib/boards/workspace";
+import { SavedBoardLive } from "../lib/boards/live";
 import { boardTaskById, boardTaskRegistry, boardTaskHref } from "../data/boardTasks";
 
 async function startBoard() {
@@ -343,6 +344,54 @@ document.querySelector("[data-latest-board]")?.addEventListener("click", () => {
   }
 });
 document.querySelector("[data-download-board-copy]")?.addEventListener("click", downloadWorkingCopy);
+let savedLive: SavedBoardLive | null = null;
+const togetherButton = document.querySelector<HTMLButtonElement>("[data-board-together]")!;
+const copyLiveButton = document.querySelector<HTMLButtonElement>("[data-board-live-link]")!;
+const leaveLiveButton = document.querySelector<HTMLButtonElement>("[data-board-leave-live]")!;
+togetherButton.hidden = !workspace?.cloud;
+if (workspace?.liveRequested && workspace.api && workspace.userId && !workspace.recovery) {
+  savedLive = new SavedBoardLive(workspace.api, workspace.board, workspace.userId, {
+    capture: () => createBoardDocument(objects, inkStore.all()),
+    cursor: (point, drawing, strokeStart) => {
+      remoteCursor = point;
+      if (drawing && (strokeStart || !remotePointerDrawing)) remotePointerStroke += 1;
+      remotePointerDrawing = drawing;
+      if (point && drawing) appendPointerTrail("remote", point, remotePointerStroke);
+      renderPointer();
+    },
+    busy: () => Boolean(pointerStart || inkTools.active || document.activeElement?.matches("input, textarea, [contenteditable='true']")),
+    status: (text) => {
+      if (savedStatus) savedStatus.textContent = text;
+      updateEditingAvailability(); syncTaskSolutionOverlay();
+    },
+    render: (doc) => {
+      objects = normalizeObjects(readBoardPayload(doc));
+      scene = new PhysicsScene(objects); selection.clear(); snapGuides = [];
+      inkStore.replaceAll(readBoardInk(doc) || []); inkTools.clearSelection(); inkDirty = false;
+      render();
+    },
+  });
+  workspace.attachLive(savedLive);
+  togetherButton.textContent = "Переподключиться";
+  copyLiveButton.hidden = false; leaveLiveButton.hidden = false;
+  void savedLive.connect();
+}
+togetherButton.addEventListener("click", async () => {
+  try {
+    if (!workspace?.canJoinLive()) throw new Error("Проверьте аккаунт и локальную копию перед подключением.");
+    if (savedLive) await savedLive.connect(); else await workspace.startLive();
+  }
+  catch (error) { showToast(error instanceof Error ? error.message : "Не удалось начать совместную работу"); }
+});
+copyLiveButton.addEventListener("click", async () => {
+  try { await navigator.clipboard.writeText(location.href); showToast("Ссылка скопирована. Владелец должен заранее дать участнику доступ к доске."); }
+  catch { showToast("Скопируйте адрес доски из строки браузера"); }
+});
+leaveLiveButton.addEventListener("click", () => {
+  if (savedLive?.recovery) { downloadWorkingCopy(); savedLive.useLatest(); }
+  else savedLive?.stop();
+  const target = new URL(location.href); target.searchParams.delete("together"); location.assign(target);
+});
 function downloadWorkingCopy() {
   const doc = workspace?.recovery || createBoardDocument(objects, inkStore.all());
   const url = URL.createObjectURL(new Blob([serializeBoardDocument(doc)], { type: "application/json" }));
@@ -1376,6 +1425,11 @@ function updateEditingAvailability() {
   app.dataset.simulationLocked = String(locked);
   toolButtons.forEach((button) => { button.disabled = locked && !isInspectionTool(button.dataset.tool || ""); });
   document.querySelectorAll<HTMLButtonElement>("[data-action], [data-force], [data-formula], [data-template], [data-open-tasks]").forEach((button) => { button.disabled = locked; });
+  if (workspace?.liveRequested) {
+    document.querySelectorAll<HTMLButtonElement>("[data-action='undo'], [data-action='redo'], [data-simulation]").forEach((button) => {
+      button.disabled = true; button.title = "Пока недоступно в совместной сессии";
+    });
+  }
   selectionFields?.querySelectorAll<HTMLInputElement | HTMLButtonElement>("input, button").forEach((control) => { control.disabled = locked || !hasCapability("edit"); });
   if (gravityInput) gravityInput.disabled = locked || !selectedFrame() || !hasCapability("edit");
 }
@@ -1863,6 +1917,8 @@ function updateZoom() {
 }
 
 function hasCapability(capability: BoardEmbedCapability) {
+  // Снимочная undo-история и локальная симуляция пока не являются совместными операциями.
+  if (workspace?.liveRequested && ["history", "simulate"].includes(capability)) return false;
   if (workspace && capability === "collaboration") return false;
   if (workspace && !workspace.editable() && !["panZoom", "select"].includes(capability)) return false;
   return embedConfig.capabilities.has(capability);
@@ -2016,6 +2072,7 @@ function commitInk(op: InkOp) {
 
 function afterInkChange(op: InkOp | null) {
   inkTools.pruneSelection();
+  if (workspace?.liveRequested) { workspace.queue(createBoardDocument(objects, inkStore.all())); return; }
   scheduleInkSave();
   if (op) sendInkOp(op);
 }
@@ -2366,6 +2423,7 @@ function sendBoardState() {
 }
 
 function sendCursor(point: Point, drawing = false, strokeStart = false) {
+  if (savedLive) { savedLive.sendCursor(point, drawing, strokeStart); return; }
   collaboration.sendCursor(point, drawing, strokeStart);
 }
 

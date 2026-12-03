@@ -1,5 +1,5 @@
 import type { PlayerState } from "../../types/gamification.ts";
-import type { BoardMember, BoardSummary, SavedBoard } from "../../types/boards.ts";
+import type { BoardMember, BoardSummary, SavedBoard, BoardContact } from "../../types/boards.ts";
 import type { BoardDocument } from "../../scripts/physics/scene-storage.ts";
 import type {
   Duel,
@@ -7,6 +7,12 @@ import type {
   DuelResult,
   EventsResponse,
   Friend,
+  Group,
+  GroupBoard,
+  GroupInvite,
+  GroupKind,
+  GroupMember,
+  InvitePreview,
   League,
   LinkPoll,
   LoginPoll,
@@ -100,7 +106,19 @@ export function createApiClient({ base, fetchImpl, storage = null, timeoutMs = 1
         setSession(null);
         unauthorized.forEach((listener) => listener());
       }
-      throw new ApiClientError(response.status, payload?.error ?? `Ошибка сервера (${response.status})`);
+      const detail = typeof payload?.error === "string" ? payload.error.trim() : "";
+      const generic = !detail || /^(Not Found|Bad Request|Unauthorized|Forbidden|Internal Server Error|Bad Gateway|Service Unavailable|Gateway Timeout)$/i.test(detail);
+      const fallback = response.status === 404
+        ? /^\/api\/boards(?:\/|$)/.test(path)
+          ? "Сервис досок сейчас недоступен. Возможно, сервер ещё не обновлён. Попробуйте повторить загрузку позже."
+          : "Запрошенный раздел не найден. Обновите страницу и попробуйте ещё раз."
+        : response.status === 401 ? "Сессия закончилась. Войдите в аккаунт снова."
+        : response.status === 403 ? "У вас нет доступа к этому действию."
+        : response.status >= 500 ? "Сервер временно недоступен. Попробуйте ещё раз позже."
+        : `Не удалось выполнить запрос (код ${response.status}). Попробуйте ещё раз.`;
+      // Содержательные ошибки API (например, отзыв доступа) сохраняем;
+      // стандартные ответы Fastify/proxy не показываем как английский заголовок.
+      throw new ApiClientError(response.status, generic ? fallback : detail);
     }
     return payload as T;
   }
@@ -128,11 +146,27 @@ export function createApiClient({ base, fetchImpl, storage = null, timeoutMs = 1
     notifyTest: () => request<{ ok: boolean; channel: MessengerChannel }>("POST", "/api/me/notify-test"),
     state: () => request<{ state: PlayerState }>("GET", "/api/state"),
     boards: () => request<{ boards: BoardSummary[] }>("GET", "/api/boards"),
-    createBoard: (input: { taskId?: string; title?: string }) => request<SavedBoard>("POST", "/api/boards", input),
+    boardContacts: () => request<{ contacts: BoardContact[] }>("GET", "/api/boards/contacts"),
+    deleteBoard: (id: string) => request<{ ok: boolean }>("DELETE", `/api/boards/${encodeURIComponent(id)}`),
+    createBoard: (input: { taskId?: string; title?: string; groupId?: string }) => request<SavedBoard>("POST", "/api/boards", input),
     board: (id: string) => request<SavedBoard>("GET", `/api/boards/${encodeURIComponent(id)}`),
+    boardLiveTicket: (id: string) => request<{ ticket: string; iceServers: RTCIceServer[] }>("POST", `/api/boards/${encodeURIComponent(id)}/live-ticket`),
     saveBoard: (id: string, revision: number, document: BoardDocument) => request<SavedBoard>("PUT", `/api/boards/${encodeURIComponent(id)}`, { revision, document }),
+    setBoardGroup: (id: string, groupId: string | null) => request<{ ok: boolean; groupId: string | null }>("PUT", `/api/boards/${encodeURIComponent(id)}/group`, { groupId }),
     boardMembers: (id: string) => request<{ members: BoardMember[] }>("GET", `/api/boards/${encodeURIComponent(id)}/access`),
     setBoardAccess: (id: string, input: { friendCode?: string; userId?: string; role: "editor" | "viewer" | null }) => request<{ ok: boolean }>("PUT", `/api/boards/${encodeURIComponent(id)}/access`, input),
+    groups: () => request<{ groups: Group[] }>("GET", "/api/groups"),
+    group: (id: string) => request<Group>("GET", `/api/groups/${encodeURIComponent(id)}`),
+    createGroup: (input: { title: string; kind?: GroupKind }) => request<Group>("POST", "/api/groups", input),
+    updateGroup: (id: string, patch: { title?: string; kind?: GroupKind; archived?: boolean }) => request<Group>("PATCH", `/api/groups/${encodeURIComponent(id)}`, patch),
+    groupMembers: (id: string) => request<{ members: GroupMember[] }>("GET", `/api/groups/${encodeURIComponent(id)}/members`),
+    setGroupMemberLabel: (id: string, userId: string, label: string | null) => request<{ ok: boolean; label: string | null }>("PATCH", `/api/groups/${encodeURIComponent(id)}/members/${encodeURIComponent(userId)}`, { label }),
+    removeGroupMember: (id: string, userId: string) => request<{ ok: boolean }>("DELETE", `/api/groups/${encodeURIComponent(id)}/members/${encodeURIComponent(userId)}`),
+    setGroupInvite: (id: string, input: { enabled?: boolean; regenerate?: boolean }) => request<GroupInvite>("PUT", `/api/groups/${encodeURIComponent(id)}/invite`, input),
+    groupBoards: (id: string) => request<{ boards: GroupBoard[] }>("GET", `/api/groups/${encodeURIComponent(id)}/boards`),
+    leaveGroup: (id: string) => request<{ ok: boolean }>("POST", `/api/groups/${encodeURIComponent(id)}/leave`),
+    invitePreview: (token: string) => request<InvitePreview>("GET", `/api/invites/${encodeURIComponent(token)}`),
+    joinInvite: (token: string) => request<Group>("POST", `/api/invites/${encodeURIComponent(token)}/join`, { consent: true }),
     importGuest: (state: PlayerState) => request<{ state: PlayerState; imported: boolean }>("POST", "/api/state/import", { state }),
     sendEvents: (events: Array<ServerEvent & { id: string }>) => request<EventsResponse>("POST", "/api/events", { events }),
 
@@ -144,6 +178,7 @@ export function createApiClient({ base, fetchImpl, storage = null, timeoutMs = 1
     league: () => request<League>("GET", "/api/league"),
 
     devChallenge: () => request<{ id: string }>("POST", "/api/dev/challenge"),
+    devGroup: () => request<{ id: string; students: number }>("POST", "/api/dev/group"),
     devBefriend: () => request<{ created: number }>("POST", "/api/dev/befriend"),
   };
 }

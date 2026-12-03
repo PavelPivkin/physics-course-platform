@@ -11,6 +11,10 @@ export function loadConfig(env = process.env) {
     port: Number(env.PORT || 8788),
     host: env.HOST || "0.0.0.0",
     databaseUrl: required("DATABASE_URL"),
+    boardIceServers: [
+      { urls: env.BOARD_STUN_URL || "stun:stun.l.google.com:19302" },
+      ...(env.BOARD_TURN_URL ? [{ urls: env.BOARD_TURN_URL, username: required("BOARD_TURN_USERNAME"), credential: required("BOARD_TURN_CREDENTIAL") }] : []),
+    ],
     // Источники, которым разрешён CORS (через запятую): https://<user>.github.io и т.п.
     allowedOrigins: (env.ALLOWED_ORIGINS || "").split(",").map((item) => item.trim()).filter(Boolean),
     siteUrl: (env.PUBLIC_SITE_URL || "").replace(/\/$/, ""),

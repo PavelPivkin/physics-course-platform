@@ -119,7 +119,7 @@
 ### На сервере (продакшен)
 
 1. Поднять PostgreSQL, скопировать `server/api/.env.example` в `.env`, заполнить, оставить `BOT_MODE=webhook`, `DEV_BOTS=false`, `HOST=127.0.0.1` (наружу смотрит только nginx).
-2. `npm run api`; для комнат квиза и доски — `npm run signal` (порт 8787). nginx: HTTPS для `api.yasamreshu.online`, `location /signal` с заголовками `Upgrade`/`Connection` для WebSocket, остальное на порт 8788.
+2. `npm run api`; для квиза и прежних временных комнат доски — `npm run signal` (порт 8787). nginx: HTTPS для `api.yasamreshu.online`, `location /signal` с заголовками `Upgrade`/`Connection` для WebSocket. Для сохранённых досок нужен отдельный WebSocket-маршрут `/api/boards/live` на порт 8788 с теми же заголовками; остальное тоже на 8788. Настройки и приёмка — `docs/HOSTING.md`.
 3. Telegram: `setWebhook` на `<домен>/webhooks/telegram` с `secret_token`. MAX: подписка на `bot_started` на `<домен>/webhooks/max` с секретом.
 4. При сборке сайта указать `PUBLIC_API_URL` и `PUBLIC_SIGNAL_URL` (см. «Домены»).
 5. Интеграционный тест на настоящей базе: `TEST_DATABASE_URL=postgres://…/physics_test npm run test:server` (имя базы должно оканчиваться на `_test`).

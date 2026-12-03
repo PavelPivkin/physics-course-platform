@@ -240,10 +240,14 @@ const homeUrl = import.meta.env.BASE_URL.replace(/\/?$/, "/");
           <a data-board-theory hidden>Теория по теме</a>
           <a href={`${homeUrl}tasks/`}>Банк задач</a>
           <a data-board-access hidden>Доступ</a>
+          <button type="button" data-board-together hidden>Работать вдвоём</button>
+          <button type="button" data-board-live-link hidden>Ссылка участнику</button>
+          <button type="button" data-board-leave-live hidden>Выйти из совместной сессии</button>
           <button type="button" data-retry-board-save>Сохранить</button>
           <button type="button" data-download-board-copy>Скачать копию</button>
           <button type="button" data-latest-board>Скачать копию и обновить</button>
         </nav>
+        <p>Для работы вдвоём владелец сначала выдаёт доступ в разделе «Доступ». Ссылка сама по себе прав не добавляет. В совместной сессии симуляция и отмена действий пока недоступны.</p>
       </details>
       <div class="board-coordinate" aria-hidden="true">x</div>
       <div

@@ -1,0 +1,15 @@
+---
+import BaseLayout from "../layouts/BaseLayout.astro";
+import SiteHeader from "../components/SiteHeader.astro";
+import GroupsPage from "../components/groups/GroupsPage.tsx";
+const base = import.meta.env.BASE_URL.replace(/\/?$/, "/");
+---
+
+<BaseLayout title="Группы — учебные группы и когорты" description="Учебные группы: состав, приглашение по ссылке и общие доски для занятий.">
+  <SiteHeader active="profile" />
+  <main class="social-main page-shell">
+    <GroupsPage client:only="react" base={base}>
+      <div slot="fallback" class="profile-skeleton" aria-hidden="true"></div>
+    </GroupsPage>
+  </main>
+</BaseLayout>
