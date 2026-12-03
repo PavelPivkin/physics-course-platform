@@ -62,6 +62,10 @@ export function correctAnswerText(question: QuestionItem): string {
       const labels = new Map(question.terms.map((term) => [term.id, term.label]));
       return question.blanks.map((blank) => labels.get(blank.correct) ?? blank.correct).join("; ");
     }
+    case "match": {
+      const labels = new Map(question.right.map((item) => [item.id, item.label]));
+      return question.left.map((item) => `${item.label} — ${labels.get(question.answers[item.id]) ?? question.answers[item.id]}`).join("; ");
+    }
     default:
       return "";
   }
@@ -89,6 +93,7 @@ export function mountRunner(root: HTMLElement, config: RunnerConfig) {
   const feedbackTheory = $<HTMLAnchorElement>("[data-feedback-theory]");
   const formula = $("[data-formula]");
   const visual = $("[data-visual]");
+  const visualNeed = $("[data-visual-need]");
   const shell = $(".question-shell");
   const finish = $("[data-finish]");
   const helpButton = $<HTMLButtonElement>("[data-help]");
@@ -331,6 +336,59 @@ export function mountRunner(root: HTMLElement, config: RunnerConfig) {
     };
   };
 
+  const buildMatch = (question: Extract<QuestionItem, { kind: "match" }>): Controller => {
+    const selects = new Map<string, HTMLSelectElement>();
+    const list = document.createElement("div");
+    list.className = "match-list";
+    const check = makeCheckButton();
+    check.disabled = true;
+    const collect = () => {
+      const response: Record<string, string> = {};
+      for (const item of question.left) {
+        const value = selects.get(item.id)?.value;
+        if (!value) return undefined;
+        response[item.id] = value;
+      }
+      return response;
+    };
+    for (const item of question.left) {
+      const row = document.createElement("label");
+      row.className = "match-row";
+      const caption = document.createElement("span");
+      caption.textContent = item.label;
+      const select = document.createElement("select");
+      select.className = "cloze-select";
+      select.setAttribute("aria-label", item.label);
+      const placeholder = document.createElement("option");
+      placeholder.value = "";
+      placeholder.textContent = "выберите…";
+      select.append(placeholder);
+      for (const option of question.right) {
+        const node = document.createElement("option");
+        node.value = option.id;
+        node.textContent = option.label;
+        select.append(node);
+      }
+      select.addEventListener("change", () => { check.disabled = !collect(); });
+      selects.set(item.id, select);
+      row.append(caption, select);
+      list.append(row);
+    }
+    check.addEventListener("click", () => submit(collect()!));
+    answerArea?.append(list);
+    checkSlot?.append(check);
+    return {
+      collect,
+      disable: () => { selects.forEach((select) => (select.disabled = true)); check.disabled = true; },
+      reveal: (response) => {
+        const given = response && typeof response === "object" && !Array.isArray(response) ? response : {};
+        for (const item of question.left) {
+          selects.get(item.id)?.classList.add(given[item.id] === question.answers[item.id] ? "correct" : "wrong");
+        }
+      },
+    };
+  };
+
   const buildCustom = (question: Extract<QuestionItem, { kind: "custom" }>): Controller => {
     const container = document.createElement("div");
     container.className = "custom-mechanic";
@@ -350,6 +408,7 @@ export function mountRunner(root: HTMLElement, config: RunnerConfig) {
       case "multi": return buildMulti(question);
       case "number": return buildNumber(question);
       case "cloze": return buildCloze(question);
+      case "match": return buildMatch(question);
       default: return buildCustom(question);
     }
   };
@@ -407,6 +466,10 @@ export function mountRunner(root: HTMLElement, config: RunnerConfig) {
     if (visual) {
       visual.innerHTML = visualMarkup(question.visual);
       visual.hidden = !question.visual;
+    }
+    if (visualNeed) {
+      visualNeed.hidden = !question.needsVisual;
+      visualNeed.textContent = question.needsVisual === "graph" ? "Нужен график" : question.needsVisual === "illustration" ? "Нужна иллюстрация" : "";
     }
     if (helpButton) {
       helpButton.hidden = !question.hint;

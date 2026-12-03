@@ -1,5 +1,6 @@
 import type {
   ClozeQuestion,
+  MatchQuestion,
   MultiQuestion,
   NumberQuestion,
   QuestionItem,
@@ -112,6 +113,12 @@ function gradeCloze(question: ClozeQuestion, response: QuestionResponse): GradeO
   return { correct: score === question.blanks.length, score, maxScore: question.blanks.length };
 }
 
+function gradeMatch(question: MatchQuestion, response: QuestionResponse): GradeOutcome {
+  const given = response && typeof response === "object" && !Array.isArray(response) ? response : {};
+  const score = question.left.filter((item) => given[item.id] === question.answers[item.id]).length;
+  return { correct: score === question.left.length, score, maxScore: question.left.length };
+}
+
 export type CustomGrader = (question: QuestionItem, response: QuestionResponse) => GradeOutcome;
 
 const customGraders = new Map<string, CustomGrader>();
@@ -140,6 +147,8 @@ export function gradeQuestion(question: QuestionItem, response: QuestionResponse
       return gradeNumber(item, response);
     case "cloze":
       return gradeCloze(item, response);
+    case "match":
+      return gradeMatch(item, response);
     case "custom": {
       const grader = customGraders.get(item.mechanicId);
       return grader ? grader(item, response) : null;

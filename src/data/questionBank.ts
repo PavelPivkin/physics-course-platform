@@ -14,6 +14,7 @@ import {
   thermalQuestions,
   type TrainerQuestion,
 } from "./ogeModules.ts";
+import { variant02Questions } from "./variant02.ts";
 
 export type { BankQuestion, QuestionItem, QuestionLevel, SingleQuestion };
 
@@ -338,6 +339,7 @@ export const questionBank: QuestionItem[] = [
   ...tagExisting(frictionQuestions),
   ...newSingleQuestions,
   ...richQuestions,
+  ...variant02Questions,
 ];
 
 /** Вопросы с одним верным вариантом: «Пятиминутка», дуэли и квиз пока работают только с ними. */

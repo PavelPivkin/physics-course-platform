@@ -31,13 +31,15 @@ for (const definition of tests) {
     assert.equal(session.items.length - core.length, expectedVariable, "пулы достаточно большие, чтобы выдать запрошенное число вопросов");
   });
 
-  test(`тест ${definition.id}: seed меняет вариативную часть хотя бы на некоторых запусках`, () => {
-    const signatures = new Set<string>();
-    for (let seed = 1; seed <= 40; seed += 1) {
-      signatures.add(buildTestSession(definition, questionBank, seed).items.map((item) => `${item.questionId}:${item.instanceId}`).join("|"));
-    }
-    assert.ok(signatures.size > 1, "наборы должны различаться");
-  });
+  if (definition.variablePools.length > 0) {
+    test(`тест ${definition.id}: seed меняет вариативную часть хотя бы на некоторых запусках`, () => {
+      const signatures = new Set<string>();
+      for (let seed = 1; seed <= 40; seed += 1) {
+        signatures.add(buildTestSession(definition, questionBank, seed).items.map((item) => `${item.questionId}:${item.instanceId}`).join("|"));
+      }
+      assert.ok(signatures.size > 1, "наборы должны различаться");
+    });
+  }
 
   test(`тест ${definition.id}: кандидаты включают ядро`, () => {
     const ids = new Set(testCandidates(definition, questionBank).map((question) => question.id));

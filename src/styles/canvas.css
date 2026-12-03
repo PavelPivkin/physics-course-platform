@@ -752,7 +752,11 @@
 
 .board-modal > form { max-height: calc(100svh - 2rem); overflow-y: auto; }
 
-.tasks-dialog { width: min(42rem, calc(100vw - 2rem)); }
+.tasks-dialog { width: min(46rem, calc(100vw - 2rem)); }
+.tasks-dialog .catalog-filter { margin-top: .8rem; }
+.tasks-dialog .tag-chip { color: var(--board-muted); }
+.tasks-dialog .tag-chip.is-active { color: var(--orange-text); }
+.tasks-dialog .topic-input, .tasks-dialog .topic-suggestions { background: var(--board-surface); border-color: var(--board-line); }
 .tasks-card { padding: 1.5rem; }
 .task-search { width: 100%; min-height: 2.7rem; border: 1px solid var(--board-line); border-radius: .25rem; background: var(--board-surface); color: var(--white); padding: .55rem .7rem; font: inherit; }
 .task-results { display: grid; gap: .5rem; margin-top: 1rem; max-height: 52svh; overflow: auto; }

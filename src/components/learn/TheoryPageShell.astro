@@ -107,7 +107,7 @@ const module = curriculumModules.find((item) => item.theoryHref === `learn/${top
         <p>Сейчас карточки показывают будущие связи. Позже наполнение будет подбираться автоматически по теме и навыку.</p>
       </div>
       <div class="entity-grid">
-        {entityLinks.filter((entity) => entity.kind !== "tasks" && entity.kind !== "board").map((entity) => (
+        {entityLinks.filter((entity) => entity.kind !== "board").map((entity) => (
           <a class={`entity-card entity-${entity.kind}`} href={`${base}${entity.href}?topic=${topic.slug}`}>
             <div><span>{entity.icon}</span><i></i></div>
             <h3>{entity.title}</h3>

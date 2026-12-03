@@ -1,4 +1,6 @@
 import { boardTasks, curriculumModules } from "./ogeModules.ts";
+import type { VisualNeed } from "./catalogTaxonomy.ts";
+import { variant02BoardTasks } from "./variant02.ts";
 
 /** Учебный материал общий; решения и права принадлежат отдельным пользовательским доскам. */
 export interface BoardTaskDefinition {
@@ -13,6 +15,7 @@ export interface BoardTaskDefinition {
   answer: string;
   solution: string[];
   scene: "friction-spring" | "statement" | null;
+  needsVisual?: VisualNeed;
 }
 
 export const frictionSpringTask: BoardTaskDefinition = {
@@ -35,7 +38,7 @@ export const boardTaskRegistry: BoardTaskDefinition[] = [frictionSpringTask, ...
     // Диаграммы требуют переноса в сцену; не предлагаем неполное условие.
     scene: task.visual ? null : "statement",
   };
-})];
+}), ...variant02BoardTasks];
 export const boardTaskById = new Map(boardTaskRegistry.map((task) => [task.id, task]));
 export const boardTasksForTopic = (slug: string) => boardTaskRegistry.filter((task) => task.scene && task.topicIds.includes(slug));
 export const boardTaskHref = (id: string) => `canvas/?task=${encodeURIComponent(id)}`;

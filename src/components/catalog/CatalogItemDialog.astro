@@ -1,0 +1,98 @@
+---
+import { catalogFormats } from "../../data/itemCatalog";
+
+interface Props {
+  formats?: { id: string; title: string }[];
+}
+
+const { formats = catalogFormats } = Astro.props;
+---
+
+<dialog class="app-dialog task-editor-dialog" tabindex="-1" data-item-editor aria-labelledby="task-editor-title">
+  <form class="task-editor-card" data-editor-form>
+    <header class="task-editor-head">
+      <div>
+        <p class="eyebrow">Карточка задания</p>
+        <p class="task-id" id="task-editor-title" data-editor-heading data-copy-item></p>
+      </div>
+      <button class="task-editor-close" type="button" data-editor-close aria-label="Закрыть">×</button>
+    </header>
+
+    <div class="task-editor-tabs" data-editor-tabs role="tablist" aria-label="Разделы карточки">
+      <button type="button" class="tag-chip is-active" role="tab" data-editor-tab="edit" aria-selected="true">Задача</button>
+      <button type="button" class="tag-chip" role="tab" data-editor-tab="analytics" aria-selected="false">Аналитика</button>
+    </div>
+
+    <div class="task-editor-panel" data-editor-panel="edit" role="tabpanel">
+      <p class="task-editor-error" data-editor-error hidden></p>
+      <label class="task-editor-field">
+        <span>Условие</span>
+        <textarea name="statement" rows="6" required></textarea>
+      </label>
+      <div class="task-editor-grid">
+        <label class="task-editor-field">
+          <span>Тип</span>
+          <select name="formatId">
+            {formats.map((format) => <option value={format.id}>{format.title}</option>)}
+          </select>
+        </label>
+        <label class="task-editor-field">
+          <span>Время на ответ, сек</span>
+          <input name="timeLimitSec" type="number" min="0" max="3600" step="5" inputmode="numeric" placeholder="без ограничения" />
+        </label>
+        <label class="task-editor-field">
+          <span>Уровень</span>
+          <select name="level">
+            <option value="">Не задан</option>
+            <option value="1">1 · базовый</option>
+            <option value="2">2 · средний</option>
+            <option value="3">3 · сложный</option>
+          </select>
+        </label>
+        <label class="task-editor-field">
+          <span>Визуал</span>
+          <select name="needsVisual">
+            <option value="">Не нужен</option>
+            <option value="graph">Нужен график</option>
+            <option value="illustration">Нужна иллюстрация</option>
+          </select>
+        </label>
+      </div>
+      <label class="task-editor-field">
+        <span>Источник</span>
+        <input name="source" type="text" maxlength="160" autocomplete="off" />
+      </label>
+      <p class="task-editor-hint">Пустое время означает, что таймер в тесте не ставится. Для развёрнутого ответа это ориентир, а не жёсткий лимит.</p>
+    </div>
+
+    <div class="task-editor-panel" data-editor-panel="analytics" role="tabpanel" hidden>
+      <div class="task-editor-analytics-empty" data-analytics-empty>
+        <p>Пока нет попыток</p>
+        <span>Когда ученики начнут решать это задание, здесь появятся доля верных ответов, среднее время и типичные ошибки.</span>
+      </div>
+      <div class="task-editor-stats" data-analytics-filled hidden>
+        <p><span>Попытки</span><strong data-analytics-attempts>0</strong></p>
+        <p><span>Верных</span><strong data-analytics-correct>—</strong></p>
+        <p><span>Среднее время</span><strong data-analytics-time>—</strong></p>
+        <p><span>Таймауты</span><strong data-analytics-timeouts>—</strong></p>
+      </div>
+      <div class="task-editor-errors">
+        <span>Типичные ошибки</span>
+        <p data-analytics-errors>Пока нет данных</p>
+      </div>
+    </div>
+
+    <div class="task-editor-confirm" data-editor-confirm hidden>
+      <p>Убрать задание из этого списка? Пока правки живут в браузере и не меняют общий банк.</p>
+      <div>
+        <button class="secondary-button" type="button" data-editor-delete-cancel>Оставить</button>
+        <button class="primary-button" type="button" data-editor-delete-confirm>Удалить</button>
+      </div>
+    </div>
+
+    <footer class="task-editor-actions">
+      <button class="secondary-button" type="button" data-editor-delete>Удалить</button>
+      <button class="primary-button" type="submit">Сохранить</button>
+    </footer>
+  </form>
+</dialog>

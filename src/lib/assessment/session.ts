@@ -42,6 +42,7 @@ export function newSeed(): number {
 }
 
 export function matchesPool(question: QuestionItem, pool: VariablePool): boolean {
+  if (question.inVariablePools === false) return false;
   if (pool.nodes?.length && !pool.nodes.includes(question.node)) return false;
   if (pool.tags?.length && !pool.tags.some((tag) => question.tags.includes(tag))) return false;
   if (pool.levels?.length && !pool.levels.includes(question.level)) return false;

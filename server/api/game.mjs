@@ -50,6 +50,7 @@ function gradeMaxScore(question, instanceId) {
   const item = instantiateQuestion(question, instanceId);
   if (item.kind === "multi") return item.answers.length;
   if (item.kind === "cloze") return item.blanks.length;
+  if (item.kind === "match") return item.left.length;
   return 1;
 }
 

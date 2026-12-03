@@ -4,9 +4,10 @@
  * произвольный JavaScript никогда не исполняется.
  */
 
-export type QuestionKind = "single" | "multi" | "number" | "cloze" | "custom";
+export type QuestionKind = "single" | "multi" | "number" | "cloze" | "match" | "custom";
 export type QuestionLevel = 1 | 2 | 3;
 export type QuestionVisual = "vectors" | "thermal-bars" | "heating-graph" | "friction";
+export type VisualNeed = "graph" | "illustration";
 
 /** Точная ссылка на теорию: страница темы и, при необходимости, якорь раздела. */
 export interface TheoryRef {
@@ -57,6 +58,10 @@ export interface QuestionBase {
   timeLimitSec?: number;
   theoryRef?: TheoryRef;
   variants?: QuestionVariant[];
+  /** Рисунок ещё не готов: в каталоге и на карточке нужна пометка. */
+  needsVisual?: VisualNeed;
+  /** Если false, вопрос берётся только явным ядром теста, не из вариативных пулов. */
+  inVariablePools?: boolean;
 }
 
 export interface SingleQuestion extends QuestionBase {
@@ -105,6 +110,23 @@ export interface ClozeQuestion extends QuestionBase {
   blanks: ClozeBlank[];
 }
 
+export interface MatchOption {
+  id: string;
+  label: string;
+}
+
+/**
+ * Соответствие: у каждого пункта слева один верный вариант справа.
+ * Лишние варианты справа допустимы; один и тот же вариант можно выбрать несколько раз.
+ */
+export interface MatchQuestion extends QuestionBase {
+  kind: "match";
+  left: MatchOption[];
+  right: MatchOption[];
+  /** `leftId → rightId`. */
+  answers: Record<string, string>;
+}
+
 export interface CustomQuestion extends QuestionBase {
   kind: "custom";
   /** Идентификатор встроенной механики из реестра приложения. */
@@ -112,7 +134,7 @@ export interface CustomQuestion extends QuestionBase {
   config?: Record<string, unknown>;
 }
 
-export type QuestionItem = SingleQuestion | MultiQuestion | NumberQuestion | ClozeQuestion | CustomQuestion;
+export type QuestionItem = SingleQuestion | MultiQuestion | NumberQuestion | ClozeQuestion | MatchQuestion | CustomQuestion;
 
 /** Совместимое имя: вопросы с одним верным вариантом (дуэли, «Пятиминутка», квиз). */
 export type BankQuestion = SingleQuestion;
@@ -120,7 +142,7 @@ export type BankQuestion = SingleQuestion;
 /**
  * Ответ в стабильных идентификаторах:
  * single — `optionId`; multi — список `optionId`; number — введённый текст или число;
- * cloze — `blankId → termId`; custom — любое значение, понятное механике.
+ * cloze и match — `id → id`; custom — любое значение, понятное механике.
  */
 export type QuestionResponse = string | number | string[] | Record<string, string> | null;
 
@@ -159,6 +181,8 @@ export interface TestDefinition {
   tags: string[];
   /** Раздел каталога `/practice/`, по которому тест группируется. */
   section: string;
+  /** Если false, теория темы не предлагает этот тест как «проверить себя». */
+  showOnTopicPage?: boolean;
   theoryRef: TheoryRef;
   /** Обязательное ядро: идёт первым и присутствует в каждой сессии. */
   coreQuestionIds: string[];

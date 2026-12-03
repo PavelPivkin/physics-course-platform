@@ -34,6 +34,17 @@ test("вопросы банка: уникальные id, стабильные �
         if (blank.choices) assert.ok(blank.choices.includes(blank.correct), `${question.id}: среди вариантов нет верного`);
       }
     }
+    if (question.kind === "match") {
+      const rightIds = new Set(question.right.map((item) => item.id));
+      assert.ok(question.left.length > 0 && question.right.length > 0, `${question.id}: пустое соответствие`);
+      assert.equal(new Set(question.left.map((item) => item.id)).size, question.left.length, `${question.id}: повторяющиеся id слева`);
+      assert.equal(new Set(question.right.map((item) => item.id)).size, question.right.length, `${question.id}: повторяющиеся id справа`);
+      for (const left of question.left) {
+        const rightId: string | undefined = question.answers[left.id];
+        assert.ok(rightId, `${question.id}: нет ответа для ${left.id}`);
+        assert.ok(rightIds.has(rightId), `${question.id}: ответ ${rightId} не из вариантов справа`);
+      }
+    }
     assert.equal(new Set(instanceIds(question)).size, instanceIds(question).length, `${question.id}: повторяющиеся id вариантов`);
   }
 });
@@ -45,7 +56,9 @@ test("тесты: ядро и теория существуют, пулы нап
     for (const topicId of definition.topicIds) assert.ok(topicSlugs.has(topicId), `${definition.id}: нет темы ${topicId}`);
     assert.ok(topicSlugs.has(definition.theoryRef.topicSlug), `${definition.id}: нет темы теории`);
     assert.ok(definition.passRatio > 0 && definition.passRatio <= 1);
-    assert.ok(testForTopic(definition.topicIds[0]), `${definition.id}: тест не находится по теме`);
+    if (definition.showOnTopicPage !== false) {
+      assert.ok(testForTopic(definition.topicIds[0]), `${definition.id}: тест не находится по теме`);
+    }
   }
 });
 

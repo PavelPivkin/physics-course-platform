@@ -32,7 +32,10 @@ import { createGuidedFrictionDemo, GUIDED_FRICTION_DEMO_KEY, upgradeGuidedFricti
 import { alignAttachedTaskCard, attachTaskCardNear, detachSolutionFromTask } from "./physics/task-card-layout";
 import { openBoardWorkspace } from "../lib/boards/workspace";
 import { SavedBoardLive } from "../lib/boards/live";
-import { boardTaskById, boardTaskRegistry, boardTaskHref } from "../data/boardTasks";
+import { catalogFilterTopics, catalogItems, formatTitle } from "../data/itemCatalog";
+import { visualNeedLabel } from "../data/catalogTaxonomy";
+import { bindCatalogFilter, matchesCatalogFilter } from "../lib/catalog/filter";
+import { cloneTaskGroup, objectsForCatalogItem } from "./physics/task-scenes";
 
 async function startBoard() {
 
@@ -137,10 +140,6 @@ if (savedBar) savedBar.hidden = !workspace;
 if (workspace) {
   const base = import.meta.env.BASE_URL.replace(/\/?$/, "/");
   document.querySelector<HTMLElement>("[data-saved-board-title]")!.textContent = workspace.board.title;
-  const task = workspace.board.taskId ? boardTaskById.get(workspace.board.taskId) : null;
-  const theory = document.querySelector<HTMLAnchorElement>("[data-board-theory]")!;
-  theory.hidden = !task;
-  if (task) theory.href = `${base}${task.theoryHref}`;
   const access = document.querySelector<HTMLAnchorElement>("[data-board-access]")!;
   access.hidden = !workspace.cloud || workspace.board.role !== "owner";
   access.href = `${base}board/?manage=${encodeURIComponent(workspace.board.id)}`;
@@ -262,9 +261,9 @@ const inkPanel = new InkSelectionPanel(inkOverlayRoot, {
 });
 inkLayer.setFrameCallback(syncInkPanel);
 
-const TASKS = boardTaskRegistry.filter((task) => task.scene).map((task) => ({
-  id: task.id, title: task.title, text: task.statement, topic: task.source,
-}));
+const catalogFilter = tasksDialog
+  ? bindCatalogFilter(tasksDialog, { topics: catalogFilterTopics, onChange: (state) => renderTasks(state) })
+  : null;
 
 let roomId = params.get("room") || "";
 
@@ -628,7 +627,10 @@ importBoardButton?.addEventListener("click", () => {
 });
 exportBoardButton?.addEventListener("click", exportBoardJson);
 importBoardFile?.addEventListener("change", importBoardJson);
-taskSearch?.addEventListener("input", renderTasks);
+taskSearch?.addEventListener("input", () => renderTasks());
+tasksDialog?.querySelector("form")?.addEventListener("keydown", (event) => {
+  if ((event as KeyboardEvent).key === "Enter") event.preventDefault();
+});
 taskResults?.addEventListener("click", (event) => {
   const task = (event.target as HTMLElement).closest<HTMLButtonElement>("[data-task-id]");
   if (task) attachTask(task.dataset.taskId || "");
@@ -1647,28 +1649,32 @@ function insertTemplate(template: string) {
   selection.replace(objects.at(-1)?.id ? [objects.at(-1)!.id] : []);
 }
 
-function renderTasks() {
+function renderTasks(state = catalogFilter?.getState() ?? { section: "", format: "", topicIds: [] }) {
   if (!taskResults) return;
   const query = taskSearch?.value.trim().toLowerCase() || "";
-  taskResults.innerHTML = TASKS.filter((task) => `${task.title} ${task.topic}`.toLowerCase().includes(query)).map((task) => `<button type="button" data-task-id="${escapeHtml(task.id)}"><span>${escapeHtml(task.topic)}</span><strong>${escapeHtml(task.title)}</strong><small>${escapeHtml(task.text)}</small></button>`).join("") || "<p class=\"panel-hint\">Ничего не найдено.</p>";
+  const items = catalogItems.filter((item) => {
+    if (!matchesCatalogFilter(item, state)) return false;
+    if (!query) return true;
+    return `${item.title} ${item.statement} ${item.topicTitles.join(" ")}`.toLowerCase().includes(query);
+  });
+  taskResults.innerHTML = items.map((item) => {
+    const note = visualNeedLabel(item.needsVisual);
+    const meta = [...item.topicTitles.slice(0, 2), formatTitle(item.formatId)].join(" · ");
+    return `<button type="button" data-task-id="${escapeHtml(item.id)}"><span>${escapeHtml(meta)}</span><strong>${escapeHtml(item.title)}</strong><small>${escapeHtml(item.statement)}</small>${note ? `<small>${escapeHtml(note)}</small>` : ""}</button>`;
+  }).join("") || "<p class=\"panel-hint\">Ничего не найдено.</p>";
 }
 
 function attachTask(taskId: string) {
-  if (workspace) {
-    window.location.assign(`${import.meta.env.BASE_URL.replace(/\/?$/, "/")}${boardTaskHref(taskId)}`);
-    return;
-  }
   if (!requireEditable()) return;
-  const task = TASKS.find((item) => item.id === taskId);
-  if (!task) return;
-  const point = boardCenter();
-  const cardId = createId();
-  commit(() => {
-    objects.push({ id: cardId, kind: "task-card", color: "#ffffff", label: task.title, text: task.text, x: point.x, y: point.y, w: 720, h: 180 });
-  });
-  selection.replace([cardId], cardId);
+  const prepared = objectsForCatalogItem(taskId, createId);
+  if (!prepared.length) return;
+  const placed = cloneTaskGroup(prepared, boardCenter(), createId);
+  const added = commit(() => { objects.push(...placed); });
+  if (!added) return;
+  const cardId = placed.find((object) => object.kind === "task-card")?.id ?? placed[0]?.id;
+  if (cardId) selection.replace([cardId], cardId);
   tasksDialog?.close();
-  showToast("Карточка задачи добавлена на доску");
+  showToast("Задание добавлено на доску");
   render();
 }
 

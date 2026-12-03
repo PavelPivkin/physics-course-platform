@@ -46,7 +46,7 @@ export const entityLinks: Array<{
     kind: "tasks",
     title: "Задачи",
     description: "От базовой проверки до формата экзамена",
-    href: "tasks/",
+    href: "practice/",
     icon: "01",
   },
   {

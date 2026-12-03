@@ -119,7 +119,7 @@ function roundRobin(questions: QuestionItem[], nodeIds: string[], limit: number)
 /** Вопросы зачёта узла: для навыков — вопросы узла, для боссов — смесь из ветки, для финала — смесь всех веток. */
 export function nodeQuiz(node: GraphNode, nodes: GraphNode[] = graphNodes): QuestionItem[] {
   if (node.kind === "skill") {
-    return questionsForNodeIds([node.id]).sort((a, b) => a.level - b.level);
+    return questionsForNodeIds([node.id]).filter((question) => question.inVariablePools !== false).sort((a, b) => a.level - b.level);
   }
   const byId = new Map(nodes.map((item) => [item.id, item]));
   const collectSkills = (id: string, seen = new Set<string>()): string[] => {
@@ -131,7 +131,7 @@ export function nodeQuiz(node: GraphNode, nodes: GraphNode[] = graphNodes): Ques
   };
   const skillNodes = collectSkills(node.id).filter((id) => byId.get(id)?.lane !== "foundation");
   const limit = node.kind === "final" ? FINAL_QUESTION_LIMIT : BOSS_QUESTION_LIMIT;
-  const hard = questionBank.filter((question) => question.level >= 2);
+  const hard = questionBank.filter((question) => question.level >= 2 && question.inVariablePools !== false);
   const picked = roundRobin(hard, skillNodes.reverse(), limit);
   return picked.sort((a, b) => a.level - b.level);
 }

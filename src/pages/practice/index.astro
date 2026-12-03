@@ -1,13 +1,17 @@
 ---
 import BaseLayout from "../../layouts/BaseLayout.astro";
 import SiteHeader from "../../components/SiteHeader.astro";
-import { tests, testTags } from "../../data/tests";
+import CatalogFilter from "../../components/catalog/CatalogFilter.astro";
+import { tests } from "../../data/tests";
+import { testFilterSections, testFilterTopics } from "../../data/itemCatalog";
+import { sectionIdFromTitle } from "../../data/catalogTaxonomy";
 import type { TestDefinition } from "../../types/assessment";
 
 const testChips: Record<string, string[]> = {
   "math-si": ["ΣF⃗", "10⁻³", "км/ч → м/с"],
   "thermal-balance": ["Q = cmΔT", "ΣQ = 0", "график T(t)"],
   friction: ["μN", "Fтр ←", "ΣF = ma"],
+  "variant-02": ["№1–16", "ОГЭ", "вариант 2"],
 };
 const questionCount = (test: TestDefinition) => test.coreQuestionIds.length + test.variablePools.reduce((sum, pool) => sum + pool.count, 0);
 const plural = (count: number, forms: [string, string, string]) => {
@@ -52,14 +56,11 @@ const base = import.meta.env.BASE_URL.replace(/\/?$/, "/");
         <h2 id="tests-heading">Тематические тесты</h2>
         <p>Одни и те же вопросы встроены в теорию, лекции и карту подготовки. Часть вопросов каждый раз меняется.</p>
       </div>
-      <div class="tag-filter" role="group" aria-label="Фильтр тестов по тегам" data-test-filter>
-        <button type="button" class="tag-chip is-active" data-tag="" aria-pressed="true">Все</button>
-        {testTags.map((tag) => <button type="button" class="tag-chip" data-tag={tag} aria-pressed="false">{tag}</button>)}
-      </div>
-      <p class="tag-filter-empty" data-test-empty hidden>По этому тегу тестов пока нет.</p>
+      <div data-catalog-root>
+      <CatalogFilter sections={testFilterSections} topics={testFilterTopics} emptyText="По этому фильтру тестов пока нет." />
       <div data-test-list>
         {tests.map((test) => (
-          <a class="trainer-card" href={`${base}practice/test/${test.id}/`} data-test-card data-tags={test.tags.join("|")}>
+          <a class="trainer-card" href={`${base}practice/test/${test.id}/`} data-catalog-item data-section={sectionIdFromTitle(test.section)} data-topics={test.topicIds.join("|")}>
             <div class="trainer-visual" aria-hidden="true">
               {(testChips[test.id] ?? []).map((chip) => <span>{chip}</span>)}
             </div>
@@ -76,6 +77,7 @@ const base = import.meta.env.BASE_URL.replace(/\/?$/, "/");
             <span class="trainer-arrow">Начать →</span>
           </a>
         ))}
+      </div>
       </div>
     </section>
     <section class="practice-group" aria-labelledby="trainers-heading">
@@ -148,24 +150,11 @@ const base = import.meta.env.BASE_URL.replace(/\/?$/, "/");
 </BaseLayout>
 
 <script>
-  const filter = document.querySelector<HTMLElement>("[data-test-filter]");
-  const cards = [...document.querySelectorAll<HTMLElement>("[data-test-card]")];
-  const empty = document.querySelector<HTMLElement>("[data-test-empty]");
-  filter?.addEventListener("click", (event) => {
-    const chip = (event.target as HTMLElement).closest<HTMLButtonElement>("[data-tag]");
-    if (!chip) return;
-    const tag = chip.dataset.tag ?? "";
-    filter.querySelectorAll<HTMLButtonElement>("[data-tag]").forEach((item) => {
-      const active = item === chip;
-      item.classList.toggle("is-active", active);
-      item.setAttribute("aria-pressed", String(active));
-    });
-    let visible = 0;
-    for (const card of cards) {
-      const show = !tag || (card.dataset.tags ?? "").split("|").includes(tag);
-      card.hidden = !show;
-      if (show) visible += 1;
-    }
-    if (empty) empty.hidden = visible > 0;
-  });
+  import { bindCatalogFilter } from "../../lib/catalog/filter.ts";
+
+  const root = document.querySelector("[data-catalog-root]");
+  const filter = root?.querySelector<HTMLElement>("[data-catalog-filter]");
+  if (root && filter) {
+    bindCatalogFilter(root, { topics: JSON.parse(filter.dataset.filterTopics || "[]") });
+  }
 </script>

@@ -1,18 +1,23 @@
 ---
 import BaseLayout from "../layouts/BaseLayout.astro";
 import SiteHeader from "../components/SiteHeader.astro";
-import { boardTasks, curriculumModules, officialSource } from "../data/ogeModules";
-import { boardTaskById, boardTaskHref, frictionSpringTask } from "../data/boardTasks";
+import CatalogFilter from "../components/catalog/CatalogFilter.astro";
+import CatalogItemDialog from "../components/catalog/CatalogItemDialog.astro";
+import { officialSource } from "../data/ogeModules";
+import { catalogFilterFormats, catalogFilterSections, catalogFilterTopics, catalogItems, formatTitle } from "../data/itemCatalog";
+import { sectionTitle, visualNeedLabel } from "../data/catalogTaxonomy";
+import { formatTimeLimit } from "../lib/catalog/drafts";
+
 const base = import.meta.env.BASE_URL.replace(/\/?$/, "/");
 ---
 
-<BaseLayout title="Банк задач для доски — Физика" description="Авторские аналоги ОГЭ с ответами и пошаговыми решениями.">
+<BaseLayout title="Все вопросы и задачи — Физика" description="Полный банк вопросов и задач для тестов, доски и домашних работ.">
   <SiteHeader active="practice" />
-  <main class="catalog-page page-shell task-bank-page">
+  <main class="catalog-page page-shell task-bank-page" data-catalog-root>
     <section class="catalog-intro">
-      <p class="eyebrow">Урок · интенсив · домашняя работа</p>
-      <h1>Задачи для доски</h1>
-      <p>От короткой разминки до большого теплового баланса. У каждой задачи есть навык, уровень, происхождение, ответ и раскрываемое решение.</p>
+      <p class="eyebrow">Банк · тесты · доска</p>
+      <h1>Все вопросы и задачи</h1>
+      <p>Здесь собраны вопросы с автопроверкой и задачи для доски. Это служебный каталог, из которого собираются тренажёры, доска и позже домашние работы.</p>
     </section>
 
     <aside class="source-notice">
@@ -21,61 +26,54 @@ const base = import.meta.env.BASE_URL.replace(/\/?$/, "/");
       <a href={officialSource.href} target="_blank" rel="noreferrer">Проверить документы ФИПИ ↗</a>
     </aside>
 
-    <div class="task-toolbar" aria-label="Фильтр задач">
-      <button class="is-active" type="button" data-task-filter="all">Все · {boardTasks.length + 1}</button>
-      {curriculumModules.map((module) => <button type="button" data-task-filter={module.id}>{module.title}</button>)}
-    </div>
+    <CatalogFilter sections={catalogFilterSections} topics={catalogFilterTopics} formats={catalogFilterFormats} emptyText="По этому фильтру записей пока нет." />
 
     <div class="task-bank" data-task-bank>
-      <article class="board-task" data-task-module="friction">
-        <header><span>С подсказками</span><div><i>{frictionSpringTask.source}</i></div></header>
-        <h2>{frictionSpringTask.title}</h2><p>{frictionSpringTask.statement}</p>
-        <a class="primary-button" href={`${base}${boardTaskHref(frictionSpringTask.id)}`}>Решить на доске</a>
-        <a class="secondary-button" href={`${base}${frictionSpringTask.theoryHref}`}>Теория по теме</a>
-      </article>
-      {boardTasks.map((task, index) => (
-        <article class="board-task" data-task-module={task.module}>
+      {catalogItems.map((item) => (
+        <article
+          class="board-task"
+          tabindex="0"
+          aria-haspopup="dialog"
+          data-catalog-item
+          data-item-id={item.id}
+          data-section={item.sectionId}
+          data-format={item.formatId}
+          data-topics={item.topicIds.join("|")}
+          data-level={item.level ?? ""}
+          data-time={item.timeLimitSec ?? ""}
+          data-visual={item.needsVisual ?? ""}
+        >
           <header>
-            <span>{String(index + 1).padStart(2, "0")}</span>
-            <div><i>{task.level}</i><i>{task.origin}</i><i>{task.skill}</i></div>
+            <span>{sectionTitle(item.sectionId)}</span>
+            <div>
+              {item.topicTitles.map((title) => <i>{title}</i>)}
+              <i data-format-chip>{formatTitle(item.formatId)}</i>
+              <i data-time-chip hidden={!item.timeLimitSec}>{formatTimeLimit(item.timeLimitSec)}</i>
+            </div>
           </header>
-          {task.visual === "thermal-bars" && (
-            <svg class="task-visual" viewBox="0 0 520 230" role="img" aria-label="Столбчатая диаграмма количества теплоты">
-              <line x1="55" y1="190" x2="485" y2="190"/><line x1="55" y1="25" x2="55" y2="190"/>
-              <g><rect x="95" y="126" width="55" height="64"/><rect x="195" y="62" width="55" height="128"/><rect x="295" y="94" width="55" height="96"/><rect x="395" y="30" width="55" height="160"/></g>
-              <text x="104" y="216">1</text><text x="204" y="216">2</text><text x="304" y="216">3</text><text x="404" y="216">4</text><text x="65" y="42">Q</text>
-            </svg>
-          )}
-          {task.visual === "heating-graph" && (
-            <svg class="task-visual" viewBox="0 0 520 230" role="img" aria-label="График нагревания">
-              <line x1="55" y1="190" x2="485" y2="190"/><line x1="55" y1="25" x2="55" y2="190"/>
-              <polyline points="65,175 205,95 360,95 465,38"/><circle cx="205" cy="95" r="5"/><circle cx="360" cy="95" r="5"/>
-              <text x="190" y="216">4</text><text x="345" y="216">9</text><text x="466" y="216">t, мин</text><text x="65" y="42">T</text>
-            </svg>
-          )}
-          <h2>{task.statement}</h2>
-          {task.note && <p class="task-note">{task.note}</p>}
-          {boardTaskById.get(task.id)?.scene && <a class="secondary-button" href={`${base}${boardTaskHref(task.id)}`}>Решить на доске</a>}
-          <details>
-            <summary>Показать решение</summary>
-            <ol>{task.solution.map((step) => <li>{step}</li>)}</ol>
-            <p><span>Ответ</span>{task.answer}</p>
-          </details>
+          <a class="task-id" href={`${base}tasks/?item=${encodeURIComponent(item.id)}`} data-copy-item={item.id} tabindex="-1" title="Скопировать ссылку на задачу">{item.id}</a>
+          <p>{item.statement}</p>
+          <p class="visual-need" hidden={!item.needsVisual}>{visualNeedLabel(item.needsVisual)}</p>
         </article>
       ))}
     </div>
+    <CatalogItemDialog />
+    <script type="application/json" data-catalog-items set:html={JSON.stringify(catalogItems)} />
   </main>
-
-  <script>
-    const buttons = document.querySelectorAll<HTMLButtonElement>("[data-task-filter]");
-    const tasks = document.querySelectorAll<HTMLElement>("[data-task-module]");
-    buttons.forEach((button) => button.addEventListener("click", () => {
-      buttons.forEach((item) => item.classList.remove("is-active"));
-      button.classList.add("is-active");
-      const filter = button.dataset.taskFilter ?? "all";
-      tasks.forEach((task) => { task.hidden = filter !== "all" && task.dataset.taskModule !== filter; });
-    }));
-    const requestedModule = new URLSearchParams(window.location.search).get("module");
-    document.querySelector<HTMLButtonElement>(`[data-task-filter="${requestedModule}"]`)?.click();
-  </script>
 </BaseLayout>
+
+<script>
+  import { bindCatalogFilter } from "../lib/catalog/filter.ts";
+  import { bindCatalogItemEditor } from "../lib/catalog/editor.ts";
+
+  const root = document.querySelector("[data-catalog-root]");
+  const filter = root?.querySelector<HTMLElement>("[data-catalog-filter]");
+  const payload = root?.querySelector("[data-catalog-items]");
+  if (root && filter) {
+    const catalogFilter = bindCatalogFilter(root, { topics: JSON.parse(filter.dataset.filterTopics || "[]") });
+    bindCatalogItemEditor(root, {
+      items: JSON.parse(payload?.textContent || "[]"),
+      onMutate: () => catalogFilter.refresh(),
+    });
+  }
+</script>

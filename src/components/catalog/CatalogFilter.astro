@@ -1,0 +1,68 @@
+---
+interface Topic {
+  id: string;
+  title: string;
+  sectionId?: string;
+}
+
+interface Section {
+  id: string;
+  title: string;
+}
+
+interface Format {
+  id: string;
+  title: string;
+}
+
+interface Props {
+  sections: Section[];
+  topics: Topic[];
+  formats?: Format[];
+  emptyText?: string;
+  label?: string;
+}
+
+const {
+  sections,
+  topics,
+  formats = [],
+  emptyText = "По этому фильтру записей пока нет.",
+  label = "Фильтр по разделу, типу и темам",
+} = Astro.props;
+---
+
+<div class="catalog-filter" data-catalog-filter data-filter-topics={JSON.stringify(topics)} aria-label={label}>
+  <div class="tag-filter" data-section-chips role="group" aria-label="Раздел">
+    <button type="button" class="tag-chip is-active" data-section="" aria-pressed="true">Все</button>
+    {sections.map((section) => (
+      <button type="button" class="tag-chip" data-section={section.id} aria-pressed="false">{section.title}</button>
+    ))}
+  </div>
+  {formats.length > 0 && (
+    <div class="tag-filter" data-format-chips role="group" aria-label="Тип задания">
+      <button type="button" class="tag-chip is-active" data-format="" aria-pressed="true">Все типы</button>
+      {formats.map((format) => (
+        <button type="button" class="tag-chip" data-format={format.id} aria-pressed="false">{format.title}</button>
+      ))}
+    </div>
+  )}
+  <div class="topic-picker">
+    <div class="topic-selected" data-topic-selected></div>
+    <div class="topic-combobox">
+      <input
+        class="topic-input"
+        type="search"
+        data-topic-input
+        placeholder="Найти тему…"
+        autocomplete="off"
+        role="combobox"
+        aria-autocomplete="list"
+        aria-expanded="false"
+        aria-label="Темы"
+      />
+      <div class="topic-suggestions" data-topic-suggestions hidden role="listbox"></div>
+    </div>
+  </div>
+  <p class="tag-filter-empty" data-catalog-empty hidden>{emptyText}</p>
+</div>

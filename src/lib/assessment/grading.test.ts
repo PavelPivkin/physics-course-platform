@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import type { ClozeQuestion, MultiQuestion, NumberQuestion, SingleQuestion } from "../../types/assessment.ts";
+import type { ClozeQuestion, MatchQuestion, MultiQuestion, NumberQuestion, SingleQuestion } from "../../types/assessment.ts";
 import {
   BASE_INSTANCE,
   gradeQuestion,
@@ -90,6 +90,20 @@ test("cloze: балл — число верных пропусков", () => {
   assert.deepEqual(gradeQuestion(cloze, { b1: "x", b2: "y" }), { correct: true, score: 2, maxScore: 2 });
   assert.deepEqual(gradeQuestion(cloze, { b1: "x", b2: "z" }), { correct: false, score: 1, maxScore: 2 });
   assert.deepEqual(gradeQuestion(cloze, null), { correct: false, score: 0, maxScore: 2 });
+});
+
+const match: MatchQuestion = {
+  ...base, id: "p", kind: "match", prompt: "?",
+  left: [{ id: "A", label: "явление" }, { id: "B", label: "величина" }],
+  right: [{ id: "1", label: "сила" }, { id: "2", label: "кипение" }, { id: "3", label: "мензурка" }],
+  answers: { A: "2", B: "1" },
+};
+
+test("match: балл — число верных пунктов, повтор варианта справа допустим", () => {
+  assert.deepEqual(gradeQuestion(match, { A: "2", B: "1" }), { correct: true, score: 2, maxScore: 2 });
+  assert.deepEqual(gradeQuestion(match, { A: "2", B: "3" }), { correct: false, score: 1, maxScore: 2 });
+  assert.deepEqual(gradeQuestion(match, { A: "1", B: "1" }), { correct: false, score: 1, maxScore: 2 });
+  assert.deepEqual(gradeQuestion(match, null), { correct: false, score: 0, maxScore: 2 });
 });
 
 test("custom: без зарегистрированной проверки ответ проверить нельзя", () => {
