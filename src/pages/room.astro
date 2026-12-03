@@ -5,9 +5,9 @@ import QuizRoom from "../components/gamification/QuizRoom.tsx";
 const base = import.meta.env.BASE_URL.replace(/\/?$/, "/");
 ---
 
-<BaseLayout title="Живая комната — квиз с друзьями" description="Синхронный квиз по физике: создай комнату, позови друзей и отвечайте на одни и те же вопросы одновременно.">
+<BaseLayout title="Живая комната — квиз с друзьями" description="Синхронный квиз по физике: создай комнату, позови друзей и отвечайте на одни и те же вопросы одновременно." gameScreen>
   <SiteHeader active="practice" />
-  <main class="room-page page-shell">
+  <main class="room-page game-screen-main">
     <QuizRoom client:only="react" base={base} />
   </main>
 </BaseLayout>

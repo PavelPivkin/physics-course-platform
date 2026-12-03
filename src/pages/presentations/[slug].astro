@@ -148,4 +148,104 @@ const base = import.meta.env.BASE_URL.replace(/\/?$/, "/");
       reveal.initialize();
     }
   </script>
+
+  <script>
+    import { gradeQuestion } from "../../lib/assessment/grading";
+    import { newSeed } from "../../lib/assessment/session";
+    import type { ClozeQuestion } from "../../types/assessment";
+
+    document.querySelectorAll<HTMLElement>("[data-cloze]").forEach((root) => {
+      const question = JSON.parse(root.querySelector("[data-cloze-question]")?.textContent ?? "null") as ClozeQuestion | null;
+      if (!question) return;
+      const deck = root.dataset.deck ?? "lecture";
+      const reveals = [...root.querySelectorAll<HTMLButtonElement>("[data-cloze-reveal]")];
+      const picks = [...root.querySelectorAll<HTMLSelectElement>("[data-cloze-pick]")];
+      const result = root.querySelector<HTMLElement>("[data-cloze-result]");
+      const seed = newSeed();
+      let attemptNo = 0;
+      let shownAt = performance.now();
+      let hasChecked = false;
+
+      const reveal = (button: HTMLButtonElement) => {
+        button.textContent = button.dataset.label ?? "";
+        button.classList.add("is-revealed");
+      };
+      const hide = (button: HTMLButtonElement) => {
+        button.textContent = "_____";
+        button.classList.remove("is-revealed");
+      };
+      const setMode = (mode: string) => {
+        root.dataset.clozeMode = mode;
+        root.querySelectorAll<HTMLButtonElement>("[data-cloze-set]").forEach((item) => {
+          item.setAttribute("aria-pressed", String(item.dataset.clozeSet === mode));
+        });
+        if (result) result.textContent = "";
+      };
+      const reset = () => {
+        reveals.forEach(hide);
+        picks.forEach((select) => { select.value = ""; select.disabled = false; select.classList.remove("correct", "wrong"); });
+        if (result) result.textContent = "";
+        shownAt = performance.now();
+        hasChecked = false;
+      };
+
+      root.querySelectorAll<HTMLButtonElement>("[data-cloze-set]").forEach((item) => {
+        item.addEventListener("click", () => { reset(); setMode(item.dataset.clozeSet ?? "presenter"); });
+      });
+      // Режим ведущего: попытки не записываются, ученики отвечают устно.
+      reveals.forEach((button) => button.addEventListener("click", () => {
+        if (button.classList.contains("is-revealed")) hide(button); else reveal(button);
+      }));
+      root.querySelector("[data-cloze-next]")?.addEventListener("click", () => {
+        const next = reveals.find((button) => !button.classList.contains("is-revealed"));
+        if (next) reveal(next);
+      });
+      root.querySelector("[data-cloze-reset]")?.addEventListener("click", reset);
+      // Самопроверка: ответ уходит в общий журнал попыток.
+      root.querySelector("[data-cloze-check]")?.addEventListener("click", () => {
+        if (hasChecked) return;
+        const response: Record<string, string> = {};
+        for (const select of picks) {
+          const blankId = select.closest<HTMLElement>("[data-blank-id]")?.dataset.blankId;
+          if (!blankId || !select.value) {
+            if (result) result.textContent = "Выберите термин в каждом пропуске.";
+            return;
+          }
+          response[blankId] = select.value;
+        }
+        const grade = gradeQuestion(question, response);
+        if (!grade) return;
+        hasChecked = true;
+        attemptNo += 1;
+        picks.forEach((select) => {
+          const blankId = select.closest<HTMLElement>("[data-blank-id]")?.dataset.blankId;
+          const blank = question.blanks.find((item) => item.id === blankId);
+          select.disabled = true;
+          select.classList.add(blank && select.value === blank.correct ? "correct" : "wrong");
+        });
+        if (result) result.textContent = grade.correct ? "Верно!" : `Верно ${grade.score} из ${grade.maxScore}. ${question.explanation}`;
+        window.dispatchEvent(new CustomEvent("physics:answer", {
+          detail: {
+            source: `lecture-${deck}`,
+            questionId: question.id,
+            skill: question.skill,
+            correct: grade.correct,
+            revision: question.revision,
+            instanceId: "base",
+            seed,
+            sessionId: `lecture:${deck}:${seed.toString(36)}`,
+            context: "lecture",
+            response,
+            score: grade.score,
+            maxScore: grade.maxScore,
+            hintsUsed: 0,
+            timedOut: false,
+            skipped: false,
+            durationMs: Math.round(performance.now() - shownAt),
+            attemptNo,
+          },
+        }));
+      });
+    });
+  </script>
 </BaseLayout>

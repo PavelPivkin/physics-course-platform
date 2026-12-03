@@ -5,9 +5,11 @@ import "../styles/gamification.css";
 interface Props {
   title: string;
   description: string;
+  /** Игровой экран: высота ровно в экран, без масштабирования страницы жестами. */
+  gameScreen?: boolean;
 }
 
-const { title, description } = Astro.props;
+const { title, description, gameScreen = false } = Astro.props;
 const base = import.meta.env.BASE_URL;
 const publicBase = base.replace(/\/$/, "");
 const faviconPath = `${publicBase}/favicon.svg`;
@@ -19,7 +21,12 @@ const appleTouchIconPath = `${publicBase}/icons/apple-touch-icon.png`;
 <html lang="ru" data-theme="physics-dark">
   <head>
     <meta charset="UTF-8" />
-    <meta name="viewport" content="width=device-width" />
+    <meta
+      name="viewport"
+      content={gameScreen
+        ? "width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover"
+        : "width=device-width"}
+    />
     <meta name="description" content={description} />
     <meta name="theme-color" content="#0B1E33" data-theme-color />
     <meta name="application-name" content="Физика ОГЭ" />
@@ -42,8 +49,21 @@ const appleTouchIconPath = `${publicBase}/icons/apple-touch-icon.png`;
     <link rel="manifest" href={manifestPath} />
     <title>{title}</title>
   </head>
-  <body>
+  <body class:list={[{ "game-screen": gameScreen }]}>
     <slot />
+    {gameScreen && (
+      <script is:inline>
+        // Игровой экран не масштабируется щипком и двойным касанием (в том числе в iOS Safari).
+        ["gesturestart", "gesturechange", "gestureend"].forEach((name) =>
+          document.addEventListener(name, (event) => event.preventDefault(), { passive: false }),
+        );
+        document.addEventListener(
+          "touchmove",
+          (event) => { if (event.touches.length > 1) event.preventDefault(); },
+          { passive: false },
+        );
+      </script>
+    )}
     <script>
       import "../lib/gamification/bridge.ts";
     </script>

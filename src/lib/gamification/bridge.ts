@@ -102,6 +102,22 @@ function start() {
       questionId: detail.questionId,
       skill: String(detail.skill ?? "Без навыка"),
       correct: Boolean(detail.correct),
+      meta: {
+        revision: detail.revision,
+        instanceId: detail.instanceId,
+        seed: detail.seed,
+        sessionId: detail.sessionId,
+        context: detail.context,
+        response: detail.response,
+        score: detail.score,
+        maxScore: detail.maxScore,
+        hintsUsed: detail.hintsUsed,
+        timedOut: detail.timedOut,
+        skipped: detail.skipped,
+        durationMs: detail.durationMs,
+        timeLimitSec: detail.timeLimitSec,
+        attemptNo: detail.attemptNo,
+      },
     });
   });
 

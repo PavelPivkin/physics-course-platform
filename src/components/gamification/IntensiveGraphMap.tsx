@@ -124,7 +124,9 @@ export default function IntensiveGraphMap({ base }: { base: string }) {
             {opened.topicSlug && <a href={href(`learn/${opened.topicSlug}/`)}>Теория <span>→</span></a>}
             {opened.presentationSlug && <a href={href(`presentations/${opened.presentationSlug}/`)}>Слайды <span>→</span></a>}
             {opened.tasksModule && <a href={href(`tasks/?module=${opened.tasksModule}`)}>Задачи для доски <span>→</span></a>}
-            {opened.trainerHref && <a href={href(opened.trainerHref)}>Тренажёр <span>→</span></a>}
+            {opened.testId
+              ? <a href={href(`practice/test/${opened.testId}/`)}>Тематический тест <span>→</span></a>
+              : opened.trainerHref && <a href={href(opened.trainerHref)}>Тренажёр <span>→</span></a>}
           </nav>
         )}
 

@@ -3,6 +3,8 @@
  * поэтому файл не импортирует ничего из браузерного окружения.
  */
 
+import type { AttemptMeta } from "./assessment.ts";
+
 export type UserRole = "student" | "teacher" | "admin";
 export type SubscriptionTier = "free" | "intensive_paid";
 export type AvatarMode = "svg" | "photo";
@@ -159,7 +161,7 @@ export interface ActionResult extends ReducerResult {
 }
 
 /** Событие, которое тренажёры отправляют в `window`; его принимает мост `bridge.ts`. */
-export interface AnswerEventDetail {
+export interface AnswerEventDetail extends AttemptMeta {
   source: string;
   questionId: string;
   skill: string;

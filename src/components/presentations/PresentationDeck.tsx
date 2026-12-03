@@ -1,5 +1,8 @@
 import ReactKatex from "react-katex";
-import type { PresentationDeck as Deck, SlideDiagram } from "../../data/presentations";
+import type { PresentationDeck as Deck, PresentationSlide, SlideDiagram } from "../../data/presentations";
+import { questionById } from "../../data/questionBank";
+import { testById } from "../../data/tests";
+import type { ClozeQuestion } from "../../types/assessment";
 import "reveal.js/dist/reveal.css";
 import "katex/dist/katex.min.css";
 import "./presentation.css";
@@ -25,7 +28,54 @@ function Diagram({ kind }: { kind: SlideDiagram }) {
   return <svg className="slide-diagram" viewBox="0 0 700 300"><defs><marker id="forces-arrow" markerWidth="10" markerHeight="10" refX="8" refY="3" orient="auto"><path d="M0,0 L0,6 L9,3 z" /></marker></defs><line x1="65" y1="245" x2="640" y2="245"/><rect x="275" y="145" width="150" height="100"/><line className="blue" x1="350" y1="145" x2="350" y2="55" markerEnd="url(#forces-arrow)"/><line className="accent" x1="350" y1="245" x2="350" y2="295" markerEnd="url(#forces-arrow)"/><line className="blue" x1="275" y1="190" x2="120" y2="190" markerEnd="url(#forces-arrow)"/><line className="accent" x1="425" y1="175" x2="595" y2="110" markerEnd="url(#forces-arrow)"/><text x="370" y="65">N</text><text x="365" y="288">mg</text><text x="125" y="175">Fтр</text></svg>;
 }
 
+/** Слайд с пропусками: режим ведущего раскрывает термины, режим самопроверки записывает попытку. */
+function ClozeSlide({ question, slug }: { question: ClozeQuestion; slug: string }) {
+  const labels = new Map(question.terms.map((term) => [term.id, term.label]));
+  const blankOf = (id: string) => question.blanks.find((blank) => blank.id === id);
+  return (
+    <div className="slide-cloze" data-cloze data-cloze-mode="presenter" data-deck={slug}>
+      <script type="application/json" data-cloze-question dangerouslySetInnerHTML={{ __html: JSON.stringify(question) }} />
+      <div className="cloze-modes" role="group" aria-label="Режим задания">
+        <button type="button" data-cloze-set="presenter" aria-pressed="true">Режим ведущего</button>
+        <button type="button" data-cloze-set="self" aria-pressed="false">Самостоятельно</button>
+      </div>
+      <p className="slide-cloze-text">
+        {question.parts.map((part, index) => {
+          if (typeof part === "string") return <span key={index}>{part}</span>;
+          const blank = blankOf(part.blank);
+          if (!blank) return null;
+          return (
+            <span className="cloze-blank" key={index} data-blank-id={blank.id}>
+              <button type="button" className="cloze-reveal" data-cloze-reveal data-label={labels.get(blank.correct)} aria-label="Раскрыть термин">_____</button>
+              <select className="cloze-pick" data-cloze-pick aria-label="Пропущенный термин">
+                <option value="">выберите…</option>
+                {(blank.choices ?? question.terms.map((term) => term.id)).map((termId) => (
+                  <option key={termId} value={termId}>{labels.get(termId)}</option>
+                ))}
+              </select>
+            </span>
+          );
+        })}
+      </p>
+      <div className="cloze-controls">
+        <button type="button" data-cloze-next>Раскрыть следующий</button>
+        <button type="button" data-cloze-check>Проверить</button>
+        <button type="button" data-cloze-reset>Сначала</button>
+      </div>
+      <p className="cloze-result" data-cloze-result aria-live="polite"></p>
+    </div>
+  );
+}
+
+type RenderSlide = PresentationSlide & { testHref?: string };
+
 export default function PresentationDeck({ deck }: { deck: Deck }) {
+  const base = import.meta.env.BASE_URL.replace(/\/?$/, "/");
+  const test = deck.testId ? testById.get(deck.testId) : undefined;
+  // Тематический тест — последний слайд лекции: тот же testId, что в теории и в карточке Интенсива.
+  const slides: RenderSlide[] = test
+    ? [...deck.slides, { kicker: "Проверь себя", title: test.title, body: "Тематический тест по теме лекции: ядро вопросов и часть, которая меняется от раза к разу.", testHref: `${base}practice/test/${test.id}/`, teacherNote: "Тот же тест открывается в конце теории и в карточке Интенсива." }]
+    : deck.slides;
   return (
     <div className="presentation-stage" data-presentation-stage>
       <nav className="presentation-toolbar" aria-label="Инструменты презентации">
@@ -45,7 +95,7 @@ export default function PresentationDeck({ deck }: { deck: Deck }) {
         <aside className="presentation-overview-panel" aria-label="Список слайдов" aria-hidden="true">
           <div className="presentation-overview-heading">Слайды</div>
           <div className="presentation-overview-list">
-            {deck.slides.map((slide, index) => (
+            {slides.map((slide, index) => (
               <button
                 type="button"
                 className="presentation-thumbnail"
@@ -65,11 +115,20 @@ export default function PresentationDeck({ deck }: { deck: Deck }) {
         <div className="presentation-main">
           <div className="reveal physics-reveal">
             <div className="slides">
-              {deck.slides.map((slide, index) => (
+              {slides.map((slide, index) => (
                 <section key={`${deck.slug}-${index}`} data-auto-animate>
-                  <div className="slide-index">{String(index + 1).padStart(2, "0")} / {String(deck.slides.length).padStart(2, "0")}</div>
+                  <div className="slide-index">{String(index + 1).padStart(2, "0")} / {String(slides.length).padStart(2, "0")}</div>
                   {slide.kicker && <p className="slide-kicker">{slide.kicker}</p>}
                   <h2>{slide.title}</h2>
+                  {slide.clozeQuestionId && (() => {
+                    const question = questionById.get(slide.clozeQuestionId);
+                    return question?.kind === "cloze" ? <ClozeSlide question={question} slug={deck.slug} /> : null;
+                  })()}
+                  {slide.testHref && (
+                    <div className="slide-test-link">
+                      <a className="primary-button" href={slide.testHref}>Пройти тест <span>→</span></a>
+                    </div>
+                  )}
                   <div className={slide.diagram ? "slide-grid" : "slide-single"}>
                     <div>
                       {slide.body && <p className="slide-body">{slide.body}</p>}

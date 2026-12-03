@@ -106,7 +106,7 @@ export class GamificationStore {
     this.commit(result.state, result.events);
     this.sink?.({
       type: "answer",
-      payload: { questionId: input.questionId, skill: input.skill, source: input.source, correct: input.correct },
+      payload: { questionId: input.questionId, skill: input.skill, source: input.source, correct: input.correct, ...input.meta },
     });
     return result.events;
   }

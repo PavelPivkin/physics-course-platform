@@ -5,6 +5,7 @@ import {
   STREAK_FREEZE_PRICE,
   type AvatarItem,
 } from "../../data/avatarCatalog.ts";
+import type { AttemptMeta } from "../../types/assessment.ts";
 import { NODE_PASS_RATIO, REFRESH_AFTER_DAYS } from "../../data/intensiveGraph.ts";
 import type {
   ActionResult,
@@ -287,6 +288,8 @@ export interface AnswerInput {
   questionId: string;
   skill: string;
   correct: boolean;
+  /** Подробности попытки для журнала: вариант, ответ, время, подсказки. На экономику не влияют. */
+  meta?: AttemptMeta;
 }
 
 export function recordAnswer(state: PlayerState, input: AnswerInput, now: Date = new Date()): ReducerResult {

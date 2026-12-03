@@ -1,6 +1,29 @@
 ---
 import BaseLayout from "../../layouts/BaseLayout.astro";
 import SiteHeader from "../../components/SiteHeader.astro";
+import { tests, testTags } from "../../data/tests";
+import type { TestDefinition } from "../../types/assessment";
+
+const testChips: Record<string, string[]> = {
+  "math-si": ["ΣF⃗", "10⁻³", "км/ч → м/с"],
+  "thermal-balance": ["Q = cmΔT", "ΣQ = 0", "график T(t)"],
+  friction: ["μN", "Fтр ←", "ΣF = ma"],
+};
+const questionCount = (test: TestDefinition) => test.coreQuestionIds.length + test.variablePools.reduce((sum, pool) => sum + pool.count, 0);
+const plural = (count: number, forms: [string, string, string]) => {
+  const rest = count % 100;
+  if (rest >= 11 && rest <= 14) return forms[2];
+  const last = count % 10;
+  return last === 1 ? forms[0] : last >= 2 && last <= 4 ? forms[1] : forms[2];
+};
+
+const icons = {
+  terms: '<svg viewBox="0 0 64 64" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round"><rect x="8" y="10" width="34" height="12" rx="2"/><rect x="14" y="26" width="34" height="12" rx="2" class="icon-accent"/><rect x="20" y="42" width="34" height="12" rx="2"/></svg>',
+  units: '<svg viewBox="0 0 64 64" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round"><circle cx="16" cy="32" r="10"/><rect x="38" y="22" width="20" height="20" rx="2"/><path d="M26 32h12" class="icon-accent"/><path d="M12 36l4-8 4 8M13.5 33h5" /><path d="M43 36v-8l8 8v-8" /></svg>',
+  device: '<svg viewBox="0 0 64 64" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round"><circle cx="32" cy="32" r="8"/><path class="icon-accent" d="M28 8h8l1.5 6 5 2 5.3-3.2 5.6 5.6L50.2 24l2 5H59v6h-6.8l-2 5 3.2 5.4-5.6 5.6-5.3-3.2-5 2L36 56h-8l-1.5-6-5-2-5.3 3.2-5.6-5.6 3.2-5.4-2-5H5v-6h6.8l2-5-3.2-5.4 5.6-5.6 5.3 3.2 5-2z"/></svg>',
+  instrument: '<svg viewBox="0 0 64 64" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M8 44a24 24 0 0 1 48 0z"/><path d="M14 40l3-1.6M32 22v3.5M50 40l-3-1.6M20 29l2.4 2.4M44 29l-2.4 2.4"/><path class="icon-accent" d="M32 44l11-14"/><circle cx="32" cy="44" r="2.5"/></svg>',
+  formula: '<svg viewBox="0 0 64 64" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round"><path d="M10 26V18h8v-4h8v4h12v-4h8v4h8v8"/><rect x="8" y="26" width="48" height="26" rx="3"/><path d="M24 39h16" class="icon-accent"/><circle cx="32" cy="33" r="1.6" fill="currentColor"/><circle cx="32" cy="45" r="1.6" fill="currentColor"/></svg>',
+};
 const base = import.meta.env.BASE_URL.replace(/\/?$/, "/");
 ---
 
@@ -24,45 +47,45 @@ const base = import.meta.env.BASE_URL.replace(/\/?$/, "/");
       </div>
       <span class="trainer-arrow">Играть →</span>
     </a>
-    <a class="trainer-card" href={`${base}practice/foundation/`}>
-      <div class="trainer-visual foundation-trainer-visual" aria-hidden="true">
-        <span>ΣF⃗</span><span>10⁻³</span><span>км/ч → м/с</span>
+    <section class="practice-group" aria-labelledby="tests-heading">
+      <div class="practice-group-head">
+        <h2 id="tests-heading">Тематические тесты</h2>
+        <p>Одни и те же вопросы встроены в теорию, лекции и карту подготовки. Часть вопросов каждый раз меняется.</p>
       </div>
-      <div class="trainer-copy">
-        <p>Стартовый модуль · математика и СИ</p>
-        <h2>Собери расчёт</h2>
-        <span>Векторы, выражение формул, степени десяти, площадь, скорость и обратные переводы.</span>
-        <div class="trainer-meta"><span>7 вопросов</span><span>6 навыков</span><span>Прогресс сохраняется</span></div>
+      <div class="tag-filter" role="group" aria-label="Фильтр тестов по тегам" data-test-filter>
+        <button type="button" class="tag-chip is-active" data-tag="" aria-pressed="true">Все</button>
+        {testTags.map((tag) => <button type="button" class="tag-chip" data-tag={tag} aria-pressed="false">{tag}</button>)}
       </div>
-      <span class="trainer-arrow">Начать →</span>
-    </a>
-    <a class="trainer-card" href={`${base}practice/thermal/`}>
-      <div class="trainer-visual thermal-trainer-visual" aria-hidden="true">
-        <span>Q = cmΔT</span><span>ΣQ = 0</span><span>график T(t)</span>
+      <p class="tag-filter-empty" data-test-empty hidden>По этому тегу тестов пока нет.</p>
+      <div data-test-list>
+        {tests.map((test) => (
+          <a class="trainer-card" href={`${base}practice/test/${test.id}/`} data-test-card data-tags={test.tags.join("|")}>
+            <div class="trainer-visual" aria-hidden="true">
+              {(testChips[test.id] ?? []).map((chip) => <span>{chip}</span>)}
+            </div>
+            <div class="trainer-copy">
+              <p>{test.eyebrow}</p>
+              <h2>{test.title}</h2>
+              <span>{test.description}</span>
+              <div class="trainer-meta">
+                <span>{questionCount(test)} {plural(questionCount(test), ["вопрос", "вопроса", "вопросов"])}</span>
+                <span>{test.section}</span>
+                <span>Разбор ошибки</span>
+              </div>
+            </div>
+            <span class="trainer-arrow">Начать →</span>
+          </a>
+        ))}
       </div>
-      <div class="trainer-copy">
-        <p>ОГЭ · тепловые явления</p>
-        <h2>Куда ушла энергия?</h2>
-        <span>Фазовые переходы, выбор формулы, график нагревания, столбчатая диаграмма и тепловой баланс.</span>
-        <div class="trainer-meta"><span>6 вопросов</span><span>Экзаменационные модели</span><span>Разбор ошибки</span></div>
+    </section>
+    <section class="practice-group" aria-labelledby="trainers-heading">
+      <div class="practice-group-head">
+        <h2 id="trainers-heading">Тренажёры форматов ОГЭ</h2>
+        <p>Короткие игры на отдельные навыки экзамена: величины, приборы, устройства и формулы.</p>
       </div>
-      <span class="trainer-arrow">Начать →</span>
-    </a>
-    <a class="trainer-card" href={`${base}practice/friction/`}>
-      <div class="trainer-visual friction-trainer-visual" aria-hidden="true">
-        <span>μN</span><span>Fтр ←</span><span>ΣF = ma</span>
-      </div>
-      <div class="trainer-copy">
-        <p>Механика · сила трения</p>
-        <h2>Найди контакт</h2>
-        <span>Виды трения, направление, реакция опоры и второй закон Ньютона.</span>
-        <div class="trainer-meta"><span>5 вопросов</span><span>Модель до формулы</span><span>Прогресс сохраняется</span></div>
-      </div>
-      <span class="trainer-arrow">Начать →</span>
-    </a>
     <a class="trainer-card" href={`${base}practice/term-sorter/`}>
       <div class="trainer-visual" aria-hidden="true">
-        <span>Давление</span><span>Паскаль</span><span>Манометр</span>
+        <span>Давление</span><span>Паскаль</span><Fragment set:html={icons.terms} />
       </div>
       <div class="trainer-copy">
         <p>ОГЭ · задание №1</p>
@@ -74,11 +97,11 @@ const base = import.meta.env.BASE_URL.replace(/\/?$/, "/");
     </a>
     <a class="trainer-card" href={`${base}practice/unit-match/`}>
       <div class="trainer-visual unit-trainer-visual" aria-hidden="true">
-        <span>Сила</span><span>Ньютон</span><span>F ↔ Н</span>
+        <span>Сила</span><span>Ньютон</span><Fragment set:html={icons.units} />
       </div>
       <div class="trainer-copy">
         <p>Физические величины · СИ</p>
-        <h2>Собери пары</h2>
+        <h2>Величины и единицы</h2>
         <span>Сопоставь физическую величину с её единицей измерения. Ошибочные пары вернутся раньше в следующем раунде.</span>
         <div class="trainer-meta"><span>90 секунд</span><span>18 пар</span><span>3 поля</span></div>
       </div>
@@ -86,11 +109,11 @@ const base = import.meta.env.BASE_URL.replace(/\/?$/, "/");
     </a>
     <a class="trainer-card" href={`${base}practice/device-principles/`}>
       <div class="trainer-visual device-trainer-visual" aria-hidden="true">
-        <span>Генератор</span><span>Индукция</span><span>Пресс ↔ Паскаль</span>
+        <span>Генератор</span><span>Индукция</span><Fragment set:html={icons.device} />
       </div>
       <div class="trainer-copy">
         <p>Устройства · явления и законы</p>
-        <h2>Что заставляет это работать?</h2>
+        <h2>Устройства и принципы</h2>
         <span>Сопоставь устройство с физическим явлением или законом, на котором основана его работа.</span>
         <div class="trainer-meta"><span>90 секунд</span><span>12 пар</span><span>2 поля</span></div>
       </div>
@@ -98,11 +121,11 @@ const base = import.meta.env.BASE_URL.replace(/\/?$/, "/");
     </a>
     <a class="trainer-card" href={`${base}practice/instrument-quantities/`}>
       <div class="trainer-visual instrument-trainer-visual" aria-hidden="true">
-        <span>Амперметр</span><span>Сила тока</span><span>A</span>
+        <span>Амперметр</span><span>Сила тока</span><Fragment set:html={icons.instrument} />
       </div>
       <div class="trainer-copy">
         <p>Приборы · физические величины</p>
-        <h2>Что измеряет прибор?</h2>
+        <h2>Приборы и величины</h2>
         <span>Соедини измерительный прибор с величиной. Обозначение единицы поможет проверить себя.</span>
         <div class="trainer-meta"><span>90 секунд</span><span>18 пар</span><span>3 поля</span></div>
       </div>
@@ -110,15 +133,39 @@ const base = import.meta.env.BASE_URL.replace(/\/?$/, "/");
     </a>
     <a class="trainer-card" href={`${base}practice/formula-builder/`}>
       <div class="trainer-visual formula-trainer-visual" aria-hidden="true">
-        <span>v = ?</span><span>s ÷ t</span><span>Q = cmΔT</span>
+        <span>v = ?</span><span>Q = cmΔT</span><Fragment set:html={icons.formula} />
       </div>
       <div class="trainer-copy">
-        <p>Формулы · пазл-конструктор</p>
-        <h2>Редактор формул</h2>
+        <p>Формулы · конструктор</p>
+        <h2>Конструктор формул</h2>
         <span>Собери нужную формулу из физических величин и знаков действий — от скорости до закона Гука.</span>
         <div class="trainer-meta"><span>10 формул</span><span>Подсказки</span><span>Без таймера</span></div>
       </div>
       <span class="trainer-arrow">Собирать →</span>
     </a>
+    </section>
   </main>
 </BaseLayout>
+
+<script>
+  const filter = document.querySelector<HTMLElement>("[data-test-filter]");
+  const cards = [...document.querySelectorAll<HTMLElement>("[data-test-card]")];
+  const empty = document.querySelector<HTMLElement>("[data-test-empty]");
+  filter?.addEventListener("click", (event) => {
+    const chip = (event.target as HTMLElement).closest<HTMLButtonElement>("[data-tag]");
+    if (!chip) return;
+    const tag = chip.dataset.tag ?? "";
+    filter.querySelectorAll<HTMLButtonElement>("[data-tag]").forEach((item) => {
+      const active = item === chip;
+      item.classList.toggle("is-active", active);
+      item.setAttribute("aria-pressed", String(active));
+    });
+    let visible = 0;
+    for (const card of cards) {
+      const show = !tag || (card.dataset.tags ?? "").split("|").includes(tag);
+      card.hidden = !show;
+      if (show) visible += 1;
+    }
+    if (empty) empty.hidden = visible > 0;
+  });
+</script>

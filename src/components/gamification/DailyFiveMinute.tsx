@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useState } from "react";
 import { graphNodeById, graphNodes } from "../../data/intensiveGraph.ts";
-import { questionBank, questionById } from "../../data/questionBank.ts";
+import { singleById, singleQuestions } from "../../data/questionBank.ts";
 import { generateFiveMinute } from "../../lib/gamification/dailyGenerator.ts";
 import { dailyQuests, ECONOMY, streakStatus } from "../../lib/gamification/economy.ts";
 import { hasFeatureAccess, resolveEntitlementConfig } from "../../lib/gamification/entitlements.ts";
@@ -10,7 +10,7 @@ import { usePlayer, usePlayerStore } from "./usePlayer.ts";
 import { Currency } from "./Currency.tsx";
 
 /** Вопросы, которым нужна иллюстрация, в быстрой пятиминутке не используем. */
-const dailyBank = questionBank.filter((question) => !question.visual);
+const dailyBank = singleQuestions.filter((question) => !question.visual);
 
 const LETTERS = ["А", "Б", "В", "Г", "Д"];
 
@@ -59,7 +59,7 @@ export default function DailyFiveMinute({ base }: { base: string }) {
   const total = ECONOMY.fiveMinute.questions;
   const nextId = five?.questionIds.find((id) => !(id in five.results));
   const shownId = feedback?.questionId ?? nextId;
-  const question = shownId ? questionById.get(shownId) : undefined;
+  const question = shownId ? singleById.get(shownId) : undefined;
   const finished = Boolean(five?.rewarded) && !feedback;
   const rightAnswers = five ? five.questionIds.filter((id) => five.results[id]).length : 0;
 

@@ -35,7 +35,7 @@ export const curriculumModules = [
     summary: "Векторы, выражение величины, степени и стандартный вид числа — до подстановки в физическую модель.",
     skills: ["Сложить сонаправленные и противоположные векторы", "Выразить величину из формулы", "Выполнить действия со степенями", "Записать число в стандартном виде"],
     theoryHref: "learn/math-foundations/",
-    trainerHref: "practice/foundation/",
+    trainerHref: "practice/test/math-si/",
     presentationHref: "presentations/math-foundations/",
   },
   {
@@ -44,7 +44,7 @@ export const curriculumModules = [
     summary: "Приставки, составные единицы и обратные переводы без потери порядка величины.",
     skills: ["Перевести в СИ", "Вернуть ответ в заданную единицу", "Проверить размерность", "Работать с площадью и объёмом"],
     theoryHref: "learn/si-units/",
-    trainerHref: "practice/foundation/",
+    trainerHref: "practice/test/math-si/",
     presentationHref: "presentations/math-foundations/",
   },
   {
@@ -53,7 +53,7 @@ export const curriculumModules = [
     summary: "От модели частиц до фазовых переходов, сгорания топлива и уравнения теплового баланса.",
     skills: ["Различать температуру и внутреннюю энергию", "Выбрать формулу процесса", "Прочитать график нагревания", "Составить тепловой баланс"],
     theoryHref: "learn/thermal-processes/",
-    trainerHref: "practice/thermal/",
+    trainerHref: "practice/test/thermal-balance/",
     presentationHref: "presentations/thermal-balance/",
   },
   {
@@ -62,7 +62,7 @@ export const curriculumModules = [
     summary: "Трение покоя, скольжения и качения; направление силы и расчёт через реакцию опоры.",
     skills: ["Определить вид трения", "Найти направление", "Найти реакцию опоры", "Решить второй закон Ньютона"],
     theoryHref: "learn/friction/",
-    trainerHref: "practice/friction/",
+    trainerHref: "practice/test/friction/",
     presentationHref: "presentations/friction/",
   },
 ] as const;

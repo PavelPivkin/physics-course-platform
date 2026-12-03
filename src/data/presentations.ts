@@ -25,6 +25,8 @@ export interface PresentationSlide {
   answer?: string;
   diagram?: SlideDiagram;
   teacherNote?: string;
+  /** Вопрос `cloze` из банка: слайд работает в режимах ведущего и самопроверки. */
+  clozeQuestionId?: string;
 }
 
 export interface PresentationDeck {
@@ -34,12 +36,15 @@ export interface PresentationDeck {
   description: string;
   duration: string;
   skills: string[];
+  /** Тематический тест из `tests.ts`: ссылка на него добавляется последним слайдом. */
+  testId?: string;
   slides: PresentationSlide[];
 }
 
 export const presentationDecks: PresentationDeck[] = [
   {
     slug: "math-foundations",
+    testId: "math-si",
     module: "Стартовый модуль",
     title: "Математика, которая держит физику",
     description: "Векторы, преобразование формул, степени и СИ — интерактивная вводная лекция с задачами для доски.",
@@ -58,6 +63,7 @@ export const presentationDecks: PresentationDeck[] = [
   },
   {
     slug: "thermal-balance",
+    testId: "thermal-balance",
     module: "Тепловые явления",
     title: "От частиц к тепловому балансу",
     description: "МКТ, выбор формулы процесса, графики нагревания и полная схема решения теплового баланса.",
@@ -72,6 +78,7 @@ export const presentationDecks: PresentationDeck[] = [
       { kicker: "Закон сохранения", title: "Тепловой баланс начинается со списка процессов", formula: "\\sum Q = 0", diagram: "balance", bullets: ["Кто отдаёт?", "Кто получает?", "Есть ли фазовый переход?", "Достаточно ли энергии для него?"] },
       { kicker: "Задача на доске", title: "Горячий алюминий + холодная вода", body: "0,2 кг Al при 100 °C опустили в 0,4 кг воды при 20 °C. Потерями пренебречь.", formula: "m_{Al}c_{Al}(100-T)=m_wc_w(T-20)", answer: "T ≈ 27,7 °C" },
       { kicker: "С фазовым переходом", title: "Сначала проверяем: растает ли весь лёд", body: "Сравните энергию охлаждения воды до 0 °C с λm льда. Только после этого ищите температуру выше нуля.", teacherNote: "Разобрать две ветви решения: льда достаточно/недостаточно." },
+      { kicker: "Качественная задача", title: "Вставьте пропущенные термины", clozeQuestionId: "c-thermal-1", teacherNote: "Режим ведущего: ученики отвечают устно, термины раскрываются по очереди. Попытки не записываются." },
       { kicker: "Экзаменационная проверка", title: "Может ли ответ быть выше горячего тела?", body: "Нет, если нет внутреннего источника энергии. Границы ответа — быстрый способ поймать алгебраическую ошибку." },
     ],
   },
@@ -207,6 +214,7 @@ export const presentationDecks: PresentationDeck[] = [
   },
   {
     slug: "friction",
+    testId: "friction",
     module: "Механика",
     title: "Сила трения без заученных стрелок",
     description: "Направление через относительное скольжение, трение покоя, реакция опоры и расчёт ускорения.",
@@ -220,6 +228,7 @@ export const presentationDecks: PresentationDeck[] = [
       { kicker: "Расчёт", title: "Для скольжения сначала найдите N", formula: "F_f = \\mu N", diagram: "forces", bullets: ["На горизонтали без других вертикальных сил N = mg", "Тяга вверх уменьшает N", "Прижим вниз увеличивает N"] },
       { kicker: "Задача на доске", title: "m = 4 кг, F = 12 Н, движение равномерное", body: "Найдите коэффициент трения. g = 10 Н/кг.", formula: "F_f=F,\\quad N=mg,\\quad \\mu=F_f/N", answer: "μ = 0,3" },
       { kicker: "Динамика", title: "Тяга 35 Н, трение 20 Н, масса 10 кг", formula: "a = \\frac{35-20}{10}", answer: "1,5 м/с²" },
+      { kicker: "Качественная задача", title: "Вставьте пропущенные термины", clozeQuestionId: "c-friction-1", teacherNote: "Режим ведущего: ученики отвечают устно, термины раскрываются по очереди. Попытки не записываются." },
       { kicker: "Выходной билет", title: "Сформулируйте алгоритм в четырёх шагах", answer: "Тело → контакты → схема сил → второй закон по осям" },
     ],
   },

@@ -132,50 +132,82 @@ export interface FormulaQuantity {
   name: string;
 }
 
-export interface FormulaBuilderTask {
+/**
+ * Макет формулы:
+ * `linear` — произведение в одну строку (порядок деталей важен только в `answers`);
+ * `fraction` — заранее нарисованная дробная черта: числитель и знаменатель собираются отдельно;
+ * `prefixed-fraction` — константа стоит перед дробью (закон Кулона, закон всемирного тяготения).
+ */
+export type FormulaLayout = "linear" | "fraction" | "prefixed-fraction";
+
+interface FormulaBuilderBase {
   id: string;
   prompt: string;
   target: string;
   quantities: FormulaQuantity[];
   pieces: string[];
-  answers: string[][];
   hint: string;
   explanation: string;
 }
 
+export interface LinearFormulaTask extends FormulaBuilderBase {
+  layout: "linear";
+  /** Допустимые порядки деталей, включая знаки умножения. */
+  answers: string[][];
+}
+
+export interface FractionFormulaTask extends FormulaBuilderBase {
+  layout: "fraction" | "prefixed-fraction";
+  /** Константа, нарисованная перед дробью: только для `prefixed-fraction`. */
+  prefix?: string;
+  /** Детали числителя; порядок множителей не важен. */
+  numerator: string[];
+  /** Детали знаменателя; порядок множителей не важен. */
+  denominator: string[];
+}
+
+export type FormulaBuilderTask = LinearFormulaTask | FractionFormulaTask;
+
 export const formulaBuilderTasks: FormulaBuilderTask[] = [
   {
     id: "speed",
+    layout: "fraction",
     prompt: "Собери формулу скорости при равномерном движении",
     target: "v",
     quantities: [{ symbol: "s", name: "путь" }, { symbol: "t", name: "время" }, { symbol: "m", name: "масса" }],
-    pieces: ["s", "÷", "t", "m", "·"],
-    answers: [["s", "÷", "t"]],
+    pieces: ["s", "t", "m"],
+    numerator: ["s"],
+    denominator: ["t"],
     hint: "Скорость показывает, какой путь тело проходит за единицу времени.",
     explanation: "Путь нужно разделить на время движения: v = s/t.",
   },
   {
     id: "density",
+    layout: "fraction",
     prompt: "Собери формулу плотности вещества",
     target: "ρ",
     quantities: [{ symbol: "m", name: "масса" }, { symbol: "V", name: "объём" }, { symbol: "F", name: "сила" }],
-    pieces: ["m", "÷", "V", "F", "·"],
-    answers: [["m", "÷", "V"]],
+    pieces: ["m", "V", "F"],
+    numerator: ["m"],
+    denominator: ["V"],
     hint: "Плотность показывает массу единицы объёма.",
     explanation: "Массу тела делят на его объём: ρ = m/V.",
   },
   {
     id: "pressure",
+    layout: "fraction",
     prompt: "Собери формулу давления твёрдого тела",
     target: "p",
     quantities: [{ symbol: "F", name: "сила давления" }, { symbol: "S", name: "площадь" }, { symbol: "s", name: "путь" }],
-    pieces: ["F", "÷", "S", "s", "·"],
-    answers: [["F", "÷", "S"]],
+    pieces: ["F", "S", "s"],
+    numerator: ["F"],
+    denominator: ["S"],
     hint: "Одна и та же сила создаёт меньшее давление на большей площади.",
     explanation: "Силу давления делят на площадь поверхности: p = F/S.",
   },
   {
     id: "work",
+    layout: "linear",
     prompt: "Собери формулу механической работы для сонаправленных силы и перемещения",
     target: "A",
     quantities: [{ symbol: "F", name: "сила" }, { symbol: "s", name: "путь" }, { symbol: "t", name: "время" }],
@@ -186,26 +218,31 @@ export const formulaBuilderTasks: FormulaBuilderTask[] = [
   },
   {
     id: "power",
+    layout: "fraction",
     prompt: "Собери формулу мощности",
     target: "P",
     quantities: [{ symbol: "A", name: "работа" }, { symbol: "t", name: "время" }, { symbol: "F", name: "сила" }],
-    pieces: ["A", "÷", "t", "F", "·"],
-    answers: [["A", "÷", "t"]],
+    pieces: ["A", "t", "F"],
+    numerator: ["A"],
+    denominator: ["t"],
     hint: "Мощность показывает работу, выполненную за единицу времени.",
     explanation: "Работу делят на время её выполнения: P = A/t.",
   },
   {
     id: "ohm-current",
+    layout: "fraction",
     prompt: "Собери закон Ома для силы тока",
     target: "I",
     quantities: [{ symbol: "U", name: "напряжение" }, { symbol: "R", name: "сопротивление" }, { symbol: "q", name: "заряд" }],
-    pieces: ["U", "÷", "R", "q", "·"],
-    answers: [["U", "÷", "R"]],
+    pieces: ["U", "R", "q"],
+    numerator: ["U"],
+    denominator: ["R"],
     hint: "При том же напряжении большее сопротивление уменьшает силу тока.",
     explanation: "Для участка цепи I = U/R.",
   },
   {
     id: "heating",
+    layout: "linear",
     prompt: "Собери формулу количества теплоты при нагревании",
     target: "Q",
     quantities: [{ symbol: "c", name: "удельная теплоёмкость" }, { symbol: "m", name: "масса" }, { symbol: "ΔT", name: "изменение температуры" }, { symbol: "λ", name: "удельная теплота плавления" }],
@@ -223,6 +260,7 @@ export const formulaBuilderTasks: FormulaBuilderTask[] = [
   },
   {
     id: "melting",
+    layout: "linear",
     prompt: "Собери формулу количества теплоты при плавлении",
     target: "Q",
     quantities: [{ symbol: "λ", name: "удельная теплота плавления" }, { symbol: "m", name: "масса" }, { symbol: "c", name: "удельная теплоёмкость" }],
@@ -233,6 +271,7 @@ export const formulaBuilderTasks: FormulaBuilderTask[] = [
   },
   {
     id: "hooke",
+    layout: "linear",
     prompt: "Собери формулу модуля силы упругости",
     target: "Fупр",
     quantities: [{ symbol: "k", name: "жёсткость" }, { symbol: "Δl", name: "удлинение" }, { symbol: "m", name: "масса" }],
@@ -243,12 +282,40 @@ export const formulaBuilderTasks: FormulaBuilderTask[] = [
   },
   {
     id: "newton-acceleration",
+    layout: "fraction",
     prompt: "Вырази ускорение из второго закона Ньютона",
     target: "a",
     quantities: [{ symbol: "Fрез", name: "равнодействующая" }, { symbol: "m", name: "масса" }, { symbol: "v", name: "скорость" }],
-    pieces: ["Fрез", "÷", "m", "v", "·"],
-    answers: [["Fрез", "÷", "m"]],
+    pieces: ["Fрез", "m", "v"],
+    numerator: ["Fрез"],
+    denominator: ["m"],
     hint: "При одной и той же силе тело большей массы получает меньшее ускорение.",
     explanation: "Из Fрез = ma получаем a = Fрез/m.",
+  },
+  {
+    id: "coulomb",
+    layout: "prefixed-fraction",
+    prompt: "Собери закон Кулона для модуля силы взаимодействия точечных зарядов",
+    target: "F",
+    prefix: "k",
+    quantities: [{ symbol: "|q₁|, |q₂|", name: "модули зарядов" }, { symbol: "r", name: "расстояние между зарядами" }, { symbol: "k", name: "коэффициент пропорциональности" }],
+    pieces: ["|q₁|", "|q₂|", "r²", "r"],
+    numerator: ["|q₁|", "|q₂|"],
+    denominator: ["r²"],
+    hint: "Заряды в числителе усиливают взаимодействие, а расстояние в знаменателе ослабляет его — причём в квадрате.",
+    explanation: "Сила прямо пропорциональна произведению модулей зарядов и обратно пропорциональна квадрату расстояния: F = k·|q₁||q₂|/r².",
+  },
+  {
+    id: "gravitation",
+    layout: "prefixed-fraction",
+    prompt: "Собери закон всемирного тяготения",
+    target: "F",
+    prefix: "G",
+    quantities: [{ symbol: "m₁, m₂", name: "массы тел" }, { symbol: "r", name: "расстояние между центрами" }, { symbol: "G", name: "гравитационная постоянная" }],
+    pieces: ["m₁", "m₂", "r²", "r"],
+    numerator: ["m₁", "m₂"],
+    denominator: ["r²"],
+    hint: "Тела притягиваются сильнее при больших массах и слабее при большем расстоянии — убывание идёт с квадратом расстояния.",
+    explanation: "Сила притяжения пропорциональна произведению масс и обратно пропорциональна квадрату расстояния: F = G·m₁m₂/r².",
   },
 ];

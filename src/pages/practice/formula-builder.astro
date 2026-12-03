@@ -5,27 +5,29 @@ import { formulaBuilderTasks } from "../../data/games";
 const base = import.meta.env.BASE_URL.replace(/\/?$/, "/");
 ---
 
-<BaseLayout title="Редактор формул — Физика" description="Интерактивный конструктор основных физических формул для ОГЭ.">
+<BaseLayout title="Конструктор формул — Физика" description="Интерактивный конструктор основных физических формул для ОГЭ: дробная черта, константы и законы.">
   <SiteHeader active="practice" />
   <main class="game-page page-shell formula-builder" data-formula-root>
-    <div class="breadcrumbs"><a href={base + "practice/"}>Задачи</a><span>/</span><span>Редактор формул</span></div>
+    <div class="breadcrumbs"><a href={base + "practice/"}>Задачи</a><span>/</span><span>Конструктор формул</span></div>
 
     <section class="game-intro" data-formula-intro>
       <div>
         <p class="eyebrow">Тренажёр · формулы как конструктор</p>
-        <h1>Редактор формул</h1>
-        <p>Собери запрашиваемую формулу из физических величин и знаков действий. Здесь важно не вспоминать картинку формулы, а понимать, как связаны величины.</p>
+        <h1>Конструктор формул</h1>
+        <p>Собери запрашиваемую формулу из физических величин. Дробная черта уже нарисована: нужно решить, что стоит в числителе, а что — в знаменателе.</p>
         <ul>
           <li><span>01</span> Прочитай, какую величину нужно найти</li>
-          <li><span>02</span> Нажимай на детали в нужном порядке</li>
-          <li><span>03</span> Нажми на деталь в строке, чтобы вернуть её</li>
+          <li><span>02</span> Выбери место в формуле и нажимай на детали</li>
+          <li><span>03</span> Нажми на деталь в формуле, чтобы вернуть её</li>
         </ul>
         <button class="primary-button game-start" type="button" data-formula-start>Начать сборку <span>→</span></button>
       </div>
       <div class="intro-demo formula-demo" aria-hidden="true">
         <div class="match-demo-title">Собери выражение</div>
-        <div class="formula-demo-target">v = <span>s</span> <i>÷</i> <span>t</span></div>
-        <div class="formula-demo-pieces"><span>s</span><span>m</span><span>÷</span><span>t</span></div>
+        <div class="formula-demo-target">v =
+          <div class="formula-fraction demo-fraction"><span>s</span><i class="formula-bar"></i><span>t</span></div>
+        </div>
+        <div class="formula-demo-pieces"><span>s</span><span>m</span><span>t</span></div>
         <div class="demo-streak">формула собрана ✓</div>
       </div>
     </section>
@@ -46,10 +48,9 @@ const base = import.meta.env.BASE_URL.replace(/\/?$/, "/");
         <div class="formula-workbench" aria-label="Собираемая формула">
           <strong data-formula-target></strong>
           <span class="formula-equals">=</span>
-          <div class="formula-answer-zone" data-formula-answer>
-            <span class="formula-placeholder">выбери детали ниже</span>
-          </div>
+          <div class="formula-expression" data-formula-expression></div>
         </div>
+        <p class="formula-zone-note" data-formula-zone-note hidden>Нажми на числитель или знаменатель, затем — на деталь.</p>
 
         <div class="formula-palette" data-formula-palette aria-label="Детали формулы"></div>
         <div class="formula-feedback" data-formula-feedback hidden></div>
@@ -89,26 +90,52 @@ const base = import.meta.env.BASE_URL.replace(/\/?$/, "/");
   const promptNode = root?.querySelector("[data-formula-prompt]");
   const quantitiesNode = root?.querySelector("[data-formula-quantities]");
   const targetNode = root?.querySelector("[data-formula-target]");
-  const answerNode = root?.querySelector("[data-formula-answer]");
+  const expressionNode = root?.querySelector("[data-formula-expression]");
+  const zoneNoteNode = root?.querySelector("[data-formula-zone-note]");
   const paletteNode = root?.querySelector("[data-formula-palette]");
   const feedbackNode = root?.querySelector("[data-formula-feedback]");
   const checkButton = root?.querySelector("[data-formula-check]");
   const nextButton = root?.querySelector("[data-formula-next]");
   const unknownButton = root?.querySelector("[data-formula-unknown]");
   const storageKey = "physics-formula-builder-mistakes";
+  const sessionSeed = Math.floor(Math.random() * 2 ** 31);
   let tasks = [];
   let currentIndex = 0;
   let availablePieces = [];
-  let selectedPieces = [];
+  // Детали, выбранные в зонах формулы: ключ зоны → индексы деталей в availablePieces.
+  let zones = {};
+  let activeZone = "main";
   let score = 0;
   let totalAttempts = 0;
   let taskAttempts = 0;
   let locked = false;
   let mistakes = [];
   let roundReported = false;
-  const reportAnswer = (task, correct) => {
+  let taskStartedAt = 0;
+  let hintShown = false;
+
+  const reportAnswer = (task, correct, extra = {}) => {
+    const sessionId = "formula-builder:" + sessionSeed.toString(36);
     window.dispatchEvent(new CustomEvent("physics:answer", {
-      detail: { source: "formula-builder", questionId: "formula-builder:" + task.id, skill: "Сборка формул", correct },
+      detail: {
+        source: "formula-builder",
+        questionId: "formula-builder:" + task.id,
+        skill: "Сборка формул",
+        correct,
+        revision: 1,
+        instanceId: "base",
+        seed: sessionSeed,
+        sessionId,
+        context: "trainer",
+        response: { answer: assembledText() },
+        score: correct ? 1 : 0,
+        maxScore: 1,
+        hintsUsed: hintShown ? 1 : 0,
+        timedOut: false,
+        skipped: Boolean(extra.skipped),
+        durationMs: Math.max(0, Math.round(performance.now() - taskStartedAt)),
+        attemptNo: Math.max(1, taskAttempts),
+      },
     }));
   };
 
@@ -133,7 +160,29 @@ const base = import.meta.env.BASE_URL.replace(/\/?$/, "/");
     ];
   };
   const currentTask = () => tasks[currentIndex];
-  const answerText = (task) => task.target + " = " + task.answers[0].join(" ");
+  const zoneKeys = (task) => task.layout === "linear" ? ["main"] : ["num", "den"];
+  const zonePieces = (key) => (zones[key] || []).map((pieceIndex) => availablePieces[pieceIndex]);
+  const selectedCount = () => Object.values(zones).reduce((sum, list) => sum + list.length, 0);
+  const isUsed = (index) => Object.values(zones).some((list) => list.includes(index));
+
+  const fractionText = (task) => {
+    const top = task.numerator.join("·");
+    const bottom = task.denominator.join("·");
+    return (task.prefix ? task.prefix + "·" : "") + top + "/" + bottom;
+  };
+  const answerText = (task) => task.layout === "linear"
+    ? task.target + " = " + task.answers[0].join(" ")
+    : task.target + " = " + fractionText(task);
+  const assembledText = () => {
+    const task = currentTask();
+    if (!task) return "";
+    if (task.layout === "linear") return zonePieces("main").join(" ");
+    const top = zonePieces("num").join("·");
+    const bottom = zonePieces("den").join("·");
+    return (task.prefix ? task.prefix + "·" : "") + top + "/" + bottom;
+  };
+  const sameMultiset = (a, b) => a.length === b.length && [...a].sort().every((piece, index) => piece === [...b].sort()[index]);
+
   const rememberMistake = (task) => {
     const memory = readMemory();
     memory[task.id] = { count: (memory[task.id]?.count || 0) + 1, updatedAt: new Date().toISOString() };
@@ -149,35 +198,54 @@ const base = import.meta.env.BASE_URL.replace(/\/?$/, "/");
     feedbackNode.className = "formula-feedback " + state;
     feedbackNode.innerHTML = "<strong>" + heading + "</strong><p>" + text + "</p>";
   };
+
+  const zoneMarkup = (key, label) => {
+    const pieces = zones[key] || [];
+    const content = pieces.length
+      ? pieces.map((pieceIndex, position) => '<button class="formula-answer-piece" type="button" data-zone-key="' + key + '" data-answer-position="' + position +
+        '" aria-label="Вернуть деталь ' + availablePieces[pieceIndex] + '">' + availablePieces[pieceIndex] + '</button>').join("")
+      : '<span class="formula-placeholder">' + label + '</span>';
+    return '<div class="formula-answer-zone' + (activeZone === key && zoneKeys(currentTask()).length > 1 ? ' is-active' : '') +
+      '" data-zone="' + key + '" role="group" aria-label="' + label + '">' + content + '</div>';
+  };
+
+  const renderExpression = () => {
+    const task = currentTask();
+    if (!task || !expressionNode) return;
+    if (task.layout === "linear") {
+      expressionNode.innerHTML = zoneMarkup("main", "выбери детали ниже");
+    } else {
+      const prefix = task.layout === "prefixed-fraction" && task.prefix
+        ? '<span class="formula-prefix">' + task.prefix + '</span>'
+        : "";
+      expressionNode.innerHTML = prefix +
+        '<div class="formula-fraction">' + zoneMarkup("num", "числитель") + '<i class="formula-bar" aria-hidden="true"></i>' + zoneMarkup("den", "знаменатель") + '</div>';
+    }
+    expressionNode.classList.toggle("is-fraction", task.layout !== "linear");
+    if (zoneNoteNode) zoneNoteNode.hidden = task.layout === "linear";
+  };
+
   const renderPieces = () => {
     const task = currentTask();
-    if (!task || !paletteNode || !answerNode) return;
+    if (!task || !paletteNode) return;
     paletteNode.innerHTML = availablePieces.map((piece, index) =>
-      '<button class="formula-piece' + (selectedPieces.includes(index) ? ' is-used' : '') +
+      '<button class="formula-piece' + (isUsed(index) ? ' is-used' : '') +
       '" type="button" data-piece-index="' + index + '">' + piece + '</button>').join("");
-    answerNode.innerHTML = selectedPieces.length
-      ? selectedPieces.map((pieceIndex, position) => '<button class="formula-answer-piece" type="button" data-answer-position="' + position +
-        '" aria-label="Вернуть деталь ' + availablePieces[pieceIndex] + '">' + availablePieces[pieceIndex] + '</button>').join("")
-      : '<span class="formula-placeholder">выбери детали ниже</span>';
-    paletteNode.querySelectorAll("[data-piece-index]").forEach((button) => button.addEventListener("click", () => {
-      if (locked) return;
-      selectedPieces.push(Number(button.dataset.pieceIndex));
-      renderPieces();
-    }));
-    answerNode.querySelectorAll("[data-answer-position]").forEach((button) => button.addEventListener("click", () => {
-      if (locked) return;
-      selectedPieces.splice(Number(button.dataset.answerPosition), 1);
-      renderPieces();
-    }));
+    renderExpression();
   };
+
   const renderTask = () => {
     const task = currentTask();
     if (!task) return finishGame();
     availablePieces = mixPieces(task.pieces);
-    selectedPieces = [];
+    zones = {};
+    zoneKeys(task).forEach((key) => { zones[key] = []; });
+    activeZone = zoneKeys(task)[0];
     taskAttempts = 0;
+    hintShown = false;
+    taskStartedAt = performance.now();
     locked = false;
-    answerNode?.classList.remove("is-correct", "is-wrong");
+    expressionNode?.classList.remove("is-correct", "is-wrong");
     if (numberNode) numberNode.textContent = (currentIndex + 1) + "/" + tasks.length;
     if (scoreNode) scoreNode.textContent = String(score);
     if (attemptsNode) attemptsNode.textContent = String(totalAttempts);
@@ -193,15 +261,18 @@ const base = import.meta.env.BASE_URL.replace(/\/?$/, "/");
     if (nextButton) nextButton.hidden = true;
     renderPieces();
   };
-  const assembledAnswer = () => {
-    return selectedPieces.map((pieceIndex) => availablePieces[pieceIndex]);
+
+  const isCorrect = (task) => {
+    if (task.layout === "linear") {
+      const answer = zonePieces("main");
+      return task.answers.some((variant) => variant.length === answer.length && variant.every((piece, index) => piece === answer[index]));
+    }
+    return sameMultiset(zonePieces("num"), task.numerator) && sameMultiset(zonePieces("den"), task.denominator);
   };
-  const isCorrect = (task, answer) => task.answers.some((variant) =>
-    variant.length === answer.length && variant.every((piece, index) => piece === answer[index]));
   const revealTask = (task, heading) => {
     locked = true;
     recordMistake(task);
-    reportAnswer(task, false);
+    reportAnswer(task, false, { skipped: taskAttempts === 0 });
     setFeedback("is-revealed", heading, "Правильная сборка: " + answerText(task) + ". " + task.explanation);
     if (checkButton) checkButton.hidden = true;
     if (unknownButton) unknownButton.hidden = true;
@@ -210,14 +281,14 @@ const base = import.meta.env.BASE_URL.replace(/\/?$/, "/");
   const checkAnswer = () => {
     const task = currentTask();
     if (!task || locked) return;
-    if (!selectedPieces.length) {
+    if (!selectedCount()) {
       setFeedback("is-hint", "Формула пока пустая", "Выбери хотя бы одну деталь из набора ниже.");
       return;
     }
     totalAttempts += 1;
     taskAttempts += 1;
     if (attemptsNode) attemptsNode.textContent = String(totalAttempts);
-    if (isCorrect(task, assembledAnswer())) {
+    if (isCorrect(task)) {
       score += 1;
       locked = true;
       reportAnswer(task, true);
@@ -226,11 +297,11 @@ const base = import.meta.env.BASE_URL.replace(/\/?$/, "/");
       if (checkButton) checkButton.hidden = true;
       if (unknownButton) unknownButton.hidden = true;
       if (nextButton) nextButton.hidden = false;
-      answerNode?.classList.add("is-correct");
+      expressionNode?.classList.add("is-correct");
       return;
     }
-    answerNode?.classList.add("is-wrong");
-    window.setTimeout(() => answerNode?.classList.remove("is-wrong"), 380);
+    expressionNode?.classList.add("is-wrong");
+    window.setTimeout(() => expressionNode?.classList.remove("is-wrong"), 380);
     recordMistake(task);
     if (taskAttempts >= 2) {
       locked = true;
@@ -239,7 +310,10 @@ const base = import.meta.env.BASE_URL.replace(/\/?$/, "/");
       if (checkButton) checkButton.hidden = true;
       if (unknownButton) unknownButton.hidden = true;
       if (nextButton) nextButton.hidden = false;
-    } else setFeedback("is-hint", "Пока не совпало", task.hint + " Можно переставить или вернуть детали и проверить ещё раз.");
+    } else {
+      hintShown = true;
+      setFeedback("is-hint", "Пока не совпало", task.hint + " Можно переставить или вернуть детали и проверить ещё раз.");
+    }
   };
   function finishGame() {
     if (!roundReported) {
@@ -265,7 +339,7 @@ const base = import.meta.env.BASE_URL.replace(/\/?$/, "/");
       : '<div class="perfect-round">Все формулы собраны без подсказок.</div>';
   }
   const nextTask = () => {
-    answerNode?.classList.remove("is-correct", "is-wrong");
+    expressionNode?.classList.remove("is-correct", "is-wrong");
     currentIndex += 1;
     renderTask();
   };
@@ -274,7 +348,7 @@ const base = import.meta.env.BASE_URL.replace(/\/?$/, "/");
     tasks = orderedTasks();
     currentIndex = 0;
     availablePieces = [];
-    selectedPieces = [];
+    zones = {};
     score = 0;
     totalAttempts = 0;
     mistakes = [];
@@ -284,11 +358,35 @@ const base = import.meta.env.BASE_URL.replace(/\/?$/, "/");
     renderTask();
   };
 
+  paletteNode?.addEventListener("click", (event) => {
+    const button = event.target.closest("[data-piece-index]");
+    if (!button || locked) return;
+    const index = Number(button.dataset.pieceIndex);
+    if (isUsed(index)) return;
+    zones[activeZone].push(index);
+    renderPieces();
+  });
+  expressionNode?.addEventListener("click", (event) => {
+    if (locked) return;
+    const piece = event.target.closest("[data-answer-position]");
+    if (piece) {
+      const key = piece.dataset.zoneKey;
+      zones[key].splice(Number(piece.dataset.answerPosition), 1);
+      activeZone = key;
+      renderPieces();
+      return;
+    }
+    const zone = event.target.closest("[data-zone]");
+    if (zone && zones[zone.dataset.zone]) {
+      activeZone = zone.dataset.zone;
+      renderExpression();
+    }
+  });
   root?.querySelector("[data-formula-start]")?.addEventListener("click", startGame);
   root?.querySelector("[data-formula-restart]")?.addEventListener("click", startGame);
   root?.querySelector("[data-formula-clear]")?.addEventListener("click", () => {
     if (locked) return;
-    selectedPieces = [];
+    Object.keys(zones).forEach((key) => { zones[key] = []; });
     renderPieces();
   });
   checkButton?.addEventListener("click", checkAnswer);

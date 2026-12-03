@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 import { graphNodes } from "../../data/intensiveGraph.ts";
-import { questionBank, questionById } from "../../data/questionBank.ts";
+import { questionBank, questionById, singleQuestions } from "../../data/questionBank.ts";
 import { STREAK_FREEZE_PRICE } from "../../data/avatarCatalog.ts";
 import { generateFiveMinute } from "./dailyGenerator.ts";
 import { addDays, dateKey, daysBetween, isoWeekKey } from "./dates.ts";
@@ -320,7 +320,9 @@ test("у каждого узла есть достаточно вопросов 
   for (const question of questionBank) {
     assert.ok(!ids.has(question.id), `дубликат вопроса ${question.id}`);
     ids.add(question.id);
-    assert.ok(question.answer >= 0 && question.answer < question.options.length, `ответ вне диапазона: ${question.id}`);
+    if (question.kind === "single") {
+      assert.ok(question.answer >= 0 && question.answer < question.options.length, `ответ вне диапазона: ${question.id}`);
+    }
     assert.equal(questionById.get(question.id), question);
   }
   for (const node of graphNodes) {
@@ -341,7 +343,7 @@ test("ссылки узлов ведут на существующие темы 
 
 test("генератор «Пятиминутки»: 5 уникальных вопросов, детерминирован в рамках дня", () => {
   const state = createInitialState(day("2026-11-28"));
-  const bank = questionBank.filter((question) => !question.visual);
+  const bank = singleQuestions.filter((question) => !question.visual);
   const statuses = computeNodeStatuses(state.progress, true, day("2026-11-28"));
   const input = { bank, state, now: day("2026-11-28"), currentNodes: currentNodeIds(statuses) };
   const first = generateFiveMinute(input);
@@ -354,9 +356,9 @@ test("генератор «Пятиминутки»: 5 уникальных во
 
 test("генератор учитывает слабые навыки и ограничение доступных узлов", () => {
   let state = createInitialState(day("2026-11-28"));
-  const weak = questionBank.find((question) => question.node === "basics" && !question.visual)!;
+  const weak = singleQuestions.find((question) => question.node === "basics" && !question.visual)!;
   state = recordAnswer(state, { source: "t", questionId: weak.id, skill: weak.skill, correct: false }, day("2026-11-28")).state;
-  const bank = questionBank.filter((question) => !question.visual);
+  const bank = singleQuestions.filter((question) => !question.visual);
   const ids = generateFiveMinute({ bank, state, now: day("2026-11-29"), currentNodes: ["math"], allowedNodes: ["math", "si", "basics"] });
   assert.ok(ids.includes(weak.id) || ids.some((id) => questionById.get(id)?.skill === weak.skill), "слабый навык должен вернуться");
   for (const id of ids) assert.ok(["math", "si", "basics"].includes(questionById.get(id)!.node));

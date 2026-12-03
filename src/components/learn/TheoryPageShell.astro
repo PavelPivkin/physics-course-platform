@@ -3,6 +3,7 @@ import BaseLayout from "../../layouts/BaseLayout.astro";
 import SiteHeader from "../SiteHeader.astro";
 import { entityLinks, type Topic } from "../../data/catalog";
 import { curriculumModules } from "../../data/ogeModules";
+import { testForTopic } from "../../data/tests";
 
 interface Props {
   topic: Topic;
@@ -11,6 +12,7 @@ interface Props {
 
 const { topic, sectionTitles } = Astro.props;
 const base = import.meta.env.BASE_URL.replace(/\/?$/, "/");
+const topicTest = testForTopic(topic.slug);
 const module = curriculumModules.find((item) => item.theoryHref === `learn/${topic.slug}/`);
 ---
 
@@ -49,6 +51,13 @@ const module = curriculumModules.find((item) => item.theoryHref === `learn/${top
       </section>
     )}
 
+    {topicTest && (
+      <aside class="topic-test-banner page-shell" aria-label="Входная проверка">
+        <p><strong>Уже знакомы с темой?</strong> Необязательная входная проверка покажет, что стоит читать внимательнее.</p>
+        <a class="secondary-button" href={`${base}practice/test/${topicTest.id}/`}>Пройти тест «{topicTest.title}» <span>→</span></a>
+      </aside>
+    )}
+
     <section class="theory-layout page-shell">
       <aside class="topic-aside">
         <p>В этой теме</p>
@@ -70,6 +79,17 @@ const module = curriculumModules.find((item) => item.theoryHref === `learn/${top
         <slot />
       </article>
     </section>
+
+    {topicTest && (
+      <section class="topic-test-end page-shell" aria-labelledby="topic-test-heading">
+        <div>
+          <p class="eyebrow">Закрепление</p>
+          <h2 id="topic-test-heading">Тематический тест</h2>
+          <p>{topicTest.description}</p>
+        </div>
+        <a class="primary-button" href={`${base}practice/test/${topicTest.id}/`}>Проверить себя <span>→</span></a>
+      </section>
+    )}
 
     <section class="connections-section page-shell">
       <div class="section-heading">

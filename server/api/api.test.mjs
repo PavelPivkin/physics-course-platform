@@ -1,7 +1,7 @@
 import "./tz.mjs";
 import assert from "node:assert/strict";
 import test from "node:test";
-import { questionBank } from "../../src/data/questionBank.ts";
+import { questionBank, questionById } from "../../src/data/questionBank.ts";
 import { createInitialState } from "../../src/lib/gamification/economy.ts";
 import { buildApp } from "./app.mjs";
 import { configuredBots, friendLinks, linkMessengerLinks, loginLinks, parseMaxUpdate, parseTelegramUpdate, sendBotMessage } from "./bots.mjs";
@@ -180,6 +180,48 @@ test("сервер сам проверяет ответ по банку, есл�
   assert.equal(cheat.state.progress.totalImpulse, 0);
   const honest = applyGameEvent(state, { type: "answer", payload: { questionId: question.id, answerIndex: question.answer, source: "t" } }, day("2026-11-28"), options);
   assert.equal(honest.state.progress.totalImpulse, 10);
+});
+
+test("сервер проверяет ответы number, multi и cloze и пишет метаданные попытки", () => {
+  const state = createInitialState(day("2026-11-28"));
+  const answer = (payload) => applyGameEvent(state, { type: "answer", payload: { source: "test-friction", ...payload } }, day("2026-11-28"), options);
+
+  const number = answer({ questionId: "n-friction-1", instanceId: "v1", response: "12 Н", correct: false, seed: 7, sessionId: "s", context: "test", durationMs: 4500, hintsUsed: 1 });
+  assert.equal(number.attempts[0].correct, true, "вариант v1: 0,3·40 = 12");
+  assert.equal(number.attempts[0].verified, true);
+  assert.equal(number.attempts[0].instanceId, "v1");
+  assert.equal(number.attempts[0].graderVersion, "grading-1");
+  assert.equal(number.attempts[0].durationMs, 4500);
+  assert.equal(number.attempts[0].hintsUsed, 1);
+  assert.equal(number.attempts[0].seed, 7);
+  assert.equal(answer({ questionId: "n-friction-1", response: "12", correct: true }).attempts[0].correct, false, "базовый вариант требует 20");
+
+  const multi = questionById.get("m-friction-1");
+  const correctIds = multi.answers.map((index) => `o${index + 1}`);
+  const partial = answer({ questionId: multi.id, response: correctIds.slice(0, 1) });
+  assert.equal(partial.attempts[0].correct, false);
+  assert.equal(partial.attempts[0].score, 1);
+  assert.equal(partial.attempts[0].maxScore, multi.answers.length);
+  assert.equal(answer({ questionId: multi.id, response: correctIds }).attempts[0].correct, true);
+
+  const cloze = questionById.get("c-friction-1");
+  const right = Object.fromEntries(cloze.blanks.map((blank) => [blank.id, blank.correct]));
+  assert.equal(answer({ questionId: cloze.id, response: right }).attempts[0].correct, true);
+  assert.equal(answer({ questionId: cloze.id, response: {} }).attempts[0].maxScore, cloze.blanks.length);
+});
+
+test("сервер: пропуск и таймаут не засчитываются, неизвестный вариант отвергается, ответ ограничивается по размеру", () => {
+  const state = createInitialState(day("2026-11-28"));
+  const answer = (payload) => applyGameEvent(state, { type: "answer", payload: { source: "t", ...payload } }, day("2026-11-28"), options);
+  assert.equal(answer({ questionId: "n-friction-1", response: "20", skipped: true, correct: true }).attempts[0].correct, false);
+  assert.equal(answer({ questionId: "n-friction-1", response: "20", timedOut: true, correct: true }).attempts[0].timedOut, true);
+  assert.ok(answer({ questionId: "n-friction-1", instanceId: "nope", response: "20" }).rejected);
+
+  const long = answer({ questionId: "formula-builder:speed", skill: "Сборка формул", response: "x".repeat(5000), correct: true, durationMs: 1e12, hintsUsed: 99 });
+  assert.equal(long.attempts[0].response.length, 200);
+  assert.equal(long.attempts[0].durationMs, 3_600_000);
+  assert.equal(long.attempts[0].hintsUsed, 20);
+  assert.equal(long.attempts[0].verified, false, "вопрос вне банка проверить нельзя, остаётся клиентский флаг");
 });
 
 test("сервер отвергает неизвестные события, закрытые узлы и неверный размер зачёта", () => {

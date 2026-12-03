@@ -1,4 +1,4 @@
-import { questionBank, questionById } from "../../src/data/questionBank.ts";
+import { singleById, singleQuestions } from "../../src/data/questionBank.ts";
 import { addDays, dateKey, isoWeekKey } from "../../src/lib/gamification/dates.ts";
 import { createInitialState, grantLumens, mergeGuestIntoAccount, normalizeState } from "../../src/lib/gamification/economy.ts";
 import { withTransaction } from "./db.mjs";
@@ -27,7 +27,7 @@ const FRIEND_LIMIT = 100;
 function assertChannel(channel) {
   if (!Object.hasOwn(PROVIDER_COLUMN, channel)) throw new ApiError(400, "Неизвестный мессенджер");
 }
-const DUEL_POOL = questionBank.filter((question) => !question.visual);
+const DUEL_POOL = singleQuestions.filter((question) => !question.visual);
 
 export class ApiError extends Error {
   constructor(status, message) {
@@ -430,8 +430,26 @@ export async function processEvents(pool, config, userId, events, now = new Date
       }
       for (const attempt of outcome.attempts) {
         await client.query(
-          "INSERT INTO skill_attempts (user_id, question_id, skill, source, correct, verified) VALUES ($1, $2, $3, $4, $5, $6)",
-          [userId, attempt.questionId, attempt.skill, attempt.source, attempt.correct, attempt.verified],
+          `INSERT INTO skill_attempts (
+             user_id, question_id, skill, source, correct, verified,
+             question_revision, instance_id, seed, session_id, context, response,
+             score, max_score, first_try, hints_used, timed_out, skipped,
+             duration_ms, time_limit_sec, grader_version
+           ) VALUES (
+             $1::uuid, $2::text, $3, $4, $5, $6,
+             $7, $8, $9, $10, $11, $12::jsonb,
+             $13, $14,
+             NOT EXISTS (SELECT 1 FROM skill_attempts WHERE user_id = $1::uuid AND question_id = $2::text),
+             $15, $16, $17, $18, $19, $20
+           )`,
+          [
+            userId, attempt.questionId, attempt.skill, attempt.source, attempt.correct, attempt.verified,
+            attempt.revision ?? 1, attempt.instanceId ?? "base", attempt.seed ?? null, attempt.sessionId ?? null,
+            attempt.context ?? null, attempt.response === null || attempt.response === undefined ? null : JSON.stringify(attempt.response),
+            attempt.score ?? (attempt.correct ? 1 : 0), attempt.maxScore ?? 1,
+            attempt.hintsUsed ?? 0, Boolean(attempt.timedOut), Boolean(attempt.skipped),
+            attempt.durationMs ?? null, attempt.timeLimitSec ?? null, attempt.graderVersion ?? null,
+          ],
         );
       }
       state = outcome.state;
@@ -500,7 +518,7 @@ export async function listFriends(pool, userId, now = new Date()) {
 
 function publicQuestions(ids) {
   return ids.map((id) => {
-    const question = questionById.get(id);
+    const question = singleById.get(id);
     return question ? { id, skill: question.skill, prompt: question.prompt, formula: question.formula ?? null, options: question.options } : { id };
   });
 }
@@ -575,7 +593,7 @@ export async function submitDuel(pool, userId, duelId, answers, now = new Date()
     if (duel.status !== "open" || new Date(duel.expires_at) < now) throw new ApiError(409, "Дуэль завершена или просрочена");
     if (duel[`${side}_correct`] != null) throw new ApiError(409, "Ответы уже отправлены");
 
-    const score = scoreDuelAnswers(duel.question_ids, answers, questionById);
+    const score = scoreDuelAnswers(duel.question_ids, answers, singleById);
     await client.query(`UPDATE duels SET ${side}_correct = $2, ${side}_ms = $3 WHERE id = $1`, [duelId, score.correct, score.ms]);
 
     const fresh = { ...duel, [`${side}Correct`]: score.correct, [`${side}Ms`]: score.ms };

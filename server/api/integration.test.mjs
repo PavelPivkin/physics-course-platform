@@ -306,3 +306,56 @@ test("привязка второго мессенджера, выбор кан�
   assert.equal((await call(anna, "GET", `/api/me/link/${stale.token}`)).body.status, "expired");
   assert.ok(sent.some((item) => /устарела/.test(item.text)));
 });
+
+test("журнал попыток: сервер сам проверяет ответы разных типов и пишет аналитику", { skip }, async (t) => {
+  const { pool, login, call } = await createHarness(t);
+  const user = await login("telegram", 3003, "Вера");
+  const me = (await call(user, "GET", "/api/me")).body;
+  const question = questionBank.find((item) => item.kind === "single");
+  const legacy = { id: "evt-1", type: "answer", payload: { source: "t", questionId: question.id, answerIndex: question.answer } };
+  assert.equal((await call(user, "POST", "/api/events", { events: [legacy] })).body.results[0].status, "applied");
+
+  /* --- Журнал попыток: вариант, ответ, время, повторные попытки --- */
+  const numeric = questionById.get("n-si-1");
+  assert.equal(numeric.kind, "number");
+  const numberEvent = (id, response, extra = {}) => ({
+    id,
+    type: "answer",
+    payload: {
+      source: "test-math-si", questionId: numeric.id, instanceId: "v1", response, correct: false, seed: 4242,
+      sessionId: "s-1", context: "test", durationMs: 8123, hintsUsed: 1, timeLimitSec: 120, ...extra,
+    },
+  });
+  const graded = await call(user, "POST", "/api/events", { events: [
+    numberEvent("evt-n1", "15 м/с"),
+    numberEvent("evt-n2", "14"),
+    numberEvent("evt-n3", "", { skipped: true, correct: true }),
+    { id: "evt-n4", type: "answer", payload: { source: "t", questionId: numeric.id, instanceId: "nope", response: "20" } },
+  ] });
+  assert.deepEqual(graded.body.results.map((item) => item.status), ["applied", "applied", "applied", "rejected"]);
+  const { rows: attempts } = await pool.query(
+    `SELECT question_id, instance_id, correct, verified, response, score, max_score, first_try, hints_used, skipped, timed_out,
+            duration_ms, time_limit_sec, seed, session_id, context, grader_version, question_revision
+       FROM skill_attempts WHERE user_id = $1 ORDER BY id`,
+    [me.id],
+  );
+  assert.equal(attempts.length, 4, "legacy answerIndex + три попытки числового вопроса");
+  assert.equal(attempts[0].first_try, true);
+  assert.equal(attempts[0].instance_id, "base");
+  assert.equal(attempts[0].grader_version, "grading-1");
+  const [firstTry, secondTry, skippedTry] = attempts.slice(1);
+  assert.equal(firstTry.correct, true, "сервер сам проверил число с единицей");
+  assert.equal(firstTry.first_try, true);
+  assert.equal(firstTry.instance_id, "v1");
+  assert.equal(firstTry.response, "15 м/с");
+  assert.equal(firstTry.hints_used, 1);
+  assert.equal(firstTry.duration_ms, 8123);
+  assert.equal(Number(firstTry.seed), 4242);
+  assert.equal(firstTry.context, "test");
+  assert.equal(firstTry.question_revision, 1);
+  assert.equal(secondTry.correct, false);
+  assert.equal(secondTry.first_try, false, "повторная попытка по тому же вопросу");
+  assert.equal(skippedTry.skipped, true);
+  assert.equal(skippedTry.correct, false, "пропуск не засчитывается, даже если клиент прислал correct");
+
+});

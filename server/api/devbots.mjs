@@ -1,5 +1,5 @@
 import { avatarItems, defaultAvatar } from "../../src/data/avatarCatalog.ts";
-import { questionById } from "../../src/data/questionBank.ts";
+import { singleById as questionById } from "../../src/data/questionBank.ts";
 import { dateKey, isoWeekKey } from "../../src/lib/gamification/dates.ts";
 import { createInitialState, normalizeState } from "../../src/lib/gamification/economy.ts";
 import { withTransaction } from "./db.mjs";

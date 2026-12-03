@@ -24,6 +24,8 @@ export interface GraphNode {
   /** Слаг темы из `catalog.ts` для ссылки на теорию. */
   topicSlug?: string;
   presentationSlug?: string;
+  /** Тематический тест из `tests.ts`: тот же `testId`, что в теории и лекции. */
+  testId?: string;
   trainerHref?: string;
   tasksModule?: string;
 }
@@ -42,14 +44,14 @@ export const graphNodes: GraphNode[] = [
     summary: "Векторы, выражение величины из формулы, степени и стандартный вид числа.",
     skills: ["Сложение векторов", "Выражение формул", "Степени", "Стандартный вид"],
     prerequisites: [], freeTier: true, topicSlug: "math-foundations", presentationSlug: "math-foundations",
-    trainerHref: "practice/foundation/", tasksModule: "math",
+    testId: "math-si", trainerHref: "practice/test/math-si/", tasksModule: "math",
   },
   {
     id: "si", lane: "foundation", kind: "skill", title: "Единицы и СИ", short: "Единицы СИ",
     summary: "Приставки, площади, объёмы, составные единицы и обратные переводы.",
     skills: ["Перевод в СИ", "Площадь и объём", "Обратный перевод"],
     prerequisites: [], freeTier: true, topicSlug: "si-units", presentationSlug: "math-foundations",
-    trainerHref: "practice/foundation/", tasksModule: "si",
+    testId: "math-si", trainerHref: "practice/test/math-si/", tasksModule: "si",
   },
   {
     id: "basics", lane: "foundation", kind: "skill", title: "Общие физические понятия", short: "Понятия",
@@ -74,7 +76,7 @@ export const graphNodes: GraphNode[] = [
     summary: "Виды трения, направление силы и расчёт через реакцию опоры.",
     skills: ["Направление силы", "Трение покоя", "Расчёт трения", "Второй закон Ньютона"],
     prerequisites: ["forces"], freeTier: false, topicSlug: "friction", presentationSlug: "friction",
-    trainerHref: "practice/friction/", tasksModule: "friction",
+    testId: "friction", trainerHref: "practice/test/friction/", tasksModule: "friction",
   },
   {
     id: "boss-mechanics", lane: "mechanics", kind: "boss", title: "Контрольный узел: механика", short: "Босс: механика",
@@ -87,7 +89,7 @@ export const graphNodes: GraphNode[] = [
     summary: "Температура, количество теплоты, фазовые переходы и тепловой баланс.",
     skills: ["Выбор формулы процесса", "График нагревания", "Тепловой баланс", "Сгорание топлива"],
     prerequisites: ["math", "si"], freeTier: false, topicSlug: "thermal-processes", presentationSlug: "thermal-balance",
-    trainerHref: "practice/thermal/", tasksModule: "thermal",
+    testId: "thermal-balance", trainerHref: "practice/test/thermal-balance/", tasksModule: "thermal",
   },
   {
     id: "phase", lane: "thermal", kind: "skill", title: "Пар, влажность, кипение", short: "Пар и кипение",

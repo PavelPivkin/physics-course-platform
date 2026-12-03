@@ -1,5 +1,5 @@
 import { graphNodes, REFRESH_AFTER_DAYS, type GraphNode } from "../../data/intensiveGraph.ts";
-import { questionBank, questionsForNodeIds, type BankQuestion } from "../../data/questionBank.ts";
+import { questionBank, questionsForNodeIds, type QuestionItem } from "../../data/questionBank.ts";
 import type { GraphNodeStatus, ProgressState } from "../../types/gamification.ts";
 import { dateKey, daysBetween } from "./dates.ts";
 
@@ -100,9 +100,9 @@ export function graphSummary(statuses: Record<string, GraphNodeStatus>, nodes: G
 }
 
 /** Берёт вопросы по очереди из каждого узла, чтобы мини-пробник был смешанным. */
-function roundRobin(questions: BankQuestion[], nodeIds: string[], limit: number): BankQuestion[] {
+function roundRobin(questions: QuestionItem[], nodeIds: string[], limit: number): QuestionItem[] {
   const buckets = nodeIds.map((id) => questions.filter((question) => question.node === id));
-  const result: BankQuestion[] = [];
+  const result: QuestionItem[] = [];
   for (let round = 0; result.length < limit; round += 1) {
     let added = false;
     for (const bucket of buckets) {
@@ -117,7 +117,7 @@ function roundRobin(questions: BankQuestion[], nodeIds: string[], limit: number)
 }
 
 /** Вопросы зачёта узла: для навыков — вопросы узла, для боссов — смесь из ветки, для финала — смесь всех веток. */
-export function nodeQuiz(node: GraphNode, nodes: GraphNode[] = graphNodes): BankQuestion[] {
+export function nodeQuiz(node: GraphNode, nodes: GraphNode[] = graphNodes): QuestionItem[] {
   if (node.kind === "skill") {
     return questionsForNodeIds([node.id]).sort((a, b) => a.level - b.level);
   }

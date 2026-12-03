@@ -1,4 +1,4 @@
-import { questionBank } from "../src/data/questionBank.ts";
+import { singleQuestions } from "../src/data/questionBank.ts";
 
 /**
  * Хаб синхронных квиз-комнат. Чистая state-machine: сеть и таймеры передаются снаружи,
@@ -22,7 +22,7 @@ export const QUIZ_LIMITS = {
 
 const CODE_ALPHABET = "ABCDEFGHJKLMNPQRSTUVWXYZ";
 const AVATAR_KEYS = ["headShape", "skinTone", "hairStyle", "hairColor", "eyes", "nose", "mouth", "face", "eyewear", "headwear", "outfit", "background", "frame", "companion", "titleId"];
-const QUIZ_POOL = questionBank.filter((question) => !question.visual);
+const QUIZ_POOL = singleQuestions.filter((question) => !question.visual);
 
 /** Принимаем только известные поля аватара с короткими строками: клиенту нельзя подсунуть произвольные данные. */
 export function sanitizeAvatar(raw) {

@@ -202,3 +202,21 @@
   .presentation-thumbnail strong { font-size: 10px; -webkit-line-clamp: 2; }
   .presentation-notes-panel { max-height: 36svh; padding: 16px; }
 }
+
+/* Слайд с пропусками и ссылка на тест */
+.physics-reveal .slide-cloze { max-width: 1100px; margin: 0 auto; text-align: left; }
+.physics-reveal .cloze-modes { display: flex; gap: 12px; margin-bottom: 28px; }
+.physics-reveal .cloze-modes button, .physics-reveal .cloze-controls button { padding: 10px 18px; border: 1px solid #214485; background: transparent; color: #fff; font: inherit; font-size: 17px; cursor: pointer; }
+.physics-reveal .cloze-modes button[aria-pressed="true"] { border-color: #ff401c; color: #ff401c; }
+.physics-reveal .slide-cloze-text { margin: 0; font-size: 34px; line-height: 1.9; font-weight: 300; }
+.physics-reveal .cloze-blank { display: inline-block; margin: 0 6px; vertical-align: baseline; }
+.physics-reveal .cloze-reveal { min-width: 160px; padding: 2px 14px; border: 0; border-bottom: 2px solid #639bf2; background: rgb(99 155 242 / 8%); color: #639bf2; font: inherit; cursor: pointer; }
+.physics-reveal .cloze-reveal.is-revealed { border-bottom-color: #ff401c; background: rgb(255 64 28 / 10%); color: #fff; }
+.physics-reveal .cloze-pick { max-width: 100%; padding: 4px 10px; border: 1px solid #639bf2; border-radius: 0; background: #0b1e33; color: #fff; font: inherit; font-size: 26px; }
+.physics-reveal .cloze-pick.correct { border-color: #5ec27d; }
+.physics-reveal .cloze-pick.wrong { border-color: #ff401c; }
+.physics-reveal .slide-cloze[data-cloze-mode="presenter"] .cloze-pick, .physics-reveal .slide-cloze[data-cloze-mode="presenter"] [data-cloze-check],
+.physics-reveal .slide-cloze[data-cloze-mode="self"] .cloze-reveal, .physics-reveal .slide-cloze[data-cloze-mode="self"] [data-cloze-next] { display: none; }
+.physics-reveal .cloze-controls { display: flex; gap: 12px; margin-top: 32px; }
+.physics-reveal .cloze-result { min-height: 28px; margin-top: 20px; color: #639bf2; font-size: 20px; }
+.physics-reveal .slide-test-link { margin-top: 24px; }

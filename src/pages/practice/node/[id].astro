@@ -1,6 +1,5 @@
 ---
 import BaseLayout from "../../../layouts/BaseLayout.astro";
-import SiteHeader from "../../../components/SiteHeader.astro";
 import QuestionTrainer from "../../../components/QuestionTrainer.astro";
 import { graphNodes } from "../../../data/intensiveGraph";
 import { nodeQuiz } from "../../../lib/gamification/graph";
@@ -15,20 +14,15 @@ const questions = nodeQuiz(node);
 const prerequisites = node.prerequisites;
 ---
 
-<BaseLayout title={`${node.title} — зачёт узла`} description={node.summary}>
-  <SiteHeader active="intensive" />
-  <main class="trainer-page page-shell" data-node-gate={node.id} data-prerequisites={JSON.stringify(prerequisites)} data-free={String(node.freeTier)}>
-    <div class="breadcrumbs">
-      <a href={`${base}intensive/`}>Карта подготовки</a><span>/</span><span>{node.short}</span>
-    </div>
-
+<BaseLayout title={`${node.title} — зачёт узла`} description={node.summary} gameScreen>
+  <main class="trainer-page game-screen-main" data-node-gate={node.id} data-prerequisites={JSON.stringify(prerequisites)} data-free={String(node.freeTier)}>
     <div class="node-gate-notice" data-gate-notice hidden>
       <strong data-gate-title></strong>
       <p data-gate-text></p>
       <a class="primary-button" href={`${base}intensive/`}>Вернуться к карте <span>→</span></a>
     </div>
 
-    <div data-gate-content>
+    <div class="trainer-gate-content" data-gate-content>
       <QuestionTrainer
         trainerId={`node-${node.id}`}
         nodeId={node.id}
@@ -37,6 +31,9 @@ const prerequisites = node.prerequisites;
         title={node.title}
         description={`${node.summary} Для зачёта нужно набрать не меньше 70% верных ответов.`}
         questions={questions}
+        context="intensive"
+        exitHref={`${base}intensive/`}
+        exitLabel="К карте подготовки"
       />
     </div>
   </main>
