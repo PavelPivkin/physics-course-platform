@@ -6,6 +6,7 @@ import { computeNodeStatuses, currentNodeIds, graphSummary, isNodeStale, nodeQui
 import type { GraphNodeStatus } from "../../types/gamification.ts";
 import { usePlayer, usePlayerStore } from "./usePlayer.ts";
 import { Currency } from "./Currency.tsx";
+import { boardTasksForTopic, boardTaskHref } from "../../data/boardTasks.ts";
 
 const STATUS_LABEL: Record<GraphNodeStatus, string> = {
   locked: "Закрыт",
@@ -123,7 +124,7 @@ export default function IntensiveGraphMap({ base }: { base: string }) {
           <nav className="sheet-links" aria-label="Материалы узла">
             {opened.topicSlug && <a href={href(`learn/${opened.topicSlug}/`)}>Теория <span>→</span></a>}
             {opened.presentationSlug && <a href={href(`presentations/${opened.presentationSlug}/`)}>Слайды <span>→</span></a>}
-            {opened.tasksModule && <a href={href(`tasks/?module=${opened.tasksModule}`)}>Задачи для доски <span>→</span></a>}
+            {opened.topicSlug && boardTasksForTopic(opened.topicSlug).slice(0, 1).map((task) => <a key={task.id} href={href(boardTaskHref(task.id))}>Решить на доске <span>→</span></a>)}
             {opened.testId
               ? <a href={href(`practice/test/${opened.testId}/`)}>Тематический тест <span>→</span></a>
               : opened.trainerHref && <a href={href(opened.trainerHref)}>Тренажёр <span>→</span></a>}

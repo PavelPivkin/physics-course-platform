@@ -27,6 +27,7 @@ import {
   updateSettings,
 } from "./service.mjs";
 import { secretsMatch } from "./tokens.mjs";
+import { createBoard, getBoard, listBoards, updateBoard, listBoardMembers, setBoardAccess } from "./boards.mjs";
 
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
@@ -152,6 +153,14 @@ export function buildApp({ pool, config, send = sendBotMessage, logger = true })
   app.post("/api/state/import", authed, async (request) => importGuestState(pool, request.userId, request.body?.state));
 
   app.post("/api/events", authed, async (request) => processEvents(pool, config, request.userId, request.body?.events));
+
+  /* ----- Сохранённые доски: один владелец, индивидуальные права участников ----- */
+  app.get("/api/boards", authed, async (request) => ({ boards: await listBoards(pool, request.userId) }));
+  app.post("/api/boards", authed, async (request) => createBoard(pool, request.userId, request.body ?? {}));
+  app.get("/api/boards/:id", authed, async (request) => getBoard(pool, request.userId, request.params.id));
+  app.put("/api/boards/:id", { ...authed, bodyLimit: 4 * 1024 * 1024 + 4096 }, async (request) => updateBoard(pool, request.userId, request.params.id, request.body ?? {}));
+  app.get("/api/boards/:id/access", authed, async (request) => ({ members: await listBoardMembers(pool, request.userId, request.params.id) }));
+  app.put("/api/boards/:id/access", authed, async (request) => setBoardAccess(pool, request.userId, request.params.id, request.body ?? {}));
 
   /* ----- Друзья, дуэли, лиги ----- */
   app.get("/api/friends", authed, async (request) => ({ friends: await listFriends(pool, request.userId) }));

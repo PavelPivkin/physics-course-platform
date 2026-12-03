@@ -1,0 +1,104 @@
+import { getAccount } from "../gamification/account.ts";
+import { ApiClientError } from "../gamification/api.ts";
+import { LocalBoards } from "./local.ts";
+import { readBoardPayload, type BoardDocument } from "../../scripts/physics/scene-storage.ts";
+import type { SavedBoard } from "../../types/boards.ts";
+
+/** Один контроллер на открытую доску. Версия защищает от потери чужих правок. */
+export async function openBoardWorkspace(params: URLSearchParams, status: (text: string) => void) {
+  const account = getAccount();
+  await account.init();
+  const userId = account.getState().me?.id ?? null;
+  const api = account.client;
+  const local = new LocalBoards(localStorage);
+  const id = params.get("board");
+  const taskId = params.get("task") || undefined;
+  if (id && taskId) throw new Error("Откройте ссылку на задачу или доску отдельно");
+  if (account.getState().status === "offline") throw new Error("Не удалось проверить аккаунт. Подключитесь к серверу и обновите страницу.");
+  const legacy = params.get("legacy") === "1";
+  const cloud = id ? !id.startsWith("local-") : !legacy && Boolean(userId);
+  if (cloud && (!userId || !api)) throw new Error("Для этой доски нужно войти в аккаунт через меню профиля, затем обновить страницу.");
+  let board: SavedBoard = id ? (cloud ? await api!.board(id) : local.read(id))
+    : cloud ? await api!.createBoard({ taskId }) : local.create({ taskId, legacy: !taskId });
+  readBoardPayload(board.document);
+  const url = new URL(window.location.href);
+  url.searchParams.delete("task");
+  url.searchParams.set("board", board.id);
+  window.history.replaceState(null, "", url);
+
+  const draftKey = `physics-board-draft:${userId || "guest"}:${board.id}`;
+  let pending: BoardDocument | null = null;
+  let timer = 0;
+  let saving = false;
+  let blocked = false;
+  let recovery: BoardDocument | null = null;
+  try {
+    const raw = localStorage.getItem(draftKey);
+    if (raw) {
+      const draft = JSON.parse(raw) as { revision: number; document: BoardDocument };
+      readBoardPayload(draft.document);
+      if (board.role !== "viewer" && draft.revision === board.revision) {
+        board = { ...board, document: draft.document }; pending = draft.document;
+      } else recovery = draft.document;
+    }
+  } catch { status("Не удалось прочитать локальную копию. Серверная версия открыта."); }
+  if (recovery) blocked = true;
+  const identity = () => (account.getState().me?.id ?? null) === userId;
+  const editable = () => identity() && board.role !== "viewer" && !blocked;
+  const saveDraft = (document: BoardDocument) => {
+    try { localStorage.setItem(draftKey, JSON.stringify({ revision: board.revision, document })); }
+    catch { status("В браузере недостаточно места для резервной копии"); }
+  };
+  const message = () => status(board.role === "viewer" ? "Только просмотр · обновите страницу для новых правок" : cloud ? "Сохранено в аккаунте" : "Сохранено в этом браузере");
+  async function flush() {
+    if (saving || !pending || !editable()) return;
+    saving = true;
+    const document = pending;
+    pending = null;
+    status("Сохраняем…");
+    let succeeded = false;
+    try {
+      board = cloud ? await api!.saveBoard(board.id, board.revision, document) : local.save(board, document);
+      succeeded = true;
+      if (pending) saveDraft(pending);
+      else { try { localStorage.removeItem(draftKey); } catch {} message(); }
+    } catch (error) {
+      pending ??= document;
+      saveDraft(pending);
+      if (!(error instanceof ApiClientError) || [401, 403, 404, 409].includes(error.status)) blocked = true;
+      status(error instanceof Error ? error.message : "Не удалось сохранить доску");
+    } finally { saving = false; }
+    // Сетевой сбой повторяем только по действию пользователя, без бесконечного цикла.
+    if (pending && !blocked && succeeded) void flush();
+  }
+  message();
+  if (recovery) status("Есть несохранённая копия другой версии. Скачайте её перед продолжением.");
+  if (pending) void flush();
+  account.subscribe(() => { if (!identity()) { blocked = true; status("Аккаунт изменён. Обновите страницу, чтобы открыть свои доски."); } });
+  window.addEventListener("storage", (event) => {
+    if (event.key === "physics-session:v1") { blocked = true; status("Аккаунт изменён в другой вкладке. Обновите страницу."); }
+  });
+  window.addEventListener("beforeunload", (event) => {
+    if (pending || saving) { event.preventDefault(); }
+  });
+  return {
+    board, cloud, editable,
+    get recovery() { return recovery; },
+    useLatest() {
+      if (saving) throw new Error("Дождитесь завершения сохранения и повторите обновление");
+      const raw = localStorage.getItem(draftKey);
+      if (raw) localStorage.setItem(`${draftKey}:backup:${Date.now()}`, raw);
+      localStorage.removeItem(draftKey);
+      window.clearTimeout(timer);
+      blocked = true;
+      pending = null;
+      location.reload();
+    },
+    queue(document: BoardDocument) {
+      if (!editable()) return;
+      pending = structuredClone(document); saveDraft(pending); status("Изменения сохраняются…");
+      window.clearTimeout(timer); timer = window.setTimeout(() => void flush(), 500);
+    },
+    flush,
+  };
+}

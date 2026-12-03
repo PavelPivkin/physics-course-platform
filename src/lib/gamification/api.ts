@@ -1,4 +1,6 @@
 import type { PlayerState } from "../../types/gamification.ts";
+import type { BoardMember, BoardSummary, SavedBoard } from "../../types/boards.ts";
+import type { BoardDocument } from "../../scripts/physics/scene-storage.ts";
 import type {
   Duel,
   DuelAnswer,
@@ -125,6 +127,12 @@ export function createApiClient({ base, fetchImpl, storage = null, timeoutMs = 1
     unlink: (channel: MessengerChannel) => request<Me>("POST", "/api/me/unlink", { channel }),
     notifyTest: () => request<{ ok: boolean; channel: MessengerChannel }>("POST", "/api/me/notify-test"),
     state: () => request<{ state: PlayerState }>("GET", "/api/state"),
+    boards: () => request<{ boards: BoardSummary[] }>("GET", "/api/boards"),
+    createBoard: (input: { taskId?: string; title?: string }) => request<SavedBoard>("POST", "/api/boards", input),
+    board: (id: string) => request<SavedBoard>("GET", `/api/boards/${encodeURIComponent(id)}`),
+    saveBoard: (id: string, revision: number, document: BoardDocument) => request<SavedBoard>("PUT", `/api/boards/${encodeURIComponent(id)}`, { revision, document }),
+    boardMembers: (id: string) => request<{ members: BoardMember[] }>("GET", `/api/boards/${encodeURIComponent(id)}/access`),
+    setBoardAccess: (id: string, input: { friendCode?: string; userId?: string; role: "editor" | "viewer" | null }) => request<{ ok: boolean }>("PUT", `/api/boards/${encodeURIComponent(id)}/access`, input),
     importGuest: (state: PlayerState) => request<{ state: PlayerState; imported: boolean }>("POST", "/api/state/import", { state }),
     sendEvents: (events: Array<ServerEvent & { id: string }>) => request<EventsResponse>("POST", "/api/events", { events }),
 

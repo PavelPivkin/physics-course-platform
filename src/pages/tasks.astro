@@ -2,6 +2,8 @@
 import BaseLayout from "../layouts/BaseLayout.astro";
 import SiteHeader from "../components/SiteHeader.astro";
 import { boardTasks, curriculumModules, officialSource } from "../data/ogeModules";
+import { boardTaskById, boardTaskHref, frictionSpringTask } from "../data/boardTasks";
+const base = import.meta.env.BASE_URL.replace(/\/?$/, "/");
 ---
 
 <BaseLayout title="Банк задач для доски — Физика" description="Авторские аналоги ОГЭ с ответами и пошаговыми решениями.">
@@ -20,11 +22,17 @@ import { boardTasks, curriculumModules, officialSource } from "../data/ogeModule
     </aside>
 
     <div class="task-toolbar" aria-label="Фильтр задач">
-      <button class="is-active" type="button" data-task-filter="all">Все · {boardTasks.length}</button>
+      <button class="is-active" type="button" data-task-filter="all">Все · {boardTasks.length + 1}</button>
       {curriculumModules.map((module) => <button type="button" data-task-filter={module.id}>{module.title}</button>)}
     </div>
 
     <div class="task-bank" data-task-bank>
+      <article class="board-task" data-task-module="friction">
+        <header><span>С подсказками</span><div><i>{frictionSpringTask.source}</i></div></header>
+        <h2>{frictionSpringTask.title}</h2><p>{frictionSpringTask.statement}</p>
+        <a class="primary-button" href={`${base}${boardTaskHref(frictionSpringTask.id)}`}>Решить на доске</a>
+        <a class="secondary-button" href={`${base}${frictionSpringTask.theoryHref}`}>Теория по теме</a>
+      </article>
       {boardTasks.map((task, index) => (
         <article class="board-task" data-task-module={task.module}>
           <header>
@@ -47,6 +55,7 @@ import { boardTasks, curriculumModules, officialSource } from "../data/ogeModule
           )}
           <h2>{task.statement}</h2>
           {task.note && <p class="task-note">{task.note}</p>}
+          {boardTaskById.get(task.id)?.scene && <a class="secondary-button" href={`${base}${boardTaskHref(task.id)}`}>Решить на доске</a>}
           <details>
             <summary>Показать решение</summary>
             <ol>{task.solution.map((step) => <li>{step}</li>)}</ol>

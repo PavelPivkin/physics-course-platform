@@ -15,6 +15,54 @@ import { sendStreakReminders, settleLeagues } from "./scheduler.mjs";
 const url = process.env.TEST_DATABASE_URL;
 const skip = !url ? "нет TEST_DATABASE_URL" : !/_test(\?|$)/.test(url) ? "имя тестовой базы должно оканчиваться на _test" : false;
 
+test("доски: один владелец, несколько досок, права участников, отзыв доступа и конфликт версий", { skip }, async (t) => {
+  const { call, login, app, pool } = await createHarness(t);
+  const owner = await login("telegram", 8001, "Владелец");
+  const editor = await login("telegram", 8002, "Редактор");
+  const viewer = await login("telegram", 8003, "Читатель");
+  const stranger = await login("telegram", 8004, "Посторонний");
+  const editorMe = (await call(editor, "GET", "/api/me")).body;
+  const viewerMe = (await call(viewer, "GET", "/api/me")).body;
+  const board = (await call(owner, "POST", "/api/boards", { taskId: "friction-spring" })).body;
+  assert.equal(board.role, "owner");
+  assert.ok(board.document.objects.some((item) => item.kind === "solution-template"));
+  assert.equal((await call(owner, "POST", "/api/boards", { taskId: "friction-spring" })).body.id, board.id);
+  const ownEditorBoard = (await call(editor, "POST", "/api/boards", { taskId: "friction-spring" })).body;
+  assert.notEqual(ownEditorBoard.id, board.id);
+  const blank = (await call(owner, "POST", "/api/boards", { title: "Семинар" })).body;
+  assert.notEqual(blank.id, board.id);
+  assert.equal((await call(owner, "GET", "/api/boards")).body.boards.length, 2);
+  const path = `/api/boards/${board.id}`;
+  assert.equal((await app.inject({ method: "GET", url: path })).statusCode, 401);
+  assert.equal((await call(stranger, "GET", path)).status, 404);
+  assert.equal((await call(stranger, "GET", "/api/boards")).body.boards.length, 0);
+  assert.equal((await call(owner, "PUT", `${path}/access`, { friendCode: editorMe.friendCode, role: "editor" })).status, 200);
+  assert.equal((await call(owner, "PUT", `${path}/access`, { friendCode: viewerMe.friendCode, role: "viewer" })).status, 200);
+  assert.equal((await call(editor, "GET", path)).body.role, "editor");
+  assert.equal((await call(viewer, "GET", path)).body.role, "viewer");
+  assert.equal((await call(editor, "GET", "/api/boards")).body.boards.length, 2);
+  assert.equal((await call(editor, "PUT", `${path}/access`, { userId: viewerMe.id, role: "editor" })).status, 403);
+  assert.equal((await call(viewer, "GET", `${path}/access`)).status, 403);
+  const document = { ...board.document, ink: [{ id: "ink", pts: [0, 0, .5, 10, 10, .5] }] };
+  assert.equal((await call(viewer, "PUT", path, { revision: 1, document })).status, 403);
+  const saved = await call(editor, "PUT", path, { revision: 1, document, ownerId: editorMe.id });
+  assert.equal(saved.status, 200);
+  assert.equal(saved.body.revision, 2);
+  assert.equal(saved.body.ownerId, board.ownerId);
+  assert.deepEqual(saved.body.document.ink, document.ink);
+  assert.equal((await call(owner, "PUT", path, { revision: 1, document })).status, 409);
+  assert.equal((await call(owner, "GET", path)).body.revision, 2);
+  await call(owner, "PUT", `${path}/access`, { userId: editorMe.id, role: null });
+  assert.equal((await call(editor, "GET", path)).status, 404);
+  assert.equal((await call(editor, "PUT", path, { revision: 2, document })).status, 404);
+  assert.equal((await call(editor, "GET", "/api/boards")).body.boards.length, 1);
+  assert.equal((await call(owner, "PUT", `${path}/access`, { userId: board.ownerId, role: null })).status, 400);
+  assert.equal((await call(owner, "PUT", path, { revision: 2, document: {} })).status, 400);
+  assert.equal((await call(owner, "POST", "/api/boards", { taskId: "missing" })).status, 400);
+  // Независимое ограничение БД: роль владельца нельзя продублировать в ACL.
+  await assert.rejects(pool.query("INSERT INTO board_access(board_id,user_id,role) VALUES ($1,$2,'editor')", [board.id, board.ownerId]));
+});
+
 /** Пересоздаёт схему, поднимает приложение с поддельной отправкой сообщений и даёт помощники входа и запросов. */
 async function createHarness(t, extraEnv = {}) {
   const pool = createPool(url);

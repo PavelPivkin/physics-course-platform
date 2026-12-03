@@ -1,4 +1,15 @@
 ---
-import EmptyState from "../components/EmptyState.astro";
+import BaseLayout from "../layouts/BaseLayout.astro";
+import SiteHeader from "../components/SiteHeader.astro";
+import BoardLibrary from "../components/boards/BoardLibrary.tsx";
+import "../styles/boards.css";
+const base = import.meta.env.BASE_URL.replace(/\/?$/, "/");
 ---
-<EmptyState eyebrow="Инструмент преподавателя" title="Физическая доска" description="Сюда будут попадать готовые сцены темы: тела, силы, графики и формулы для совместного разбора." active="board" backHref="canvas/" backLabel="Открыть текущий прототип canvas" />
+<BaseLayout title="Мои доски — Физика" description="Личные и общие доски для решения задач.">
+  <SiteHeader active="board" />
+  <main class="catalog-page page-shell">
+    <section class="catalog-intro"><p class="eyebrow">Задачи · уроки · совместный разбор</p><h1>Мои доски</h1><p>Каждая доска сохраняет своё решение, схемы и рукописные записи.</p></section>
+    <BoardLibrary base={base} client:only="react" />
+    <p><a href={`${base}canvas/?legacy=1`}>Открыть прежнюю локальную доску</a> · <a href={`${base}canvas/?live=1`}>Временная P2P-комната для урока</a></p>
+  </main>
+</BaseLayout>

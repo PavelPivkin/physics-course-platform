@@ -1,11 +1,12 @@
 import type { BoardObject } from "./model.ts";
+import { frictionSpringTask } from "../../data/boardTasks.ts";
 import { nearestBlockAnchor } from "./diagram-geometry.ts";
 import { defaultTaskSolutionLayout, normalizeTaskSolutionData } from "./task-solution-model.ts";
 
 export const GUIDED_FRICTION_DEMO_KEY = "physics-board-guided-friction-demo-v1";
 const DEMO_LABEL = "Демонстрация · трение и пружина";
-const DEMO_TASK_TITLE = "Коробка, пружина и трение";
-const DEMO_TASK_TEXT = "Коробку массой 10 кг равномерно и прямолинейно тянут по горизонтальной поверхности горизонтальной пружиной жёсткостью 200 Н/м. Удлинение пружины 0,2 м. Чему равен коэффициент трения?";
+const DEMO_TASK_TITLE = frictionSpringTask.title;
+const DEMO_TASK_TEXT = frictionSpringTask.statement;
 
 export function upgradeGuidedFrictionDemo(objects: BoardObject[], idFactory: () => string): BoardObject[] {
   const legacy = objects.find((object) => object.kind === "solution-template"

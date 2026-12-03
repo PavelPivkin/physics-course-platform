@@ -30,6 +30,10 @@ import { coupleEmbeddedFrameResize, coupleSolutionTemplateResize, syncAllSolutio
 import { normalizeTaskSolutionData, normalizeTaskSolutionLayout, validateTaskSolution, type SolutionBlock } from "./physics/task-solution-model";
 import { createGuidedFrictionDemo, GUIDED_FRICTION_DEMO_KEY, upgradeGuidedFrictionDemo } from "./physics/task-solution-demo";
 import { alignAttachedTaskCard, attachTaskCardNear, detachSolutionFromTask } from "./physics/task-card-layout";
+import { openBoardWorkspace } from "../lib/boards/workspace";
+import { boardTaskById, boardTaskRegistry, boardTaskHref } from "../data/boardTasks";
+
+async function startBoard() {
 
 // Stateful Canvas controllers are re-created together after development updates.
 if (import.meta.hot) {
@@ -118,9 +122,32 @@ const solutionHintsList = document.querySelector<HTMLOListElement>("[data-soluti
 const COLORS = new Set(["#ff401c", "#639bf2", "#0b1e33", "#ffffff"]);
 const params = new URLSearchParams(window.location.search);
 const embedConfig = parseBoardEmbedConfig(params, window.self !== window.top);
+const liveMode = !embedConfig.embedded && (params.has("room") || params.get("live") === "1");
+if (liveMode && (params.has("board") || params.has("task"))) throw new Error("Общая доска и временная комната открываются по отдельным ссылкам");
+const sceneStorageKey = liveMode ? `physics-live-scene:${params.get("room") || "host"}` : STORAGE_KEY;
+const inkStorageKey = liveMode ? `physics-live-ink:${params.get("room") || "host"}` : INK_STORAGE_KEY;
+const savedStatus = document.querySelector<HTMLElement>("[data-saved-board-status]");
+const workspace = !embedConfig.embedded && !liveMode ? await openBoardWorkspace(params, (text) => {
+  if (savedStatus) savedStatus.textContent = text;
+}) : null;
+document.querySelector<HTMLElement>("[data-board-loading]")!.hidden = true;
+const savedBar = document.querySelector<HTMLElement>("[data-saved-board-bar]");
+if (savedBar) savedBar.hidden = !workspace;
+if (workspace) {
+  const base = import.meta.env.BASE_URL.replace(/\/?$/, "/");
+  document.querySelector<HTMLElement>("[data-saved-board-title]")!.textContent = workspace.board.title;
+  const task = workspace.board.taskId ? boardTaskById.get(workspace.board.taskId) : null;
+  const theory = document.querySelector<HTMLAnchorElement>("[data-board-theory]")!;
+  theory.hidden = !task;
+  if (task) theory.href = `${base}${task.theoryHref}`;
+  const access = document.querySelector<HTMLAnchorElement>("[data-board-access]")!;
+  access.hidden = !workspace.cloud || workspace.board.role !== "owner";
+  access.href = `${base}board/?manage=${encodeURIComponent(workspace.board.id)}`;
+  document.querySelector<HTMLElement>("[data-open-collaboration]")!.hidden = true;
+}
 type TimedPointerPoint = Point & { createdAt: number; strokeId: number };
 
-let objects: BoardObject[] = embedConfig.embedded ? [] : loadBoard();
+let objects: BoardObject[] = workspace ? normalizeObjects(readBoardPayload(workspace.board.document)) : embedConfig.embedded ? [] : loadBoard();
 syncAllSolutionFrameLayouts(objects);
 let scene = new PhysicsScene(objects);
 const selection = new SelectionController();
@@ -209,8 +236,9 @@ const undoLog = new UndoLog();
 const inkAssembler = new InkStateAssembler();
 const inkLayer = new InkCanvasLayer(inkOverlayRoot);
 let inkSaveTimer = 0;
+let inkDirty = false;
 if (!embedConfig.embedded) {
-  try { inkStore.replaceAll(parseInk(localStorage.getItem(INK_STORAGE_KEY))); } catch {}
+  try { inkStore.replaceAll(workspace ? readBoardInk(workspace.board.document) || [] : parseInk(localStorage.getItem(inkStorageKey))); } catch {}
 }
 inkLayer.setStore(inkStore);
 
@@ -233,12 +261,9 @@ const inkPanel = new InkSelectionPanel(inkOverlayRoot, {
 });
 inkLayer.setFrameCallback(syncInkPanel);
 
-const TASKS = [
-  { id: "oge-03", title: "ОГЭ №3 · Невесомость", topic: "Механика", text: "Пакет с водой падает: какие силы действуют на воду?" },
-  { id: "oge-05", title: "ОГЭ №5 · Сила Архимеда", topic: "Статика", text: "Сравните показания динамометра в двух жидкостях." },
-  { id: "oge-07", title: "ОГЭ №7 · Равновесие рычага", topic: "Моменты сил", text: "Подберите положение груза для равновесия." },
-  { id: "oge-17", title: "ОГЭ №17 · Закон Ома", topic: "Электричество", text: "Исследуйте зависимость силы тока от напряжения." },
-];
+const TASKS = boardTaskRegistry.filter((task) => task.scene).map((task) => ({
+  id: task.id, title: task.title, text: task.statement, topic: task.source,
+}));
 
 let roomId = params.get("room") || "";
 
@@ -280,7 +305,7 @@ const collaboration = new CollaborationController({
     scene = new PhysicsScene(objects);
     selection.clear();
     snapGuides = [];
-    if (!embedConfig.embedded) try { localStorage.setItem(STORAGE_KEY, JSON.stringify(createBoardDocument(objects))); } catch {}
+    if (!embedConfig.embedded && !workspace) try { localStorage.setItem(sceneStorageKey, JSON.stringify(createBoardDocument(objects))); } catch {}
     render();
   },
   onCursor: (point, drawing, strokeStart) => {
@@ -305,6 +330,25 @@ render();
 setTool(hasCapability("select") ? "select" : hasCapability("panZoom") ? "pan" : "none");
 updateZoom();
 if (embedConfig.embedded) void loadEmbeddedScene();
+if (workspace && objects.length) requestAnimationFrame(() => {
+  const bounds = objects.map((object) => scene.entity(object).bounds());
+  renderer.fitBounds({ left: Math.min(...bounds.map((b) => b.left)), top: Math.min(...bounds.map((b) => b.top)), right: Math.max(...bounds.map((b) => b.right)), bottom: Math.max(...bounds.map((b) => b.bottom)) }, 48);
+  updateZoom(); render();
+});
+document.querySelector("[data-retry-board-save]")?.addEventListener("click", () => void workspace?.flush());
+document.querySelector("[data-latest-board]")?.addEventListener("click", () => {
+  if (workspace) {
+    try { downloadWorkingCopy(); workspace.useLatest(); }
+    catch (error) { showToast(error instanceof Error ? error.message : "Не удалось сохранить резервную копию"); }
+  }
+});
+document.querySelector("[data-download-board-copy]")?.addEventListener("click", downloadWorkingCopy);
+function downloadWorkingCopy() {
+  const doc = workspace?.recovery || createBoardDocument(objects, inkStore.all());
+  const url = URL.createObjectURL(new Blob([serializeBoardDocument(doc)], { type: "application/json" }));
+  const link = document.createElement("a"); link.href = url; link.download = `board-${workspace?.board.id || "copy"}.json`; link.click();
+  window.setTimeout(() => URL.revokeObjectURL(url), 1000);
+}
 
 if (roomId && signalInput?.value) {
   window.setTimeout(() => connectToRoom(roomId), 350);
@@ -1320,6 +1364,7 @@ function isInspectionTool(tool: string) {
 }
 
 function requireEditable() {
+  if (workspace && !workspace.editable()) { showToast("Редактирование недоступно. Проверьте статус сохранения и права доступа."); return false; }
   if (!simulationSceneLocked()) return true;
   showToast("Сбросьте симуляцию перед редактированием сцены");
   render();
@@ -1327,7 +1372,7 @@ function requireEditable() {
 }
 
 function updateEditingAvailability() {
-  const locked = simulationSceneLocked();
+  const locked = simulationSceneLocked() || Boolean(workspace && !workspace.editable());
   app.dataset.simulationLocked = String(locked);
   toolButtons.forEach((button) => { button.disabled = locked && !isInspectionTool(button.dataset.tool || ""); });
   document.querySelectorAll<HTMLButtonElement>("[data-action], [data-force], [data-formula], [data-template], [data-open-tasks]").forEach((button) => { button.disabled = locked; });
@@ -1551,10 +1596,14 @@ function insertTemplate(template: string) {
 function renderTasks() {
   if (!taskResults) return;
   const query = taskSearch?.value.trim().toLowerCase() || "";
-  taskResults.innerHTML = TASKS.filter((task) => `${task.title} ${task.topic}`.toLowerCase().includes(query)).map((task) => `<button type="button" data-task-id="${task.id}"><span>${task.topic}</span><strong>${task.title}</strong><small>${task.text}</small></button>`).join("") || "<p class=\"panel-hint\">Ничего не найдено.</p>";
+  taskResults.innerHTML = TASKS.filter((task) => `${task.title} ${task.topic}`.toLowerCase().includes(query)).map((task) => `<button type="button" data-task-id="${escapeHtml(task.id)}"><span>${escapeHtml(task.topic)}</span><strong>${escapeHtml(task.title)}</strong><small>${escapeHtml(task.text)}</small></button>`).join("") || "<p class=\"panel-hint\">Ничего не найдено.</p>";
 }
 
 function attachTask(taskId: string) {
+  if (workspace) {
+    window.location.assign(`${import.meta.env.BASE_URL.replace(/\/?$/, "/")}${boardTaskHref(taskId)}`);
+    return;
+  }
   if (!requireEditable()) return;
   const task = TASKS.find((item) => item.id === taskId);
   if (!task) return;
@@ -1814,6 +1863,8 @@ function updateZoom() {
 }
 
 function hasCapability(capability: BoardEmbedCapability) {
+  if (workspace && capability === "collaboration") return false;
+  if (workspace && !workspace.editable() && !["panZoom", "select"].includes(capability)) return false;
   return embedConfig.capabilities.has(capability);
 }
 
@@ -1971,6 +2022,7 @@ function afterInkChange(op: InkOp | null) {
 
 function scheduleInkSave() {
   if (embedConfig.embedded) return;
+  inkDirty = true;
   window.clearTimeout(inkSaveTimer);
   inkSaveTimer = window.setTimeout(saveInkNow, 500);
 }
@@ -1978,7 +2030,11 @@ function scheduleInkSave() {
 function saveInkNow() {
   window.clearTimeout(inkSaveTimer);
   if (embedConfig.embedded) return;
-  try { localStorage.setItem(INK_STORAGE_KEY, serializeInk(inkStore.all())); } catch {
+  if (workspace) {
+    if (inkDirty && workspace.editable()) { inkDirty = false; workspace.queue(createBoardDocument(objects, inkStore.all())); }
+    return;
+  }
+  try { localStorage.setItem(inkStorageKey, serializeInk(inkStore.all())); } catch {
     showToast("Не удалось сохранить рукопись: в браузере не хватает места");
   }
 }
@@ -2195,8 +2251,9 @@ function insertFormulaSnippet(input: HTMLTextAreaElement, snippet: string, place
 }
 
 function saveAndSync() {
+  if (workspace) { if (workspace.editable()) workspace.queue(createBoardDocument(objects, inkStore.all())); return; }
   if (!embedConfig.embedded) {
-    try { localStorage.setItem(STORAGE_KEY, JSON.stringify(createBoardDocument(objects))); } catch {}
+    try { localStorage.setItem(sceneStorageKey, JSON.stringify(createBoardDocument(objects))); } catch {}
   }
   sendBoardState();
 }
@@ -2229,7 +2286,7 @@ function formatSimulationSpeed(speed: number) {
 
 function loadBoard() {
   try {
-    const saved = localStorage.getItem(STORAGE_KEY);
+    const saved = localStorage.getItem(sceneStorageKey);
     if (saved) {
       const normalized = normalizeObjects(readBoardPayload(JSON.parse(saved) as unknown));
       const loaded = new PhysicsScene(upgradeGuidedFrictionDemo(normalized, createId)).validateForces();
@@ -2299,6 +2356,7 @@ function isFrameAnchor(value: unknown): value is FrameAnchor {
 }
 
 function connectToRoom(room: string, creating = false) {
+  if (!hasCapability("collaboration")) return;
   const signalUrl = signalInput?.value.trim() || "";
   if (!collaboration.connect(room, signalUrl, creating)) dialog?.showModal();
 }
@@ -2386,3 +2444,12 @@ function numberOrUndefined(value: unknown) {
 function clamp(value: number, min: number, max: number) {
   return Math.min(max, Math.max(min, value));
 }
+}
+
+void startBoard().catch((error: unknown) => {
+  const loading = document.querySelector<HTMLElement>("[data-board-loading]");
+  if (loading) {
+    loading.hidden = false;
+    loading.querySelector("[data-board-loading-message]")!.textContent = error instanceof Error ? error.message : "Не удалось открыть доску";
+  }
+});

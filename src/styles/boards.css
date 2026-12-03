@@ -1,0 +1,14 @@
+.board-library { display: grid; gap: 1.5rem; min-width: 0; }
+.boards-form { display: flex; flex-wrap: wrap; align-items: end; gap: .8rem; }
+.boards-form label { display: grid; gap: .4rem; flex: 1 1 12rem; min-width: 0; }
+.board-library input, .board-library select { width: 100%; min-width: 0; max-width: 100%; padding: .75rem; border: 1px solid currentColor; border-radius: .4rem; color: var(--white); background: var(--navy); }
+.board-library button { cursor: pointer; padding: .65rem .9rem; border: 1px solid currentColor; border-radius: .4rem; }
+.board-library button:disabled { opacity: .5; cursor: wait; }
+.boards-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 18rem), 1fr)); gap: 1rem; }
+.saved-board, .board-access { min-width: 0; padding: 1rem; border: 1px solid var(--line); border-radius: .7rem; overflow-wrap: anywhere; }
+.saved-board h2, .board-access h2 { font-size: 1.25rem; }
+.saved-board a { margin-right: .5rem; }
+.board-access { display: grid; gap: 1rem; }
+.board-access ul { list-style: none; padding: 0; }
+.board-access li { display: flex; flex-wrap: wrap; gap: .6rem; align-items: center; margin-block: .7rem; }
+@media (max-width: 475px) { .boards-form { flex-direction: column; align-items: stretch; } .boards-form label { flex-basis: auto; } }

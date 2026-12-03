@@ -1,0 +1,41 @@
+import { boardTasks, curriculumModules } from "./ogeModules.ts";
+
+/** Учебный материал общий; решения и права принадлежат отдельным пользовательским доскам. */
+export interface BoardTaskDefinition {
+  id: string;
+  revision: number;
+  title: string;
+  statement: string;
+  topicIds: string[];
+  skillIds: string[];
+  theoryHref: string;
+  source: string;
+  answer: string;
+  solution: string[];
+  scene: "friction-spring" | "statement" | null;
+}
+
+export const frictionSpringTask: BoardTaskDefinition = {
+  id: "friction-spring", revision: 1,
+  title: "Коробка, пружина и трение",
+  statement: "Коробку массой 10 кг равномерно и прямолинейно тянут по горизонтальной поверхности горизонтальной пружиной жёсткостью 200 Н/м. Удлинение пружины 0,2 м. Чему равен коэффициент трения? Примите g = 10 Н/кг.",
+  topicIds: ["friction"], skillIds: ["friction-coefficient", "newton-second-law", "hooke-law"],
+  theoryHref: "learn/friction/", source: "Учебная задача", answer: "0,4",
+  solution: ["При равномерном движении силы скомпенсированы.", "N = mg; Fтр = μN; Fупр = kΔℓ.", "μ = kΔℓ/(mg) = 0,4."],
+  scene: "friction-spring",
+};
+
+export const boardTaskRegistry: BoardTaskDefinition[] = [frictionSpringTask, ...boardTasks.map((task): BoardTaskDefinition => {
+  const module = curriculumModules.find((item) => item.id === task.module)!;
+  return {
+    id: task.id, revision: 1, title: `${module.title} · ${task.skill}`,
+    statement: task.statement, topicIds: [module.theoryHref.split("/")[1]],
+    skillIds: [`board-${task.id}`], theoryHref: module.theoryHref,
+    source: task.origin, answer: task.answer, solution: task.solution,
+    // Диаграммы требуют переноса в сцену; не предлагаем неполное условие.
+    scene: task.visual ? null : "statement",
+  };
+})];
+export const boardTaskById = new Map(boardTaskRegistry.map((task) => [task.id, task]));
+export const boardTasksForTopic = (slug: string) => boardTaskRegistry.filter((task) => task.scene && task.topicIds.includes(slug));
+export const boardTaskHref = (id: string) => `canvas/?task=${encodeURIComponent(id)}`;
