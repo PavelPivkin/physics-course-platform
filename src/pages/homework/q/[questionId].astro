@@ -1,0 +1,29 @@
+---
+import BaseLayout from "../../../layouts/BaseLayout.astro";
+import QuestionTrainer from "../../../components/QuestionTrainer.astro";
+import { questionBank, questionById } from "../../../data/questionBank";
+
+export function getStaticPaths() {
+  return questionBank.map((question) => ({ params: { questionId: question.id }, props: { question } }));
+}
+
+const { question } = Astro.props;
+const fromBank = questionById.get(question.id) ?? question;
+const base = import.meta.env.BASE_URL.replace(/\/?$/, "/");
+---
+
+<BaseLayout title={`${fromBank.skill} — домашняя работа`} description={fromBank.prompt} gameScreen>
+  <main class="trainer-page game-screen-main">
+    <QuestionTrainer
+      trainerId={`homework-${fromBank.id}`}
+      eyebrow="Домашняя работа"
+      title={fromBank.skill}
+      description={fromBank.prompt}
+      questions={[fromBank]}
+      context="homework"
+      contextFromQuery
+      exitHref={`${base}homework/`}
+      exitLabel="К домашней работе"
+    />
+  </main>
+</BaseLayout>

@@ -17,14 +17,16 @@ interface Props {
   nodeId?: string;
   /** Ссылка на карту для кнопки после зачёта. */
   mapHref?: string;
-  /** Откуда запущена практика: test | intensive | theory | lecture. */
+  /** Откуда запущена практика: test | intensive | theory | lecture | homework. */
   context?: string;
   /** Куда ведёт стрелка «назад» в верхней строке. */
   exitHref?: string;
   exitLabel?: string;
+  /** Для домашней работы: `?a=` и `?i=` задают context `homework:{assignmentId}:{itemId}`. */
+  contextFromQuery?: boolean;
 }
 
-const { trainerId, title, description, test, bank, questions, nodeId, mapHref, context = "test", exitHref: exitHrefProp, exitLabel = "К списку задач" } = Astro.props;
+const { trainerId, title, description, test, bank, questions, nodeId, mapHref, context = "test", exitHref: exitHrefProp, exitLabel = "К списку задач", contextFromQuery = false } = Astro.props;
 const base = import.meta.env.BASE_URL.replace(/\/?$/, "/");
 const exitHref = exitHrefProp ?? `${base}practice/`;
 const candidates = test && bank ? testCandidates(test, bank) : [];
@@ -41,7 +43,7 @@ const config = {
 };
 ---
 
-<section class="question-trainer" data-question-trainer={trainerId} data-node-id={nodeId}>
+<section class="question-trainer" data-question-trainer={trainerId} data-node-id={nodeId} data-context-from-query={contextFromQuery ? "true" : undefined}>
   <div class="trainer-progress" role="progressbar" aria-label="Прогресс" aria-valuemin="0" aria-valuemax={total} aria-valuenow="0" data-progress-bar>
     <span data-progress></span>
   </div>
@@ -49,7 +51,7 @@ const config = {
   <div class="question-shell">
     <p class="visually-hidden">{description}</p>
     <div class="question-topline">
-      <a class="trainer-exit" href={exitHref} aria-label={exitLabel} title={exitLabel}>←</a>
+      <a class="trainer-exit" href={exitHref} data-trainer-exit aria-label={exitLabel} title={exitLabel}>←</a>
       <h1 class="trainer-title">{title}</h1>
       <span class="question-counter" data-question-number>01 / {String(total).padStart(2, "0")}</span>
       <span class="question-timer" data-timer hidden aria-live="off"></span>
@@ -94,7 +96,7 @@ const config = {
     <div class="trainer-finish-actions">
       <button class="secondary-button" type="button" data-restart>Новый вариант</button>
       <a class="secondary-button" data-final-theory hidden>Теория по теме</a>
-      <a class="secondary-button" href={exitHref}>{exitLabel}</a>
+      <a class="secondary-button" href={exitHref} data-trainer-exit>{exitLabel}</a>
       {mapHref && <a class="primary-button" href={mapHref}>К карте подготовки <span>→</span></a>}
     </div>
   </div>
@@ -104,10 +106,22 @@ const config = {
 
 <script>
   import { mountRunner, type RunnerConfig } from "../lib/assessment/runner";
+  import { homeworkAttemptContext } from "../lib/groups/homework-context.ts";
 
   document.querySelectorAll<HTMLElement>("[data-question-trainer]").forEach((root) => {
     const data = root.querySelector<HTMLScriptElement>("[data-config]");
     if (!data?.textContent) return;
-    mountRunner(root, JSON.parse(data.textContent) as RunnerConfig);
+    const config = JSON.parse(data.textContent) as RunnerConfig;
+    if (root.dataset.contextFromQuery === "true") {
+      const params = new URLSearchParams(window.location.search);
+      const assignmentId = params.get("a");
+      const itemId = params.get("i");
+      if (assignmentId && itemId) {
+        config.context = homeworkAttemptContext(assignmentId, itemId);
+        const back = `${config.base}homework/?id=${encodeURIComponent(assignmentId)}`;
+        root.querySelectorAll<HTMLAnchorElement>("[data-trainer-exit]").forEach((link) => { link.href = back; });
+      }
+    }
+    mountRunner(root, config);
   });
 </script>

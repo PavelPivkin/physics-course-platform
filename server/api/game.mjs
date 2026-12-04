@@ -120,7 +120,7 @@ export function applyGameEvent(state, event, now, options) {
           instanceId,
           seed: Number.isSafeInteger(payload.seed) ? payload.seed : null,
           sessionId: payload.sessionId ? text(payload.sessionId, 80) : null,
-          context: payload.context ? text(payload.context, 20) : null,
+          context: payload.context ? text(payload.context, 120) : null,
           response,
           score,
           maxScore,

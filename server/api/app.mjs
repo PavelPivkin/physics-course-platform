@@ -30,6 +30,17 @@ import { secretsMatch } from "./tokens.mjs";
 import { createBoard, getBoard, listBoards, updateBoard, listBoardMembers, setBoardAccess, deleteBoard, listBoardContacts, getBoardLink, setBoardLink, joinBoardLink, setBoardGroup } from "./boards.mjs";
 import { registerBoardLive } from "./board-live.mjs";
 import { createGroup, getGroup, joinInvite, leaveGroup, listGroupBoards, listGroups, listMembers, previewInvite, removeMember, setInvite, setMemberLabel, updateGroup } from "./groups.mjs";
+import {
+  createAssignment,
+  getAssignment,
+  getAssignmentProgress,
+  listAssignments,
+  publishAssignment,
+  reviewAssignmentItem,
+  setAssignmentItems,
+  submitAssignmentItem,
+  updateAssignment,
+} from "./assignments.mjs";
 
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
@@ -181,7 +192,18 @@ export function buildApp({ pool, config, send = sendBotMessage, logger = true })
   app.delete("/api/groups/:id/members/:userId", authed, async (request) => removeMember(pool, request.userId, request.params.id, request.params.userId));
   app.put("/api/groups/:id/invite", authed, async (request) => setInvite(pool, request.userId, request.params.id, request.body ?? {}));
   app.get("/api/groups/:id/boards", authed, async (request) => ({ boards: await listGroupBoards(pool, request.userId, request.params.id) }));
+  app.get("/api/groups/:id/assignments", authed, async (request) => ({ assignments: await listAssignments(pool, request.userId, request.params.id) }));
+  app.post("/api/groups/:id/assignments", authed, async (request) => createAssignment(pool, request.userId, request.params.id, request.body ?? {}));
   app.post("/api/groups/:id/leave", authed, async (request) => leaveGroup(pool, request.userId, request.params.id));
+
+  /* ----- Домашние работы: черновик, публикация, сдача и проверка пунктов ----- */
+  app.get("/api/assignments/:id", authed, async (request) => getAssignment(pool, request.userId, request.params.id));
+  app.patch("/api/assignments/:id", authed, async (request) => updateAssignment(pool, request.userId, request.params.id, request.body ?? {}));
+  app.put("/api/assignments/:id/items", authed, async (request) => setAssignmentItems(pool, request.userId, request.params.id, request.body ?? {}));
+  app.post("/api/assignments/:id/publish", authed, async (request) => publishAssignment(pool, config, request.userId, request.params.id, send));
+  app.get("/api/assignments/:id/progress", authed, async (request) => getAssignmentProgress(pool, request.userId, request.params.id));
+  app.post("/api/assignments/:id/items/:itemId/submit", authed, async (request) => submitAssignmentItem(pool, request.userId, request.params.id, request.params.itemId));
+  app.post("/api/assignments/:id/items/:itemId/review", authed, async (request) => reviewAssignmentItem(pool, request.userId, request.params.id, request.params.itemId, request.body ?? {}));
   app.get("/api/invites/:token", authed, async (request) => previewInvite(pool, request.userId, request.params.token));
   app.post("/api/invites/:token/join", authed, async (request) => joinInvite(pool, request.userId, request.params.token, request.body ?? {}));
 

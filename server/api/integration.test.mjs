@@ -6,6 +6,7 @@ import { questionBank, questionById } from "../../src/data/questionBank.ts";
 import { buildApp } from "./app.mjs";
 import { loadConfig } from "./config.mjs";
 import { createPool, migrate } from "./db.mjs";
+import { sendHomeworkDueReminders } from "./assignments.mjs";
 import { sendStreakReminders, settleLeagues } from "./scheduler.mjs";
 
 /**
@@ -15,6 +16,47 @@ import { sendStreakReminders, settleLeagues } from "./scheduler.mjs";
  */
 const url = process.env.TEST_DATABASE_URL;
 const skip = !url ? "нет TEST_DATABASE_URL" : !/_test(\?|$)/.test(url) ? "имя тестовой базы должно оканчиваться на _test" : false;
+
+test("ссылки досок: вход, права, замена, отключение и мягкое удаление", { skip }, async (t) => {
+  const { call, login, app, pool } = await createHarness(t);
+  const owner = await login("telegram", 9901, "Владелец"), reader = await login("telegram", 9902, "Ученик");
+  const readerId = (await call(reader, "GET", "/api/me")).body.id;
+  const board = (await call(owner, "POST", "/api/boards", { taskId: "friction-spring" })).body;
+  const path = `/api/boards/${board.id}`;
+  const link = (await call(owner, "PUT", `${path}/link`, { role: "viewer" })).body;
+  assert.ok(link.token);
+  assert.equal((await call(reader, "GET", path)).status, 404);
+  assert.equal((await app.inject({ method: "POST", url: `${path}/join-link`, payload: { token: link.token } })).statusCode, 401);
+  assert.equal((await call(reader, "POST", `${path}/join-link`, { token: "wrong" })).status, 404);
+  assert.equal((await call(reader, "POST", `${path}/join-link`, { token: link.token })).status, 200);
+  assert.equal((await call(reader, "GET", path)).body.role, "viewer");
+  assert.equal((await call(reader, "GET", `${path}/link`)).status, 403);
+  assert.equal((await call(reader, "PUT", `${path}/link`, { role: "editor" })).status, 403);
+  assert.equal((await call(reader, "PUT", path, { revision: 1, document: board.document })).status, 403);
+  assert.equal((await call(reader, "DELETE", path)).status, 403);
+  assert.equal(JSON.stringify((await call(reader, "GET", "/api/boards")).body).includes(link.token), false);
+  await call(owner, "PUT", `${path}/link`, { role: "editor" });
+  assert.equal((await call(reader, "PUT", path, { revision: 1, document: board.document })).status, 200);
+  const replacement = (await call(owner, "PUT", `${path}/link`, { role: "viewer", regenerate: true })).body;
+  assert.notEqual(replacement.token, link.token);
+  assert.equal((await call(reader, "GET", path)).status, 404);
+  assert.equal((await call(reader, "POST", `${path}/join-link`, { token: link.token })).status, 404);
+  await call(reader, "POST", `${path}/join-link`, { token: replacement.token });
+  await call(owner, "PUT", `${path}/access`, { userId: readerId, role: "viewer" });
+  await call(owner, "PUT", `${path}/link`, { role: null });
+  assert.equal((await call(reader, "GET", path)).body.role, "viewer", "личный доступ сохраняется");
+  assert.equal((await call(reader, "POST", `${path}/join-link`, { token: replacement.token })).status, 404);
+  assert.ok((await call(owner, "GET", "/api/boards/contacts")).body.contacts.some((contact) => contact.userId === readerId));
+  assert.equal((await call(owner, "DELETE", path)).status, 200);
+  for (const auth of [owner, reader]) {
+    assert.equal((await call(auth, "GET", path)).status, 404);
+    assert.equal((await call(auth, "GET", "/api/boards")).body.boards.length, 0);
+  }
+  assert.equal((await call(owner, "PUT", path, { revision: 2, document: board.document })).status, 404);
+  assert.equal((await call(reader, "POST", `${path}/join-link`, { token: replacement.token })).status, 404);
+  assert.notEqual((await call(owner, "POST", "/api/boards", { taskId: "friction-spring" })).body.id, board.id);
+  assert.ok((await pool.query("SELECT document,deleted_at FROM boards WHERE id=$1", [board.id])).rows[0].deleted_at);
+});
 
 test("saved board live: auth, two slots, durable operations, reconnect, fencing and revocation", { skip }, async (t) => {
   const { call, login, app, pool } = await createHarness(t);
@@ -669,3 +711,128 @@ test("журнал попыток: сервер сам проверяет отв
   assert.equal(skippedTry.correct, false, "пропуск не засчитывается, даже если клиент прислал correct");
 
 });
+
+test("домашние работы: черновик, публикация, чужая группа 404, сдача, проверка и одно due-напоминание", { skip }, async (t) => {
+  const { call, login, pool, config, sent, send } = await createHarness(t, { PUBLIC_SITE_URL: "https://example.test" });
+  const teacher = await login("telegram", 7101, "Учитель");
+  const masha = await login("telegram", 7102, "Маша");
+  const vanya = await login("telegram", 7103, "Ваня");
+  const stranger = await login("telegram", 7104, "Чужой");
+  const me = async (auth) => (await call(auth, "GET", "/api/me")).body;
+  const [teacherMe, mashaMe, vanyaMe] = [await me(teacher), await me(masha), await me(vanya)];
+  await pool.query("UPDATE users SET role='teacher' WHERE id=$1", [teacherMe.id]);
+  const group = (await call(teacher, "POST", "/api/groups", { title: "ОГЭ вторник" })).body;
+  const invite = `/api/invites/${group.invite.token}/join`;
+  await call(masha, "POST", invite, { consent: true });
+  await call(vanya, "POST", invite, { consent: true });
+  await pool.query("UPDATE users SET notify_channel=NULL WHERE id=$1", [vanyaMe.id]);
+
+  const created = await call(teacher, "POST", `/api/groups/${group.id}/assignments`, { title: "  Рычаг  " });
+  assert.equal(created.status, 200);
+  const assignment = created.body;
+  assert.equal(assignment.title, "Рычаг");
+  assert.equal(assignment.status, "draft");
+  const path = `/api/assignments/${assignment.id}`;
+  assert.equal((await call(masha, "GET", `/api/groups/${group.id}/assignments`)).body.assignments.length, 0, "черновик ученикам не виден");
+  assert.equal((await call(masha, "GET", path)).status, 404);
+  assert.equal((await call(stranger, "GET", path)).status, 404);
+  assert.equal((await call(stranger, "GET", `/api/groups/${group.id}/assignments`)).status, 404);
+  assert.equal((await call(masha, "POST", `/api/groups/${group.id}/assignments`, { title: "Чужая" })).status, 403);
+
+  const numeric = questionById.get("n-si-1");
+  const items = await call(teacher, "PUT", `${path}/items`, { items: [
+    { sourceKind: "offline", sourceId: "Измерить температуру чая" },
+    { sourceKind: "board_task", sourceId: "friction-spring" },
+    { sourceKind: "question", sourceId: numeric.id },
+  ] });
+  assert.equal(items.status, 200);
+  assert.deepEqual(items.body.items.map((item) => item.sourceKind), ["question", "board_task", "offline"]);
+  const [autoItem, boardItem, offlineItem] = items.body.items;
+  assert.equal(autoItem.mode, "auto");
+  assert.equal(boardItem.mode, "board_guided");
+  assert.equal(offlineItem.mode, "offline");
+
+  const empty = (await call(teacher, "POST", `/api/groups/${group.id}/assignments`, { title: "Пустая" })).body;
+  assert.equal((await call(teacher, "POST", `/api/assignments/${empty.id}/publish`)).status, 400);
+
+  sent.length = 0;
+  const published = await call(teacher, "POST", `${path}/publish`);
+  assert.equal(published.status, 200);
+  assert.equal(published.body.status, "published");
+  assert.equal((await call(teacher, "PUT", `${path}/items`, { items: [{ sourceKind: "offline", sourceId: "Поздно" }] })).status, 409);
+  assert.equal((await call(masha, "PUT", `${path}/items`, { items: [] })).status, 403);
+  assert.equal((await call(teacher, "PATCH", path, { title: "Новое имя" })).status, 409);
+  assert.equal(sent.length, 1, "Ваня без канала не ломает публикацию, Маше уходит сообщение");
+  assert.equal(sent[0].target, "7102");
+  assert.match(sent[0].text, /Рычаг/);
+  assert.match(sent[0].text, /https:\/\/example.test\/homework\/\?id=/);
+  await pool.query("UPDATE users SET notify_channel='telegram' WHERE id=$1", [vanyaMe.id]);
+  assert.equal((await call(masha, "GET", `/api/groups/${group.id}/assignments`)).body.assignments.length, 1);
+  assert.equal((await call(masha, "GET", path)).status, 200);
+
+  assert.equal((await call(masha, "POST", `${path}/items/${autoItem.id}/submit`)).status, 400);
+  assert.equal((await call(masha, "POST", `${path}/items/${offlineItem.id}/submit`)).status, 200);
+  assert.equal((await call(masha, "POST", `${path}/items/${offlineItem.id}/submit`)).status, 409);
+  assert.equal((await call(teacher, "POST", `${path}/items/${offlineItem.id}/review`, { action: "return", userId: mashaMe.id })).status, 400);
+  assert.equal((await call(teacher, "POST", `${path}/items/${offlineItem.id}/review`, { action: "return", userId: mashaMe.id, note: "   " })).status, 400);
+  assert.equal((await call(teacher, "POST", `${path}/items/${offlineItem.id}/review`, { action: "return", userId: mashaMe.id, note: "а".repeat(401) })).status, 400);
+  const returned = await call(teacher, "POST", `${path}/items/${offlineItem.id}/review`, { action: "return", userId: mashaMe.id, note: "  Не учтена сила трения  " });
+  assert.equal(returned.status, 200);
+  const returnedItem = (await call(masha, "GET", path)).body.items.find((item) => item.id === offlineItem.id);
+  assert.equal(returnedItem.status, "returned");
+  assert.equal(returnedItem.reviewNote, "Не учтена сила трения");
+  const vanyaItem = (await call(vanya, "GET", path)).body.items.find((item) => item.id === offlineItem.id);
+  assert.equal(vanyaItem.status, "open");
+  assert.equal(vanyaItem.reviewNote, null, "чужое пояснение ученику не показывается");
+  const teacherAfterReturn = (await call(teacher, "GET", `${path}/progress`)).body;
+  const mashaReturned = teacherAfterReturn.students.find((row) => row.userId === mashaMe.id).items.find((item) => item.itemId === offlineItem.id);
+  assert.equal(mashaReturned.reviewNote, "Не учтена сила трения");
+  assert.equal((await call(masha, "POST", `${path}/items/${offlineItem.id}/submit`)).status, 200);
+  const resubmitted = (await call(masha, "GET", path)).body.items.find((item) => item.id === offlineItem.id);
+  assert.equal(resubmitted.status, "submitted");
+  assert.equal(resubmitted.reviewNote, null, "повторная сдача стирает пояснение");
+  assert.equal((await call(teacher, "POST", `${path}/items/${offlineItem.id}/review`, { action: "confirm", userId: mashaMe.id, note: "лишнее" })).status, 200);
+  assert.equal((await call(masha, "POST", `${path}/items/${boardItem.id}/submit`)).status, 200);
+  assert.equal((await call(teacher, "POST", `${path}/items/${boardItem.id}/review`, { action: "confirm", userId: mashaMe.id })).status, 200);
+
+  const graded = await call(masha, "POST", "/api/events", { events: [{
+    id: "hw-n1", type: "answer",
+    payload: {
+      source: "homework", questionId: numeric.id, instanceId: "v1", response: "15 м/с",
+      sessionId: "hw-1", context: `homework:${assignment.id}:${autoItem.id}`, durationMs: 1200,
+    },
+  }] });
+  assert.equal(graded.body.results[0].status, "applied");
+  const mine = (await call(masha, "GET", `${path}/progress`)).body;
+  assert.equal(mine.role, "student");
+  assert.equal(mine.completed, true);
+  const teacherProgress = (await call(teacher, "GET", `${path}/progress`)).body;
+  assert.equal(teacherProgress.role, "teacher");
+  assert.equal(teacherProgress.students.find((row) => row.userId === mashaMe.id).completed, true);
+  assert.equal(teacherProgress.students.find((row) => row.userId === vanyaMe.id).completed, false);
+  assert.equal((await call(stranger, "GET", `${path}/progress`)).status, 404);
+
+  const now = new Date();
+  now.setHours(19, 0, 0, 0);
+  const due = new Date(now.getTime() + 86_400_000);
+  due.setHours(12, 0, 0, 0);
+  await pool.query("UPDATE assignments SET due_at=$2 WHERE id=$1", [assignment.id, due]);
+  sent.length = 0;
+  assert.equal(await sendHomeworkDueReminders(pool, config, now, send), 1, "только Ване: Маша уже всё сдала");
+  assert.equal(sent.length, 1);
+  assert.equal(sent[0].target, "7103");
+  assert.match(sent[0].text, /Завтра срок/);
+  assert.equal(await sendHomeworkDueReminders(pool, config, now, send), 0, "второй раз за день не дублируем");
+
+  let failed = true;
+  const flaky = async (...args) => {
+    if (failed) { failed = false; return false; }
+    return send(...args);
+  };
+  await pool.query("DELETE FROM notification_log WHERE kind='homework_due'");
+  sent.length = 0;
+  assert.equal(await sendHomeworkDueReminders(pool, config, now, flaky), 0, "неуспешная отправка снимает лог");
+  assert.equal(await sendHomeworkDueReminders(pool, config, now, flaky), 1, "следующий тик повторяет");
+});
+
+

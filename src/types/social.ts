@@ -177,3 +177,69 @@ export interface InvitePreview {
   /** Есть только если пользователь уже состоит в группе. */
   groupId: string | null;
 }
+
+/** Домашняя работа группы (см. `server/api/assignments.mjs`). */
+export type AssignmentStatus = "draft" | "published" | "closed";
+export type AssignmentSourceKind = "question" | "board_task" | "offline";
+export type AssignmentMode = "auto" | "board_guided" | "offline";
+export type AssignmentItemStatus = "open" | "submitted" | "confirmed" | "returned";
+
+export interface AssignmentItemDraft {
+  sourceKind: AssignmentSourceKind;
+  sourceId: string;
+  sourceRevision?: number;
+  mode?: AssignmentMode;
+  required?: boolean;
+  points?: number;
+}
+
+export interface AssignmentItem {
+  id: string;
+  position: number;
+  sourceKind: AssignmentSourceKind;
+  sourceId: string;
+  sourceRevision: number;
+  mode: AssignmentMode;
+  required: boolean;
+  points: number;
+  title: string;
+  statement: string;
+  formatId: string;
+  questionKind: string | null;
+  status?: AssignmentItemStatus;
+  /** Пояснение преподавателя, пока пункт в статусе «вернули». */
+  reviewNote?: string | null;
+}
+
+export interface AssignmentSummary {
+  id: string;
+  groupId: string;
+  title: string;
+  status: AssignmentStatus;
+  dueAt: string | null;
+  publishedAt: string | null;
+  createdAt: string;
+  updatedAt: string;
+  itemCount: number;
+  myConfirmedCount?: number;
+  myRequiredCount?: number;
+  myCompleted?: boolean;
+}
+
+export interface Assignment extends AssignmentSummary {
+  items: AssignmentItem[];
+}
+
+export interface AssignmentStudentProgress {
+  userId: string;
+  displayName: string;
+  label: string | null;
+  completed: boolean;
+  confirmedCount: number;
+  requiredCount: number;
+  items: Array<{ itemId: string; status: AssignmentItemStatus; submittedAt: string | null; reviewNote: string | null }>;
+}
+
+export type AssignmentProgress =
+  | { role: "student"; completed: boolean; items: AssignmentItem[] }
+  | { role: "teacher"; items: AssignmentItem[]; students: AssignmentStudentProgress[] };

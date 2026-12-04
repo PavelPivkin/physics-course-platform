@@ -109,7 +109,7 @@ export function MessengerSettings() {
 
       <label className="account-toggle">
         <input type="checkbox" checked={me.notifyEnabled} onChange={(event) => void account.updateNotifications(event.target.checked)} />
-        <span>Присылать напоминания о серии и вызовы на дуэль</span>
+        <span>Присылать напоминания о серии, домашних работах и вызовы на дуэль</span>
       </label>
 
       <div className="messenger-test">

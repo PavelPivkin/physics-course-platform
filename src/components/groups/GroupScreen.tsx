@@ -4,12 +4,14 @@ import { groupKindLabel } from "../../lib/groups/groupUtils.ts";
 import { plural, useLoad } from "../gamification/socialShared.tsx";
 import { useAccount } from "../gamification/useAccount.ts";
 import GroupBoards from "./GroupBoards.tsx";
+import GroupHomework from "./GroupHomework.tsx";
 import GroupRoster from "./GroupRoster.tsx";
 import GroupSettings from "./GroupSettings.tsx";
 
-type Tab = "students" | "boards" | "settings";
+type Tab = "students" | "homework" | "boards" | "settings";
 const TABS: Array<{ id: Tab; label: string }> = [
   { id: "students", label: "Ученики" },
+  { id: "homework", label: "Домашка" },
   { id: "boards", label: "Доски" },
   { id: "settings", label: "Настройки" },
 ];
@@ -34,6 +36,7 @@ function StudentGroupView({ group, base, onLeft }: { group: Group; base: string;
 
   return (
     <>
+      <GroupHomework group={group} base={base} />
       <GroupBoards group={group} base={base} />
       <section className="social-card" aria-label="Выход из группы">
         <h2>Участие</h2>
@@ -52,7 +55,7 @@ function StudentGroupView({ group, base, onLeft }: { group: Group; base: string;
   );
 }
 
-/** Одна группа: для преподавателя — состав, доски и настройки, для ученика — доски и выход. */
+/** Одна группа: для преподавателя — состав, домашка, доски и настройки; для ученика — работы, доски и выход. */
 export default function GroupScreen({ id, base, onBack, onChanged }: { id: string; base: string; onBack: () => void; onChanged: () => Promise<void> }) {
   const { account } = useAccount();
   const loaded = useLoad(() => account.client!.group(id));
@@ -104,6 +107,7 @@ export default function GroupScreen({ id, base, onBack, onChanged }: { id: strin
           </div>
           <div id="group-panel" role="tabpanel" aria-labelledby={`group-tab-${tab}`} className="group-panel">
             {tab === "students" && <GroupRoster group={group} onOpenSettings={() => setTab("settings")} />}
+            {tab === "homework" && <GroupHomework group={group} base={base} />}
             {tab === "boards" && <GroupBoards group={group} base={base} />}
             {tab === "settings" && <GroupSettings group={group} base={base} onChanged={reload} />}
           </div>

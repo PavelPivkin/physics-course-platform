@@ -1,8 +1,10 @@
 import { addDays, dateKey, isoWeekKey } from "../../src/lib/gamification/dates.ts";
 import { normalizeState } from "../../src/lib/gamification/economy.ts";
+import { sendHomeworkDueReminders } from "./assignments.mjs";
 import { sendBotMessage } from "./bots.mjs";
 import { withTransaction } from "./db.mjs";
 import { reminderKind, reminderText, settleLeagueGroup } from "./logic.mjs";
+import { claimNotification, releaseNotification } from "./notify-log.mjs";
 
 /** Планировщик: напоминания о серии через ботов, итоги недельных лиг, закрытие просроченных дуэлей. */
 
@@ -22,19 +24,16 @@ export async function sendStreakReminders(pool, config, now = new Date(), send =
     const state = normalizeState(row.state, now);
     const kind = reminderKind(state, today, now.getHours(), window);
     if (!kind) continue;
-    const logged = await pool.query(
-      "INSERT INTO notification_log (user_id, kind, day) VALUES ($1, $2, $3) ON CONFLICT DO NOTHING RETURNING 1",
-      [row.id, kind, today],
-    );
-    if (!logged.rowCount) continue;
+    const claimed = await claimNotification(pool, { userId: row.id, kind, day: today });
+    if (!claimed) continue;
     const target = row.notify_channel === "max" ? row.max_user_id : row.telegram_user_id;
     try {
       const delivered = target ? await send(config, row.notify_channel, target, reminderText(kind, state.progress.currentStreak)) : false;
       if (delivered) sent += 1;
-      else await pool.query("DELETE FROM notification_log WHERE user_id = $1 AND kind = $2 AND day = $3", [row.id, kind, today]);
+      else await releaseNotification(pool, { userId: row.id, kind, day: today });
     } catch {
       // Бот заблокирован или временная ошибка: повторим на следующем тике.
-      await pool.query("DELETE FROM notification_log WHERE user_id = $1 AND kind = $2 AND day = $3", [row.id, kind, today]);
+      await releaseNotification(pool, { userId: row.id, kind, day: today });
     }
   }
   return sent;
@@ -86,9 +85,10 @@ export function startScheduler(pool, config, log) {
     running = true;
     try {
       const reminders = await sendStreakReminders(pool, config);
+      const homework = await sendHomeworkDueReminders(pool, config);
       const promoted = await settleLeagues(pool);
       await expireDuelsAndSessions(pool);
-      if (reminders || promoted) log.info({ reminders, leagueChanges: promoted }, "scheduler tick");
+      if (reminders || homework || promoted) log.info({ reminders, homework, leagueChanges: promoted }, "scheduler tick");
     } catch (error) {
       log.error(error, "scheduler tick failed");
     } finally {

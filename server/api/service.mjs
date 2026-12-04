@@ -3,6 +3,7 @@ import { addDays, dateKey, isoWeekKey } from "../../src/lib/gamification/dates.t
 import { createInitialState, grantLumens, mergeGuestIntoAccount, normalizeState } from "../../src/lib/gamification/economy.ts";
 import { withTransaction } from "./db.mjs";
 import { applyGameEvent, ledgerDelta } from "./game.mjs";
+import { confirmHomeworkFromAttempt } from "./homework-progress.mjs";
 import {
   CHANNEL_LABEL,
   DUEL_QUESTIONS,
@@ -451,6 +452,7 @@ export async function processEvents(pool, config, userId, events, now = new Date
             attempt.durationMs ?? null, attempt.timeLimitSec ?? null, attempt.graderVersion ?? null,
           ],
         );
+        if (attempt.correct && attempt.context) await confirmHomeworkFromAttempt(client, userId, attempt.context);
       }
       state = outcome.state;
       results.push({
