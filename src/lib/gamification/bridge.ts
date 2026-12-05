@@ -1,4 +1,5 @@
 import type { AnswerEventDetail, RewardEvent, RoundCompleteEventDetail } from "../../types/gamification.ts";
+import { mountPreviewRoleBanner, syncPreviewRoleFromUrl } from "../dev/previewRole.ts";
 import { getAccount } from "./account.ts";
 import { getStore } from "./client.ts";
 import { createCurrencyIconElement, type CurrencyKind } from "./currency.ts";
@@ -91,6 +92,9 @@ function queueToast(events: RewardEvent[]) {
 function start() {
   const store = getStore();
   store.subscribeRewards(queueToast);
+  // ВРЕМЕННО: плашка предпросмотра роли. Удалить вместе с src/lib/dev/previewRole.ts перед продом.
+  syncPreviewRoleFromUrl();
+  mountPreviewRoleBanner();
   // Восстанавливаем вход (если он был) на любой странице, чтобы прогресс синхронизировался с сервером.
   void getAccount().init();
 

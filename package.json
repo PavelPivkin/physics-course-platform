@@ -17,7 +17,7 @@
     "build": "./scripts/node24 ./node_modules/.bin/astro check && ./scripts/node24 ./node_modules/.bin/astro build",
     "preview": "./scripts/node24 ./node_modules/.bin/astro preview",
     "check": "./scripts/node24 ./node_modules/.bin/astro check",
-    "test:gamification": "./scripts/node24 node --test src/lib/gamification/*.test.ts src/lib/battle/*.test.ts src/lib/achievements/*.test.ts src/lib/tips/*.test.ts src/lib/assessment/*.test.ts src/lib/groups/*.test.ts src/lib/catalog/*.test.ts src/lib/oge/*.test.ts",
+    "test:gamification": "./scripts/node24 node --test src/lib/gamification/*.test.ts src/lib/battle/*.test.ts src/lib/achievements/*.test.ts src/lib/tips/*.test.ts src/lib/assessment/*.test.ts src/lib/groups/*.test.ts src/lib/catalog/*.test.ts src/lib/oge/*.test.ts src/lib/dev/*.test.ts",
     "test:canvas": "./scripts/node24 node --test src/scripts/physics/*.test.ts src/scripts/physics/ink/*.test.ts"
   },
   "dependencies": {

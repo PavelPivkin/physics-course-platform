@@ -1,4 +1,5 @@
 import type { LoginSession, Me, MessengerChannel } from "../../types/social.ts";
+import { syncPreviewRoleFromUrl, withPreviewRole } from "../dev/previewRole.ts";
 import { ApiClientError, createApiClient, resolveApiBase, type ApiClient } from "./api.ts";
 import { getStore } from "./client.ts";
 import { ServerSync, type OutboxStorage } from "./serverSync.ts";
@@ -321,9 +322,12 @@ function browserStorage(): (OutboxStorage & { getItem(key: string): string | nul
 /** Общий на страницу аккаунт. На сервере (сборка) возвращает «отключённый» вариант без обращений к сети. */
 export function getAccount(): Account {
   if (instance) return instance;
+  // ВРЕМЕННО: ?mode=teacher|student. Удалить вместе с src/lib/dev/previewRole.ts перед продом.
+  syncPreviewRoleFromUrl();
   const storage = browserStorage();
   const base = typeof window === "undefined" ? null : resolveApiBase();
-  const api = base ? createApiClient({ base, storage }) : null;
+  const raw = base ? createApiClient({ base, storage }) : null;
+  const api = raw ? withPreviewRole(raw) : null;
   instance = new Account({ api, store: getStore(), storage });
   return instance;
 }

@@ -231,6 +231,36 @@
 .mode-switch button { min-height: 2.6rem; padding: 0.4rem 0.9rem; border: 1px solid var(--line); border-radius: 999px; background: transparent; color: var(--muted); cursor: pointer; font-size: 0.85rem; }
 .mode-switch button.is-active { border-color: var(--light-blue); background: var(--deep-blue); color: #fff; }
 
+/* ВРЕМЕННО: плашка ?mode=teacher|student. Удалить вместе с src/lib/dev/previewRole.ts перед продом. */
+.preview-role-banner {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.45rem 0.75rem;
+  box-sizing: border-box;
+  width: 100%;
+  max-width: 100%;
+  margin: 0;
+  padding: 0.55rem 0.8rem;
+  padding-top: calc(0.55rem + env(safe-area-inset-top, 0px));
+  background: var(--gold);
+  color: #1a1408;
+  font-size: 0.82rem;
+  line-height: 1.35;
+}
+.preview-role-banner p { flex: 1 1 16rem; margin: 0; overflow-wrap: anywhere; }
+.preview-role-banner div { display: flex; flex-wrap: wrap; gap: 0.4rem; }
+.preview-role-banner button {
+  min-height: 2.4rem;
+  padding: 0.3rem 0.75rem;
+  border: 1px solid #1a1408;
+  border-radius: 999px;
+  background: transparent;
+  color: #1a1408;
+  cursor: pointer;
+  font-size: 0.8rem;
+}
+
 /* ---------- Отчёт для родителей ---------- */
 .report-empty { display: grid; justify-items: start; gap: 1rem; margin-top: 2rem; padding: clamp(1rem, 3vw, 2rem); border: 1px solid var(--line); background: var(--panel-soft); }
 .report-hero { display: grid; gap: 0.5rem; }
