@@ -2,7 +2,8 @@ import cors from "@fastify/cors";
 import Fastify from "fastify";
 import { createBotHandler } from "./bot-handler.mjs";
 import { configuredBots, friendLinks, linkMessengerLinks, loginLinks, parseMaxUpdate, parseTelegramUpdate, sendBotMessage } from "./bots.mjs";
-import { befriendDevBots, challengeFromBot, createDevGroup, isDevBot, scheduleBotReply } from "./devbots.mjs";
+import { answerQuestion, createBattle, getBattle, getRoundPackage, listBattles, markBattleSeen, openQuestion, pickTopic } from "./battles.mjs";
+import { battleFromBot, befriendDevBots, challengeFromBot, createDevGroup, isDevBot, scheduleBotBattle, scheduleBotReply } from "./devbots.mjs";
 import {
   acceptInvite,
   ApiError,
@@ -30,6 +31,7 @@ import { secretsMatch } from "./tokens.mjs";
 import { createBoard, getBoard, listBoards, updateBoard, listBoardMembers, setBoardAccess, deleteBoard, listBoardContacts, getBoardLink, setBoardLink, joinBoardLink, setBoardGroup } from "./boards.mjs";
 import { registerBoardLive } from "./board-live.mjs";
 import { createGroup, getGroup, joinInvite, leaveGroup, listGroupBoards, listGroups, listMembers, previewInvite, removeMember, setInvite, setMemberLabel, updateGroup } from "./groups.mjs";
+import { groupOgeProgress, myOgeReport, studentOgeProgress } from "./oge-progress.mjs";
 import {
   createAssignment,
   getAssignment,
@@ -162,6 +164,8 @@ export function buildApp({ pool, config, send = sendBotMessage, logger = true })
     return { ok: true, channel: target.channel };
   });
 
+  app.get("/api/me/oge-report", authed, async (request) => myOgeReport(pool, request.userId));
+
   app.get("/api/state", authed, async (request) => ({ state: await getPlayerState(pool, request.userId) }));
 
   app.post("/api/state/import", authed, async (request) => importGuestState(pool, request.userId, request.body?.state));
@@ -188,6 +192,8 @@ export function buildApp({ pool, config, send = sendBotMessage, logger = true })
   app.get("/api/groups/:id", authed, async (request) => getGroup(pool, request.userId, request.params.id));
   app.patch("/api/groups/:id", authed, async (request) => updateGroup(pool, request.userId, request.params.id, request.body ?? {}));
   app.get("/api/groups/:id/members", authed, async (request) => ({ members: await listMembers(pool, request.userId, request.params.id) }));
+  app.get("/api/groups/:id/oge-progress", authed, async (request) => groupOgeProgress(pool, request.userId, request.params.id));
+  app.get("/api/groups/:id/oge-progress/:userId", authed, async (request) => studentOgeProgress(pool, request.userId, request.params.id, request.params.userId));
   app.patch("/api/groups/:id/members/:userId", authed, async (request) => setMemberLabel(pool, request.userId, request.params.id, request.params.userId, request.body ?? {}));
   app.delete("/api/groups/:id/members/:userId", authed, async (request) => removeMember(pool, request.userId, request.params.id, request.params.userId));
   app.put("/api/groups/:id/invite", authed, async (request) => setInvite(pool, request.userId, request.params.id, request.body ?? {}));
@@ -235,11 +241,84 @@ export function buildApp({ pool, config, send = sendBotMessage, logger = true })
     return submitDuel(pool, request.userId, request.params.id, request.body?.answers);
   });
 
+
+  /* ----- Борьба умов: пошаговая дуэль 1×1 ----- */
+  /** Сообщение игроку в тот бот, где он подключил уведомления. Ботам-тестерам ничего не отправляется. */
+  async function notifyUser(userId, text) {
+    const { rows } = await pool.query(
+      "SELECT notify_channel, notify_enabled, max_user_id, telegram_user_id FROM users WHERE id = $1",
+      [userId],
+    );
+    const row = rows[0];
+    if (!row?.notify_enabled || !row.notify_channel) return;
+    const target = row.notify_channel === "max" ? row.max_user_id : row.telegram_user_id;
+    if (target) await send(config, row.notify_channel, target, text);
+  }
+  const battleNotify = (request) => (userId, text) =>
+    notifyUser(userId, text).catch((error) => request.log.warn(error, "battle notification failed"));
+
+  /** После хода человека тестовый бот отвечает сам (только DEV_BOTS=true). */
+  async function afterBattleMove(request, battleId) {
+    if (!config.devBots) return;
+    const { rows } = await pool.query("SELECT challenger_id, opponent_id FROM battles WHERE id = $1", [battleId]);
+    const row = rows[0];
+    if (!row) return;
+    const otherId = row.challenger_id === request.userId ? row.opponent_id : row.challenger_id;
+    if (await isDevBot(pool, otherId)) scheduleBotBattle(pool, otherId, battleId, { log: request.log });
+  }
+
+  app.get("/api/battles", authed, async (request) => listBattles(pool, request.userId, { notify: battleNotify(request) }));
+
+  app.post("/api/battles", authed, async (request) => {
+    const battle = await createBattle(pool, request.userId, String(request.body?.friendId ?? ""));
+    const state = await getBattle(pool, request.userId, battle.id, { notify: battleNotify(request) });
+    // Тестовый бот ждёт, пока вы выберете тему; живому другу уходит приглашение.
+    if (!(config.devBots && (await isDevBot(pool, state.opponent.id)))) {
+      const me = await getMe(pool, request.userId);
+      notifyUser(state.opponent.id, `${me.displayName} бросает тебе вызов в Борьбе умов: 6 раундов, ходы по очереди. Открой сайт, чтобы принять.`).catch((error) =>
+        request.log.warn(error, "battle invitation failed"),
+      );
+    }
+    return state;
+  });
+
+  app.get("/api/battles/:id", authed, async (request) =>
+    getBattle(pool, request.userId, request.params.id, { notify: battleNotify(request) }),
+  );
+
+  app.post("/api/battles/:id/rounds/:round/pick", authed, async (request) => {
+    const result = await pickTopic(pool, request.userId, request.params.id, request.params.round, String(request.body?.node ?? ""), { notify: battleNotify(request) });
+    await afterBattleMove(request, request.params.id);
+    return result;
+  });
+
+  app.get("/api/battles/:id/rounds/:round/play", authed, async (request) =>
+    getRoundPackage(pool, request.userId, request.params.id, request.params.round, { notify: battleNotify(request) }),
+  );
+
+  app.post("/api/battles/:id/rounds/:round/questions/:index/open", authed, async (request) =>
+    openQuestion(pool, request.userId, request.params.id, request.params.round, request.params.index, { notify: battleNotify(request) }),
+  );
+
+  app.post("/api/battles/:id/rounds/:round/questions/:index/answer", authed, async (request) => {
+    const result = await answerQuestion(pool, request.userId, request.params.id, request.params.round, request.params.index, request.body?.response, {
+      notify: battleNotify(request),
+    });
+    if (result.roundComplete) await afterBattleMove(request, request.params.id);
+    return result;
+  });
+
+  app.post("/api/battles/:id/seen", authed, async (request) => {
+    if (!UUID.test(String(request.params.id))) throw new ApiError(400, "Некорректный матч");
+    return markBattleSeen(pool, request.userId, request.params.id);
+  });
+
   app.get("/api/league", authed, async (request) => getLeague(pool, request.userId));
 
   /* ----- Помощники для ручной проверки (только DEV_BOTS=true) ----- */
   if (config.devBots) {
     app.post("/api/dev/challenge", authed, async (request) => challengeFromBot(pool, request.userId));
+    app.post("/api/dev/battle", authed, async (request) => battleFromBot(pool, request.userId, { notify: battleNotify(request), log: request.log }));
     app.post("/api/dev/group", authed, async (request) => createDevGroup(pool, request.userId));
     app.post("/api/dev/befriend", authed, async (request) => ({ created: await befriendDevBots(pool, request.userId) }));
   }

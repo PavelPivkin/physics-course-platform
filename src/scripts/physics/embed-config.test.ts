@@ -2,10 +2,17 @@ import assert from "node:assert/strict";
 import test from "node:test";
 import { capabilityForTool, parseBoardEmbedConfig } from "./embed-config.ts";
 
-test("полная доска получает все возможности без embed-параметра", () => {
+test("полная доска не включает симуляцию по умолчанию", () => {
   const config = parseBoardEmbedConfig(new URLSearchParams());
   assert.equal(config.embedded, false);
   assert.equal(config.capabilities.has("collaboration"), true);
+  assert.equal(config.capabilities.has("objects"), true);
+  assert.equal(config.capabilities.has("simulate"), false);
+});
+
+test("симуляция на полной доске включается явно", () => {
+  assert.equal(parseBoardEmbedConfig(new URLSearchParams("simulate=1")).capabilities.has("simulate"), true);
+  assert.equal(parseBoardEmbedConfig(new URLSearchParams("capabilities=simulate")).capabilities.has("simulate"), true);
 });
 
 test("embed-параметр не скрывает интерфейс при прямом открытии страницы", () => {
@@ -13,6 +20,7 @@ test("embed-параметр не скрывает интерфейс при п�
   assert.equal(config.embedded, false);
   assert.equal(config.chrome, "full");
   assert.equal(config.capabilities.has("collaboration"), true);
+  assert.equal(config.capabilities.has("simulate"), false);
 });
 
 test("встроенная доска принимает только известные возможности", () => {

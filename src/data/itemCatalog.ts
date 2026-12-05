@@ -12,6 +12,7 @@ import {
 import { questionBank } from "./questionBank.ts";
 import { tests } from "./tests.ts";
 import type { QuestionKind, QuestionLevel } from "../types/assessment.ts";
+import { parseOgeTaskNumber, type OgeTaskNumber } from "./ogeExam.ts";
 import { VARIANT_02_TEST_ID, variant02QuestionIds } from "./variant02.ts";
 
 export type CatalogSolveKind = "test" | "board";
@@ -60,6 +61,7 @@ export interface CatalogItem {
   answer?: string;
   solution?: string[];
   source?: string;
+  ogeTask?: OgeTaskNumber;
 }
 
 const questionTestId = (questionId: string, topicIds: string[]): string | undefined => {
@@ -88,6 +90,7 @@ const questionItems: CatalogItem[] = questionBank.map((question) => {
     answer: undefined,
     solution: question.explanation ? [question.explanation] : undefined,
     source: "Вопрос банка",
+    ogeTask: parseOgeTaskNumber(question.ogeTask),
   };
 });
 
@@ -105,6 +108,7 @@ const boardItems: CatalogItem[] = boardTaskRegistry.map((task) => ({
   answer: task.answer,
   solution: task.solution,
   source: task.source,
+  ogeTask: parseOgeTaskNumber(task.ogeTask),
 }));
 
 export const catalogItems: CatalogItem[] = [...questionItems, ...boardItems];

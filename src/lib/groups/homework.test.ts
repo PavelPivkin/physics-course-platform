@@ -2,11 +2,13 @@ import assert from "node:assert/strict";
 import test from "node:test";
 import {
   homeworkAttemptContext,
+  homeworkCellLabel,
   homeworkItemSortKey,
   isHomeworkDueTomorrow,
   parseHomeworkAttemptContext,
   shouldSendHomeworkDue,
   sortHomeworkDraftItems,
+  summarizeHomeworkProgress,
 } from "./homework.ts";
 
 const window = { from: 18, to: 21 };
@@ -48,4 +50,22 @@ test("напоминание накануне: только завтра, в о�
   assert.equal(shouldSendHomeworkDue({ dueAt: tomorrow, now, window, completed: true, alreadyLogged: false }), false, "уже сдал");
   assert.equal(shouldSendHomeworkDue({ dueAt: tomorrow, now, window, completed: false, alreadyLogged: true }), false, "дубль за день");
   assert.equal(shouldSendHomeworkDue({ dueAt: null, now, window, completed: false, alreadyLogged: false }), false);
+});
+
+test("сводка домашки: сколько сдали и сколько пунктов ждут проверки", () => {
+  const a = "item-a";
+  const b = "item-b";
+  const summary = summarizeHomeworkProgress(
+    [
+      { completed: true, items: [{ itemId: a, status: "confirmed" }, { itemId: b, status: "confirmed" }] },
+      { completed: false, items: [{ itemId: a, status: "confirmed" }, { itemId: b, status: "submitted" }] },
+      { completed: false, items: [{ itemId: a, status: "open" }, { itemId: b, status: "returned" }] },
+    ],
+    [a, b],
+  );
+  assert.deepEqual(summary, { studentCount: 3, completedCount: 1, waitingCount: 1, itemConfirmed: [2, 1] });
+  assert.equal(homeworkCellLabel("open"), "—");
+  assert.equal(homeworkCellLabel("submitted"), "ждёт");
+  assert.equal(homeworkCellLabel("confirmed"), "да");
+  assert.equal(homeworkCellLabel("returned"), "вернули");
 });

@@ -8,12 +8,16 @@ export interface CatalogFilterState {
   section: string;
   format: string;
   topicIds: string[];
+  ogeTask: number | "";
 }
 
-export function matchesCatalogFilter(item: { sectionId: string; topicIds: string[]; formatId?: string }, state: CatalogFilterState): boolean {
+export const emptyCatalogFilter = (): CatalogFilterState => ({ section: "", format: "", topicIds: [], ogeTask: "" });
+
+export function matchesCatalogFilter(item: { sectionId: string; topicIds: string[]; formatId?: string; ogeTask?: number }, state: CatalogFilterState): boolean {
   if (state.section && item.sectionId !== state.section) return false;
   if (state.format && item.formatId !== state.format) return false;
   if (state.topicIds.length > 0 && !state.topicIds.some((topicId) => item.topicIds.includes(topicId))) return false;
+  if (state.ogeTask !== "" && item.ogeTask !== state.ogeTask) return false;
   return true;
 }
 
@@ -26,11 +30,12 @@ export function bindCatalogFilter(
 ): { getState: () => CatalogFilterState; refresh: () => void } {
   const sectionButtons = [...root.querySelectorAll<HTMLButtonElement>("[data-section]")];
   const formatButtons = [...root.querySelectorAll<HTMLButtonElement>("[data-format]")];
+  const ogeButtons = [...root.querySelectorAll<HTMLButtonElement>("[data-oge]")];
   const selectedWrap = root.querySelector<HTMLElement>("[data-topic-selected]");
   const input = root.querySelector<HTMLInputElement>("[data-topic-input]");
   const suggestions = root.querySelector<HTMLElement>("[data-topic-suggestions]");
   const empty = root.querySelector<HTMLElement>("[data-catalog-empty]");
-  const state: CatalogFilterState = { section: "", format: "", topicIds: [] };
+  const state: CatalogFilterState = emptyCatalogFilter();
   let highlight = 0;
 
   const visibleTopics = () => options.topics.filter((topic) => {
@@ -48,7 +53,9 @@ export function bindCatalogFilter(
         const sectionId = item.dataset.section ?? "";
         const formatId = item.dataset.format ?? "";
         const topicIds = (item.dataset.topics ?? "").split("|").filter(Boolean);
-        const show = matchesCatalogFilter({ sectionId, formatId, topicIds }, state);
+        const ogeRaw = item.dataset.oge ?? "";
+        const ogeTask = ogeRaw ? Number(ogeRaw) : undefined;
+        const show = matchesCatalogFilter({ sectionId, formatId, topicIds, ogeTask }, state);
         item.hidden = !show;
         if (show) visible += 1;
       }
@@ -122,6 +129,20 @@ export function bindCatalogFilter(
     const button = (event.target as HTMLElement).closest<HTMLButtonElement>("[data-format]");
     if (!button) return;
     setChipGroup(formatButtons, "format", button.dataset.format ?? "");
+  });
+
+  root.querySelector("[data-oge-chips]")?.addEventListener("click", (event) => {
+    const button = (event.target as HTMLElement).closest<HTMLButtonElement>("[data-oge]");
+    if (!button) return;
+    const raw = button.dataset.oge ?? "";
+    state.ogeTask = raw === "" ? "" : Number(raw);
+    for (const chip of ogeButtons) {
+      const active = (chip.dataset.oge ?? "") === raw;
+      chip.classList.toggle("is-active", active);
+      chip.setAttribute("aria-pressed", String(active));
+    }
+    applyItems();
+    renderSuggestions();
   });
 
   selectedWrap?.addEventListener("click", (event) => {

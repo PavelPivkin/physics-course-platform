@@ -10,7 +10,17 @@
 .board-library .boards-filter button:last-child { border-radius: 0 .4rem .4rem 0; }
 .board-library .boards-filter button[aria-pressed="true"] { background: var(--white); color: var(--navy); border-color: var(--white); }
 .board-library .boards-filter button:focus-visible { outline: 2px solid var(--blue-text); outline-offset: 3px; z-index: 1; }
-.boards-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 18rem), 1fr)); gap: 1rem; }
+.boards-list { display: grid; gap: .8rem; list-style: none; margin: 0; padding: 0; }
+.saved-board { display: flex; align-items: center; justify-content: space-between; flex-wrap: wrap; gap: 1rem; }
+.board-description { min-width: 0; flex: 1 1 18rem; }
+.board-actions { display: flex; gap: .6rem; flex-wrap: wrap; align-items: center; }
+.board-actions > * { max-width: 100%; white-space: normal; overflow-wrap: anywhere; }
+.board-dialog { box-sizing: border-box; width: min(46rem, calc(100% - 1rem)); max-width: calc(100% - 1rem); max-height: calc(100dvh - 2rem); margin: auto; padding: 1rem; border: 1px solid var(--line); border-radius: .7rem; background: var(--navy); color: var(--white); overflow-y: auto; overflow-wrap: anywhere; }
+.board-dialog::backdrop { background: rgb(0 0 0 / .65); }
+.board-dialog header { display: flex; align-items: start; justify-content: space-between; gap: .8rem; margin-bottom: 1rem; }
+.board-dialog h2 { font-size: 1.3rem; min-width: 0; }
+.board-dialog button { white-space: normal; max-width: 100%; overflow-wrap: anywhere; }
+.board-dialog > p { margin-block: 1rem; }
 .saved-board, .board-access { min-width: 0; padding: 1rem; border: 1px solid var(--line); border-radius: .7rem; overflow-wrap: anywhere; }
 .saved-board h2, .board-access h2 { font-size: 1.25rem; }
 .saved-board a { margin-right: .5rem; }

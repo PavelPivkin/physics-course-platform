@@ -2,7 +2,9 @@ import { useEffect, useState } from "react";
 import { getAccount } from "../../lib/gamification/account.ts";
 import { LocalBoards } from "../../lib/boards/local.ts";
 import { boardFilters, boardLibraryView, type BoardFilter } from "../../lib/boards/library.ts";
-import type { BoardMember, BoardSummary } from "../../types/boards.ts";
+import type { BoardContact, BoardMember, BoardSummary } from "../../types/boards.ts";
+import BoardDialog from "./BoardDialog.tsx";
+import BoardLinkSettings from "./BoardLinkSettings.tsx";
 import type { Group } from "../../types/social.ts";
 
 export default function BoardLibrary({ base }: { base: string }) {
@@ -20,13 +22,16 @@ export default function BoardLibrary({ base }: { base: string }) {
   const [selected, setSelected] = useState<BoardSummary | null>(null);
   const [members, setMembers] = useState<BoardMember[]>([]);
   const [code, setCode] = useState("");
+  const [contacts, setContacts] = useState<BoardContact[]>([]);
+  const [person, setPerson] = useState("");
+  const [deleting, setDeleting] = useState<BoardSummary | null>(null);
   const [role, setRole] = useState<"viewer" | "editor">("viewer");
   const account = getAccount();
   useEffect(() => {
     let generation = 0;
     async function load() {
       const current = ++generation;
-      setReady(false); setSelected(null); setMembers([]); setBoards([]); setGroups([]);
+      setReady(false); setSelected(null); setDeleting(null); setMembers([]); setBoards([]); setGroups([]); setContacts([]); setPerson(""); setCode("");
       setFailed(false); setMessage("Загружаем доски…");
       const state = account.getState();
       if (state.status === "connecting") return;
@@ -38,7 +43,12 @@ export default function BoardLibrary({ base }: { base: string }) {
         const nextGroups = online ? await account.client!.groups().then((result) => result.groups).catch(() => []) : [];
         if (current !== generation) return;
         setBoards(next); setGroups(nextGroups); setCloud(online); setReady(true);
-        setMessage(online ? (next.length ? "Ваши доски и доски, которыми с вами поделились." : "") : "Гостевые доски сохраняются в этом браузере. Для совместного доступа войдите в аккаунт.");
+        setMessage(online ? "" : "Гостевые доски сохраняются в этом браузере. Для совместного доступа войдите в аккаунт.");
+        if (online) {
+          const result = await account.client!.boardContacts();
+          if (current !== generation) return;
+          setContacts(result.contacts);
+        }
         const manage = new URLSearchParams(location.search).get("manage");
         const board = next.find((b) => b.id === manage && b.role === "owner");
         if (board && online) {
@@ -94,16 +104,21 @@ export default function BoardLibrary({ base }: { base: string }) {
       <button className="primary-button" disabled={!ready || busy}>Создать доску</button>
     </form>
     {ready && boards.length === 0 && <p>Досок пока нет. Создайте свободную доску или откройте задачу из теории.</p>}
-    <div className="boards-grid" id="boards-list">{visibleBoards.map((board) => <article className="saved-board" key={board.id}>
+    {ready && boards.length > 0 && <p>Ваши доски и доски, которыми с вами поделились.</p>}
+    <ul className="boards-list" id="boards-list">{visibleBoards.map((board) => <li className="saved-board" key={board.id}>
+      <div className="board-description">
       <h2>{board.title}</h2>
       <p>{board.role === "owner" ? "Моя доска" : board.role === "editor" ? "Доступно редактирование" : "Только просмотр"}{groupTitle(board.groupId) ? ` · Группа «${groupTitle(board.groupId)}»` : ""} · {new Date(board.updatedAt).toLocaleDateString("ru")}</p>
+      </div><div className="board-actions">
       <a className="secondary-button" href={openHref(board.id)}>Открыть</a>
       {cloud && board.role === "owner" && <button type="button" disabled={busy} onClick={() => void act(async () => {
-        const result = await account.client!.boardMembers(board.id); setSelected(board); setGroupDraft(null); setMembers(result.members);
+        const result = await account.client!.boardMembers(board.id); setSelected(board); setGroupDraft(null); setMembers(result.members); setMessage(""); setPerson(""); setCode("");
       })}>Настроить доступ</button>}
-    </article>)}</div>
-    {selected && <section className="board-access" aria-label="Доступ к доске">
-      <h2>Доступ: {selected.title}</h2>
+      {board.role === "owner" && <button disabled={busy} onClick={() => { setDeleting(board); setMessage(""); setFailed(false); }}>Удалить</button>}
+      </div>
+    </li>)}</ul>
+    {selected && <BoardDialog title={`Доступ: ${selected.title}`} busy={busy} close={() => setSelected(null)}><section className="board-access" aria-label="Доступ к доске">
+      {message && <p role={failed ? "alert" : "status"}>{message}</p>}
       <p>Вы — единственный владелец. Участники могут просматривать или редактировать доску; управлять доступом можете только вы.</p>
       {(teachingGroups.length > 0 || selected.groupId) && <form className="boards-form" onSubmit={(event) => { event.preventDefault(); void act(async () => {
         const next = groupDraft === null ? selected.groupId ?? "" : groupDraft;
@@ -118,16 +133,21 @@ export default function BoardLibrary({ base }: { base: string }) {
         </select></label>
         <button disabled={busy || groupDraft === null}>Сохранить группу</button>
       </form>}
-      <p>После выдачи доступа отправьте участнику ссылку. Одна ссылка без разрешения не открывает доску.</p>
+      {selected.groupId && <p>Участникам выбранной активной группы доступно редактирование. Личные права и права по ссылке действуют независимо от группы.</p>}
+      {teachingGroups.length === 0 && !selected.groupId && <section><h3>Группы</h3><p>Нет доступных для выбора групп. Создать группу и управлять её составом можно в разделе «Группы» профиля.</p></section>}
+      <p>Личная ссылка для участников с уже выданным доступом:</p>
       <input aria-label="Ссылка на доску" readOnly value={new URL(openHref(selected.id), location.origin).href} onFocus={(e) => e.target.select()} />
       <form className="boards-form" onSubmit={(event) => { event.preventDefault(); void act(async () => {
-        await account.client!.setBoardAccess(selected.id, { friendCode: code, role });
+        await account.client!.setBoardAccess(selected.id, { ...(person ? { userId: person } : { friendCode: code }), role });
         setMembers((await account.client!.boardMembers(selected.id)).members); setCode(""); setMessage("Доступ сохранён");
       }); }}>
-        <label>Код пользователя из профиля<input required value={code} maxLength={20} onChange={(e) => setCode(e.target.value)} /></label>
+        <label>Ученик или другой пользователь<select value={person} onChange={(e) => setPerson(e.target.value)}><option value="">Указать код пользователя</option>{contacts.map((contact) => <option key={contact.userId} value={contact.userId}>{contact.displayName}</option>)}</select></label>
+        {!person && <label>Код пользователя из профиля<input required value={code} maxLength={20} onChange={(e) => setCode(e.target.value)} /></label>}
         <label>Права<select value={role} onChange={(e) => setRole(e.target.value as typeof role)}><option value="viewer">Просмотр</option><option value="editor">Редактирование</option></select></label>
         <button disabled={busy}>Предоставить доступ</button>
       </form>
+      <h3>Личный доступ</h3>
+      <p>Отзыв личного доступа не отменяет доступ через группу или действующую ссылку.</p>
       <ul>{members.map((member) => <li key={member.userId}>
         <span>{member.displayName} · {member.role === "editor" ? "Редактирование" : "Просмотр"}</span>
         <button disabled={busy} onClick={() => void act(async () => {
@@ -137,8 +157,19 @@ export default function BoardLibrary({ base }: { base: string }) {
         <button disabled={busy} onClick={() => void act(async () => {
           await account.client!.setBoardAccess(selected.id, { userId: member.userId, role: null });
           setMembers((await account.client!.boardMembers(selected.id)).members);
-        })}>Закрыть доступ</button>
+        })}>Убрать личный доступ</button>
       </li>)}</ul>
-    </section>}
+      <p>В списке — ваши контакты, ученики ваших групп и пользователи, которым вы уже открывали доски. Остальных можно добавить по коду.</p>
+      <BoardLinkSettings key={selected.id} id={selected.id} href={openHref(selected.id)} />
+    </section></BoardDialog>}
+    {deleting && <BoardDialog title="Удалить доску?" busy={busy} close={() => setDeleting(null)}>
+      <p>«{deleting.title}» исчезнет из списка{cloud ? " у всех участников. Ссылки на неё перестанут работать" : " в этом браузере"}. Самостоятельное восстановление пока недоступно.</p>
+      {failed && <p role="alert">{message}</p>}
+      <div className="board-actions"><button autoFocus disabled={busy} onClick={() => setDeleting(null)}>Отмена</button><button disabled={busy} onClick={() => void act(async () => {
+        const id = deleting.id;
+        if (cloud) await account.client!.deleteBoard(id); else new LocalBoards(localStorage).delete(id);
+        setBoards((items) => items.filter((item) => item.id !== id)); setDeleting(null); setMessage("Доска удалена");
+      })}>Удалить доску</button></div>
+    </BoardDialog>}
   </div>;
 }

@@ -4,17 +4,18 @@ import { pluralRu } from "../../lib/gamification/currency.ts";
 import type { AvatarConfig } from "../../types/gamification.ts";
 import { AvatarRenderer } from "./AvatarRenderer.tsx";
 
-export type ProfileSection = "profile" | "groups" | "friends" | "duels" | "league";
+export type ProfileSection = "profile" | "groups" | "friends" | "duels" | "battle" | "league";
 
 const TABS: Array<{ id: ProfileSection; label: string; path: string }> = [
   { id: "profile", label: "Профиль", path: "profile/" },
   { id: "groups", label: "Группы", path: "groups/" },
   { id: "friends", label: "Друзья", path: "friends/" },
   { id: "duels", label: "Дуэли", path: "duels/" },
+  { id: "battle", label: "Борьба умов", path: "battle/" },
   { id: "league", label: "Лига", path: "league/" },
 ];
 
-/** Подменю раздела «Профиль»: сам профиль, группы, друзья, дуэли и лига. */
+/** Подменю раздела «Профиль»: сам профиль, группы, друзья, дуэли, Борьба умов и лига. */
 export function ProfileTabs({ base, active }: { base: string; active: ProfileSection }) {
   return (
     <nav className="profile-tabs" aria-label="Раздел профиля">

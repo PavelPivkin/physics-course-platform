@@ -420,8 +420,45 @@ test("отчёт кодируется в адрес и декодируется;
 
   const basic = buildReport(state, statuses, day("2026-11-28"), false);
   assert.equal(basic.full, undefined);
+  assert.equal(basic.oge, undefined);
   assert.equal(decodeReport("!!!"), null);
   assert.equal(decodeReport(encodeReport({ ...report, v: 2 } as never)), null);
+
+  const withOge = buildReport(state, statuses, day("2026-11-28"), false, undefined, {
+    available: true, mark: 3, primary: 12, primaryMax: 39, nextMark: 4, nextNeed: 8, firstTryCorrect: 8, firstTryTotal: 10, daysActive14: 5, scaleYear: 2026,
+  });
+  const decodedOge = decodeReport(encodeReport(withOge));
+  assert.equal(decodedOge?.oge?.mark, 3);
+  assert.equal(decodedOge?.oge?.primary, 12);
+  assert.doesNotMatch(JSON.stringify(decodedOge?.oge), /v2-|№|"tasks"/);
+});
+
+test("точность в отчёте родителю складывается по разделам, а не по отдельным навыкам", () => {
+  let state = createInitialState(day("2026-11-28"));
+  const answers: Array<{ skill: string; correct: boolean }> = [
+    { skill: "Перевод в СИ", correct: true },
+    { skill: "Перевод в СИ", correct: false },
+    { skill: "Сложение векторов", correct: true },
+    { skill: "Задание №1 ОГЭ", correct: true },
+    { skill: "Средняя скорость", correct: false },
+    { skill: "Средняя скорость", correct: false },
+    { skill: "Закон Ома", correct: true },
+  ];
+  for (const [index, answer] of answers.entries()) {
+    state = recordAnswer(state, { source: "t", questionId: `s-${index}`, skill: answer.skill, correct: answer.correct }, day("2026-11-28")).state;
+  }
+  const report = buildReport(state, computeNodeStatuses(state.progress, true, day("2026-11-28")), day("2026-11-28"), true);
+  assert.deepEqual(
+    report.skills.map((item) => [item.skill, item.correct, item.total]),
+    [
+      ["База", 3, 4],
+      ["Механика", 0, 2],
+      ["Электромагнитные явления", 1, 1],
+    ],
+  );
+  assert.equal(report.skills.some((item) => item.skill === "Перевод в СИ" || item.skill === "Сложение векторов"), false);
+  assert.ok(report.full?.recommendations.some((item) => item.includes("«Механика»")));
+  assert.equal(report.full?.recommendations.some((item) => item.includes("Перевод в СИ")), false);
 });
 
 test("цена предмета и описание получения используют единое представление валюты", async () => {

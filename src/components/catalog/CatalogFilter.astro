@@ -1,4 +1,6 @@
 ---
+import { OGE_TASK_NUMBERS } from "../../data/ogeExam";
+
 interface Topic {
   id: string;
   title: string;
@@ -21,6 +23,7 @@ interface Props {
   formats?: Format[];
   emptyText?: string;
   label?: string;
+  showOge?: boolean;
 }
 
 const {
@@ -29,6 +32,7 @@ const {
   formats = [],
   emptyText = "По этому фильтру записей пока нет.",
   label = "Фильтр по разделу, типу и темам",
+  showOge = false,
 } = Astro.props;
 ---
 
@@ -44,6 +48,14 @@ const {
       <button type="button" class="tag-chip is-active" data-format="" aria-pressed="true">Все типы</button>
       {formats.map((format) => (
         <button type="button" class="tag-chip" data-format={format.id} aria-pressed="false">{format.title}</button>
+      ))}
+    </div>
+  )}
+  {showOge && (
+    <div class="tag-filter" data-oge-chips role="group" aria-label="Номер задания ОГЭ">
+      <button type="button" class="tag-chip is-active" data-oge="" aria-pressed="true">Все номера</button>
+      {OGE_TASK_NUMBERS.map((task) => (
+        <button type="button" class="tag-chip" data-oge={task} aria-pressed="false">№ {task}</button>
       ))}
     </div>
   )}

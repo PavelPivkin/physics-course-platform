@@ -27,6 +27,13 @@ test("force section opens for a selected vector or while drawing one", () => {
   assert.equal(contextPanelState({ ...capabilities, hasSelection: false, activeTool: "vector", simulationActive: false }).forces, true);
 });
 
+test("simulation section stays hidden when the board has no simulate capability", () => {
+  assert.equal(contextPanelState({
+    canInspect: true, canUseForces: true, canSimulate: false,
+    hasSelection: true, primaryKind: "frame", activeTool: "select", simulationActive: false,
+  }).simulation, false);
+});
+
 test("simulation section opens only for a frame or an active simulation", () => {
   assert.equal(contextPanelState({ ...capabilities, hasSelection: true, primaryKind: "frame", activeTool: "select", simulationActive: false }).simulation, true);
   assert.equal(contextPanelState({ ...capabilities, hasSelection: true, primaryKind: "block", activeTool: "select", simulationActive: false }).simulation, false);

@@ -250,6 +250,13 @@ test("учебные группы: роли, приглашение, соста�
   assert.equal((await call(teacher, "GET", `${path}/members`)).body.members.find((member) => member.userId === mashaMe.id).label, "Маша К.");
   assert.equal((await call(teacher, "GET", "/api/groups")).body.groups[0].studentCount, 2);
 
+  assert.equal((await call(masha, "GET", `${path}/oge-progress`)).status, 403);
+  const ogeGroup = (await call(teacher, "GET", `${path}/oge-progress`)).body;
+  assert.equal(ogeGroup.tasks.length, 22);
+  assert.equal(ogeGroup.students.length, 2);
+  assert.equal(ogeGroup.tasks[0].number, 1);
+  assert.equal((await call(masha, "GET", "/api/me/oge-report")).body.available, false);
+
   // Приглашение: выключение закрывает вступление, перегенерация отзывает старую ссылку.
   assert.equal((await call(teacher, "PUT", `${path}/invite`, { enabled: false })).body.enabled, false);
   assert.equal((await call(stranger, "POST", joinPath, { consent: true })).status, 404);

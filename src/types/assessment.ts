@@ -62,6 +62,8 @@ export interface QuestionBase {
   needsVisual?: VisualNeed;
   /** Если false, вопрос берётся только явным ядром теста, не из вариативных пулов. */
   inVariablePools?: boolean;
+  /** Номер задания бланка ОГЭ, 1–22. Нет поля — вопрос в экзаменационную сумму не входит. */
+  ogeTask?: number;
 }
 
 export interface SingleQuestion extends QuestionBase {

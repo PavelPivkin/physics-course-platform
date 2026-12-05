@@ -5,6 +5,7 @@ import CatalogFilter from "../components/catalog/CatalogFilter.astro";
 import CatalogItemDialog from "../components/catalog/CatalogItemDialog.astro";
 import { officialSource } from "../data/ogeModules";
 import { catalogFilterFormats, catalogFilterSections, catalogFilterTopics, catalogItems, formatTitle } from "../data/itemCatalog";
+import { ogeTaskLabel } from "../data/ogeExam";
 import { sectionTitle, visualNeedLabel } from "../data/catalogTaxonomy";
 import { formatTimeLimit } from "../lib/catalog/drafts";
 
@@ -26,7 +27,7 @@ const base = import.meta.env.BASE_URL.replace(/\/?$/, "/");
       <a href={officialSource.href} target="_blank" rel="noreferrer">Проверить документы ФИПИ ↗</a>
     </aside>
 
-    <CatalogFilter sections={catalogFilterSections} topics={catalogFilterTopics} formats={catalogFilterFormats} emptyText="По этому фильтру записей пока нет." />
+    <CatalogFilter sections={catalogFilterSections} topics={catalogFilterTopics} formats={catalogFilterFormats} showOge emptyText="По этому фильтру записей пока нет." />
 
     <div class="task-bank" data-task-bank>
       {catalogItems.map((item) => (
@@ -38,6 +39,7 @@ const base = import.meta.env.BASE_URL.replace(/\/?$/, "/");
           data-item-id={item.id}
           data-section={item.sectionId}
           data-format={item.formatId}
+          data-oge={item.ogeTask ?? ""}
           data-topics={item.topicIds.join("|")}
           data-level={item.level ?? ""}
           data-time={item.timeLimitSec ?? ""}
@@ -47,6 +49,7 @@ const base = import.meta.env.BASE_URL.replace(/\/?$/, "/");
             <span>{sectionTitle(item.sectionId)}</span>
             <div>
               {item.topicTitles.map((title) => <i>{title}</i>)}
+              {item.ogeTask && <i>{ogeTaskLabel(item.ogeTask)}</i>}
               <i data-format-chip>{formatTitle(item.formatId)}</i>
               <i data-time-chip hidden={!item.timeLimitSec}>{formatTimeLimit(item.timeLimitSec)}</i>
             </div>

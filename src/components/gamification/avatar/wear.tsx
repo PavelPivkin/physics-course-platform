@@ -129,6 +129,29 @@ export function Outfit({ id, skin, uid }: { id: string; skin: string; uid: strin
         </>
       );
     }
+    case "outfit-docent": {
+      // Мантия доцента: глубокий фиолетовый, золотой кант и белый воротник.
+      const color = "#4b2a7a";
+      const gold = "#e8b84a";
+      return (
+        <>
+          {base(color)}
+          <path d="M72 152 L100 200 L128 152 Z" fill="#f4f1e6" stroke={lineColor("#f4f1e6")} strokeWidth="2" strokeLinejoin="round" />
+          <g fill={lightenColor(color, 0.1)} stroke={lineColor(color)} strokeWidth="2.2" strokeLinejoin="round">
+            <path d="M80 151 L58 200 H92 L104 160 Z" /><path d="M120 151 L142 200 H108 L96 160 Z" />
+          </g>
+          <g fill="none" stroke={gold} strokeWidth="3" strokeLinecap="round">
+            <path d="M80 152 L60 198" /><path d="M120 152 L140 198" />
+            <path d="M24 194 Q30 184 40 180" /><path d="M176 194 Q170 184 160 180" />
+          </g>
+          {neck("M86 152 Q100 168 114 152 Z")}
+          <g transform="translate(100 182)">
+            <circle r="8.4" fill={gold} stroke={lineColor(gold)} strokeWidth="1.8" />
+            <text y="4.6" textAnchor="middle" fontFamily="Georgia, 'Times New Roman', serif" fontStyle="italic" fontSize="12" fill="#5a3a08">Σ</text>
+          </g>
+        </>
+      );
+    }
     default: {
       // Футболка с атомом.
       const color = "#e2873b";
@@ -204,7 +227,7 @@ export function Eyewear({ id }: { id: string }): ReactNode {
 }
 
 /** Головные уборы: плотно сидят и сильно меняют силуэт. Нижняя кромка выше бровей. */
-export function Headwear({ id, uid }: { id: string; uid: string }): ReactNode {
+export function Headwear({ id, uid, animated = false }: { id: string; uid: string; animated?: boolean }): ReactNode {
   switch (id) {
     case "hat-cap": {
       const blue = "#2f6cae";
@@ -260,6 +283,26 @@ export function Headwear({ id, uid }: { id: string; uid: string }): ReactNode {
             ))}
             <circle r="3.8" fill="#e0762c" stroke={INK} strokeOpacity="0.4" strokeWidth="1" />
           </g>
+        </g>
+      );
+    }
+    case "hat-halo": {
+      // Нимб из силовых линий: светящееся кольцо и дуги магнитного поля над головой.
+      return (
+        <g>
+          <g fill="none" strokeLinecap="round">
+            <path d="M58 30 C70 -2 130 -2 142 30" stroke="#9fd0ff" strokeWidth="1.8" opacity="0.8" strokeDasharray="4 5">
+              {animated && <animate attributeName="stroke-dashoffset" from="0" to="-18" dur="1.4s" repeatCount="indefinite" />}
+            </path>
+            <path d="M46 34 C58 -14 142 -14 154 34" stroke="#639bf2" strokeWidth="1.6" opacity="0.6" strokeDasharray="4 6">
+              {animated && <animate attributeName="stroke-dashoffset" from="0" to="-20" dur="2s" repeatCount="indefinite" />}
+            </path>
+          </g>
+          <ellipse cx="100" cy="24" rx="40" ry="10" fill="none" stroke="#7a5210" strokeWidth="8" opacity="0.6" />
+          <ellipse cx="100" cy="24" rx="40" ry="10" fill="none" stroke="#ffd96a" strokeWidth="5" strokeLinecap="round">
+            {animated && <animate attributeName="stroke" values="#ffd96a;#fff6c8;#ffd96a" dur="2.2s" repeatCount="indefinite" />}
+          </ellipse>
+          <ellipse cx="100" cy="24" rx="40" ry="10" fill="none" stroke="#fffbe0" strokeWidth="1.4" opacity="0.9" />
         </g>
       );
     }

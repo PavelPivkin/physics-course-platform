@@ -6,15 +6,25 @@ import {
   catalogItems,
   formatTitle,
 } from "../../data/itemCatalog.ts";
-import { matchesCatalogFilter, type CatalogFilterState } from "../../lib/catalog/filter.ts";
+import { emptyCatalogFilter, matchesCatalogFilter, type CatalogFilterState } from "../../lib/catalog/filter.ts";
+import { ogeTaskLabel } from "../../data/ogeExam.ts";
 import {
   describeHomeworkSource,
   formatHomeworkDue,
+  homeworkCellLabel,
   homeworkProgressLabel,
   homeworkStatusLabel,
   sortHomeworkDraftItems,
+  summarizeHomeworkProgress,
 } from "../../lib/groups/homework.ts";
-import type { AssignmentItemDraft, AssignmentStatus, Group } from "../../types/social.ts";
+import type {
+  AssignmentItem,
+  AssignmentItemDraft,
+  AssignmentItemStatus,
+  AssignmentStatus,
+  AssignmentStudentProgress,
+  Group,
+} from "../../types/social.ts";
 import { plural, useLoad } from "../gamification/socialShared.tsx";
 import { useAccount } from "../gamification/useAccount.ts";
 import HomeworkCatalogFilter from "./HomeworkCatalogFilter.tsx";
@@ -156,7 +166,7 @@ function Constructor({
   const { account } = useAccount();
   const api = account.client!;
   const loaded = useLoad(() => api.assignment(id));
-  const [filter, setFilter] = useState<CatalogFilterState>({ section: "", format: "", topicIds: [] });
+  const [filter, setFilter] = useState<CatalogFilterState>(() => emptyCatalogFilter());
   const [title, setTitle] = useState("");
   const [dueAt, setDueAt] = useState("");
   const [offline, setOffline] = useState("");
@@ -292,6 +302,7 @@ function Constructor({
             <li key={item.id}>
               <button type="button" className={`homework-catalog-card${on ? " is-selected" : ""}`} onClick={() => toggleCatalog(item)} aria-pressed={on}>
                 <span className="friend-badges">
+                  {item.ogeTask && <span className="social-chip">{ogeTaskLabel(item.ogeTask)}</span>}
                   <span className="social-chip">{formatTitle(item.formatId)}</span>
                   <span className="social-chip">{item.solveKind === "board" ? "Доска" : "Автопроверка"}</span>
                 </span>
@@ -366,6 +377,136 @@ function ReviewActions({
   );
 }
 
+function cellClass(status: AssignmentItemStatus, selected: boolean): string {
+  const tone = status === "confirmed" ? " is-done" : status === "submitted" ? " is-wait" : status === "returned" ? " is-back" : "";
+  return `homework-cell${tone}${selected ? " is-selected" : ""}`;
+}
+
+function itemOf(student: AssignmentStudentProgress, itemId: string) {
+  return student.items.find((item) => item.itemId === itemId);
+}
+
+function ProgressTable({
+  items,
+  students,
+  busy,
+  onReview,
+}: {
+  items: AssignmentItem[];
+  students: AssignmentStudentProgress[];
+  busy: boolean;
+  onReview: (userId: string, itemId: string, action: "confirm" | "return", note?: string) => Promise<boolean>;
+}) {
+  const [selected, setSelected] = useState<{ userId: string; itemId: string } | null>(null);
+  const summary = useMemo(
+    () => summarizeHomeworkProgress(students, items.map((item) => item.id)),
+    [items, students],
+  );
+  const selectedStudent = students.find((student) => student.userId === selected?.userId);
+  const selectedDef = items.find((item) => item.id === selected?.itemId);
+  const selectedItem = selected && selectedStudent ? itemOf(selectedStudent, selected.itemId) : undefined;
+  const reviewable = Boolean(selectedDef && selectedDef.mode !== "auto" && selectedItem && (selectedItem.status === "submitted" || selectedItem.status === "returned"));
+
+  return (
+    <div className="homework-progress">
+      <p className="friend-badges">
+        <span className={`social-chip${summary.completedCount === summary.studentCount && summary.studentCount ? " is-good" : ""}`}>
+          Сдали {summary.completedCount} из {summary.studentCount}
+        </span>
+        {summary.waitingCount > 0 && (
+          <span className="social-chip is-pair">Ждут проверки: {summary.waitingCount}</span>
+        )}
+      </p>
+      <ol className="homework-progress-legend">
+        {items.map((item, index) => (
+          <li key={item.id}><span>{index + 1}.</span> {item.title}</li>
+        ))}
+      </ol>
+      <div className="homework-progress-wrap">
+        <table className="homework-progress-table">
+          <caption>Сдача по ученикам и пунктам работы</caption>
+          <thead>
+            <tr>
+              <th scope="col">Ученик</th>
+              <th scope="col">Итого</th>
+              {items.map((item, index) => (
+                <th key={item.id} scope="col" title={item.title}>{index + 1}</th>
+              ))}
+            </tr>
+          </thead>
+          <tbody>
+            <tr className="homework-progress-group">
+              <th scope="row">Группа</th>
+              <td>{summary.completedCount} из {summary.studentCount}</td>
+              {summary.itemConfirmed.map((count, index) => (
+                <td key={items[index]?.id ?? index}>{count} из {summary.studentCount}</td>
+              ))}
+            </tr>
+            {students.map((student) => {
+              const name = student.label || student.displayName;
+              return (
+                <tr key={student.userId}>
+                  <th scope="row">{name}</th>
+                  <td>
+                    <span className={student.completed ? "homework-total is-done" : "homework-total"}>
+                      {student.completed ? "сдал(а)" : `${student.confirmedCount} из ${student.requiredCount}`}
+                    </span>
+                  </td>
+                  {items.map((def) => {
+                    const item = itemOf(student, def.id);
+                    const status = item?.status ?? "open";
+                    const canReview = def.mode !== "auto" && (status === "submitted" || status === "returned");
+                    const isSelected = selected?.userId === student.userId && selected.itemId === def.id;
+                    const label = `${name}: ${def.title} — ${homeworkProgressLabel(status)}`;
+                    if (!canReview) {
+                      return (
+                        <td key={def.id}>
+                          <span className={cellClass(status, false)} title={label}>{homeworkCellLabel(status)}</span>
+                        </td>
+                      );
+                    }
+                    return (
+                      <td key={def.id}>
+                        <button
+                          type="button"
+                          className={cellClass(status, isSelected)}
+                          aria-pressed={isSelected}
+                          aria-label={label}
+                          onClick={() => setSelected(isSelected ? null : { userId: student.userId, itemId: def.id })}
+                        >
+                          {homeworkCellLabel(status)}
+                        </button>
+                      </td>
+                    );
+                  })}
+                </tr>
+              );
+            })}
+          </tbody>
+        </table>
+      </div>
+      {reviewable && selectedStudent && selectedDef && selectedItem && (
+        <div className="homework-progress-review">
+          <p>
+            <strong>{selectedStudent.label || selectedStudent.displayName}</strong>
+            {" · "}
+            {selectedDef.title}
+            {" — "}
+            {homeworkProgressLabel(selectedItem.status)}
+          </p>
+          <ReviewActions
+            busy={busy}
+            status={selectedItem.status}
+            reviewNote={selectedItem.reviewNote}
+            onConfirm={() => void onReview(selectedStudent.userId, selectedDef.id, "confirm")}
+            onReturn={(note) => onReview(selectedStudent.userId, selectedDef.id, "return", note)}
+          />
+        </div>
+      )}
+    </div>
+  );
+}
+
 function ProgressView({ id, group, base, onBack }: { id: string; group: Group; base: string; onBack: () => void }) {
   const { account } = useAccount();
   const api = account.client!;
@@ -424,38 +565,12 @@ function ProgressView({ id, group, base, onBack }: { id: string; group: Group; b
         </form>
       )}
       {progress.students.length === 0 ? <p className="social-empty">В группе пока нет учеников.</p> : (
-        <ul className="homework-progress-list">
-          {progress.students.map((student) => (
-            <li key={student.userId} className="homework-progress-card">
-              <div className="social-card-head">
-                <strong>{student.label || student.displayName}</strong>
-                <span className={`social-chip${student.completed ? " is-good" : ""}`}>
-                  {student.completed ? "Сдал(а)" : `${student.confirmedCount} из ${student.requiredCount}`}
-                </span>
-              </div>
-              <ul className="homework-mini-items">
-                {student.items.map((item) => {
-                  const def = progress.items.find((entry) => entry.id === item.itemId);
-                  const reviewable = Boolean(def && def.mode !== "auto");
-                  return (
-                    <li key={item.itemId}>
-                      <span>{def?.title ?? "Пункт"} — {homeworkProgressLabel(item.status)}</span>
-                      {reviewable && (
-                        <ReviewActions
-                          busy={busy}
-                          status={item.status}
-                          reviewNote={item.reviewNote}
-                          onConfirm={() => void run(() => api.reviewAssignmentItem(id, item.itemId, { action: "confirm", userId: student.userId }))}
-                          onReturn={(note) => run(() => api.reviewAssignmentItem(id, item.itemId, { action: "return", userId: student.userId, note }))}
-                        />
-                      )}
-                    </li>
-                  );
-                })}
-              </ul>
-            </li>
-          ))}
-        </ul>
+        <ProgressTable
+          items={progress.items}
+          students={progress.students}
+          busy={busy}
+          onReview={(userId, itemId, action, note) => run(() => api.reviewAssignmentItem(id, itemId, { action, userId, note }))}
+        />
       )}
       {problem && <p className="room-error" role="alert">{problem}</p>}
     </section>

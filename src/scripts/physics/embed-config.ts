@@ -29,14 +29,27 @@ export type BoardEmbedConfig = {
 
 const ALL_CAPABILITIES = new Set<BoardEmbedCapability>(BOARD_EMBED_CAPABILITIES);
 const DEFAULT_EMBED_CAPABILITIES: BoardEmbedCapability[] = ["panZoom", "select"];
+export const DEFAULT_BOARD_CAPABILITIES = BOARD_EMBED_CAPABILITIES.filter((capability) => capability !== "simulate");
 
-export function parseBoardEmbedConfig(params: URLSearchParams, insideFrame = true): BoardEmbedConfig {
-  const embedded = insideFrame && params.get("embed") === "1";
-  if (!embedded) return { embedded: false, sceneUrl: null, frameId: null, chrome: "full", capabilities: ALL_CAPABILITIES };
-  const requested = (params.get("capabilities") || "")
+function requestedCapabilities(params: URLSearchParams): BoardEmbedCapability[] {
+  return (params.get("capabilities") || "")
     .split(",")
     .map((value) => value.trim())
     .filter((value): value is BoardEmbedCapability => ALL_CAPABILITIES.has(value as BoardEmbedCapability));
+}
+
+function simulationRequested(params: URLSearchParams, requested: BoardEmbedCapability[]): boolean {
+  return params.get("simulate") === "1" || requested.includes("simulate");
+}
+
+export function parseBoardEmbedConfig(params: URLSearchParams, insideFrame = true): BoardEmbedConfig {
+  const embedded = insideFrame && params.get("embed") === "1";
+  const requested = requestedCapabilities(params);
+  if (!embedded) {
+    const capabilities = new Set<BoardEmbedCapability>(DEFAULT_BOARD_CAPABILITIES);
+    if (simulationRequested(params, requested)) capabilities.add("simulate");
+    return { embedded: false, sceneUrl: null, frameId: null, chrome: "full", capabilities };
+  }
   const rawChrome = params.get("chrome");
   const chrome: BoardEmbedChrome = rawChrome === "full" || rawChrome === "none" ? rawChrome : "compact";
   return {

@@ -39,9 +39,14 @@ export default function ProfileStudio({ base }: { base: string }) {
   const titleItem = avatarItemById.get(player.avatar.titleId);
   const avatarHref = `${base}profile/avatar/`;
 
-  const createReport = () => {
+  const createReport = async () => {
     const statuses = computeNodeStatuses(progress, fullAccess, now);
-    const report = buildReport(player, statuses, now, parentFull);
+    let oge;
+    if (accountState.status === "online" && account.client) {
+      try { oge = await account.client.myOgeReport(); }
+      catch { oge = { available: false }; }
+    }
+    const report = buildReport(player, statuses, now, parentFull, undefined, oge ?? { available: false });
     setReportUrl(`${window.location.origin}${base}parent-report/#r=${encodeReport(report)}`);
     setCopied(false);
     setMessage("");
@@ -65,7 +70,7 @@ export default function ProfileStudio({ base }: { base: string }) {
       <section className="profile-card" aria-label="Профиль">
         <div className="profile-visual">
           <a className="profile-avatar" href={avatarHref} aria-label="Изменить образ">
-            <AvatarRenderer config={player.avatar} size="100%" shape="card" label={`Аватар: ${profile.displayName}`} />
+            <AvatarRenderer config={player.avatar} size="100%" shape="card" animated label={`Аватар: ${profile.displayName}`} />
             <span className="profile-avatar-edit" aria-hidden="true">Изменить образ</span>
           </a>
           <p className="profile-title">{titleItem?.text ?? "Новичок лаборатории"}</p>
@@ -110,12 +115,12 @@ export default function ProfileStudio({ base }: { base: string }) {
           <h2>Отчёт о прогрессе</h2>
         </header>
         <p className="panel-text">
-          Ссылка открывает страницу только для чтения: регулярность занятий, пройденные темы и навыки.
+          Ссылка открывает страницу только для чтения: на какую отметку выходит ученик, насколько стабильно решает и как регулярно занимается.
           {parentFull
             ? " В расширенную версию входят ориентировочная готовность и рекомендации."
             : " Расширенный отчёт с готовностью и рекомендациями доступен по подписке."}
         </p>
-        <button className="primary-button" type="button" onClick={createReport}>Создать ссылку <span>→</span></button>
+        <button className="primary-button" type="button" onClick={() => void createReport()}>Создать ссылку <span>→</span></button>
         {reportUrl && (
           <div className="report-link">
             <input type="text" readOnly value={reportUrl} aria-label="Ссылка на отчёт" onFocus={(event) => event.currentTarget.select()} />

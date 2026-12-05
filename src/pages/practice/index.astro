@@ -11,7 +11,7 @@ const testChips: Record<string, string[]> = {
   "math-si": ["ΣF⃗", "10⁻³", "км/ч → м/с"],
   "thermal-balance": ["Q = cmΔT", "ΣQ = 0", "график T(t)"],
   friction: ["μN", "Fтр ←", "ΣF = ma"],
-  "variant-02": ["№1–16", "ОГЭ", "вариант 2"],
+  "variant-02": ["№1–16", "ОГЭ", "бланк"],
 };
 const questionCount = (test: TestDefinition) => test.coreQuestionIds.length + test.variablePools.reduce((sum, pool) => sum + pool.count, 0);
 const plural = (count: number, forms: [string, string, string]) => {
@@ -102,7 +102,7 @@ const base = import.meta.env.BASE_URL.replace(/\/?$/, "/");
         <span>Сила</span><span>Ньютон</span><Fragment set:html={icons.units} />
       </div>
       <div class="trainer-copy">
-        <p>Физические величины · СИ</p>
+        <p>ОГЭ · задание №2</p>
         <h2>Величины и единицы</h2>
         <span>Сопоставь физическую величину с её единицей измерения. Ошибочные пары вернутся раньше в следующем раунде.</span>
         <div class="trainer-meta"><span>90 секунд</span><span>18 пар</span><span>3 поля</span></div>
@@ -114,7 +114,7 @@ const base = import.meta.env.BASE_URL.replace(/\/?$/, "/");
         <span>Генератор</span><span>Индукция</span><Fragment set:html={icons.device} />
       </div>
       <div class="trainer-copy">
-        <p>Устройства · явления и законы</p>
+        <p>ОГЭ · задание №1</p>
         <h2>Устройства и принципы</h2>
         <span>Сопоставь устройство с физическим явлением или законом, на котором основана его работа.</span>
         <div class="trainer-meta"><span>90 секунд</span><span>12 пар</span><span>2 поля</span></div>
@@ -126,7 +126,7 @@ const base = import.meta.env.BASE_URL.replace(/\/?$/, "/");
         <span>Амперметр</span><span>Сила тока</span><Fragment set:html={icons.instrument} />
       </div>
       <div class="trainer-copy">
-        <p>Приборы · физические величины</p>
+        <p>ОГЭ · задание №1</p>
         <h2>Приборы и величины</h2>
         <span>Соедини измерительный прибор с величиной. Обозначение единицы поможет проверить себя.</span>
         <div class="trainer-meta"><span>90 секунд</span><span>18 пар</span><span>3 поля</span></div>

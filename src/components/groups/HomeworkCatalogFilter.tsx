@@ -1,4 +1,5 @@
 import { useMemo, useState } from "react";
+import { OGE_TASK_NUMBERS } from "../../data/ogeExam.ts";
 import type { CatalogFilterState, CatalogFilterTopic } from "../../lib/catalog/filter.ts";
 
 interface Chip {
@@ -45,7 +46,7 @@ export default function HomeworkCatalogFilter({
   };
 
   return (
-    <div className="catalog-filter homework-filter" aria-label="Фильтр по разделу, типу и темам">
+    <div className="catalog-filter homework-filter" aria-label="Фильтр по разделу, типу, номеру ОГЭ и темам">
       <div className="tag-filter" role="group" aria-label="Раздел">
         <button type="button" className={`tag-chip${!state.section ? " is-active" : ""}`} aria-pressed={!state.section} onClick={() => onChange({ ...state, section: "" })}>Все</button>
         {sections.map((section) => (
@@ -56,6 +57,12 @@ export default function HomeworkCatalogFilter({
         <button type="button" className={`tag-chip${!state.format ? " is-active" : ""}`} aria-pressed={!state.format} onClick={() => onChange({ ...state, format: "" })}>Все типы</button>
         {formats.map((format) => (
           <button key={format.id} type="button" className={`tag-chip${state.format === format.id ? " is-active" : ""}`} aria-pressed={state.format === format.id} onClick={() => setChip("format", format.id)}>{format.title}</button>
+        ))}
+      </div>
+      <div className="tag-filter" role="group" aria-label="Номер задания ОГЭ">
+        <button type="button" className={`tag-chip${state.ogeTask === "" ? " is-active" : ""}`} aria-pressed={state.ogeTask === ""} onClick={() => onChange({ ...state, ogeTask: "" })}>Все номера</button>
+        {OGE_TASK_NUMBERS.map((task) => (
+          <button key={task} type="button" className={`tag-chip${state.ogeTask === task ? " is-active" : ""}`} aria-pressed={state.ogeTask === task} onClick={() => onChange({ ...state, ogeTask: task })}>№ {task}</button>
         ))}
       </div>
       <div className="topic-picker">

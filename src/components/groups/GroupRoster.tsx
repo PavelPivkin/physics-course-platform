@@ -5,7 +5,7 @@ import { Currency } from "../gamification/Currency.tsx";
 import { plural, SocialAvatar, useLoad } from "../gamification/socialShared.tsx";
 import { useAccount } from "../gamification/useAccount.ts";
 
-function StudentCard({ member, group, onChanged }: { member: GroupMember; group: Group; onChanged: () => Promise<void> }) {
+function StudentCard({ member, group, onChanged, onOpenProgress }: { member: GroupMember; group: Group; onChanged: () => Promise<void>; onOpenProgress: (userId: string) => void }) {
   const { account } = useAccount();
   const api = account.client!;
   const [mode, setMode] = useState<"view" | "label" | "remove">("view");
@@ -46,6 +46,7 @@ function StudentCard({ member, group, onChanged }: { member: GroupMember; group:
       </div>
       {!group.archived && mode === "view" && (
         <div className="member-actions">
+          <button className="secondary-button" type="button" onClick={() => onOpenProgress(member.userId)}>Разбор по ОГЭ</button>
           <button className="secondary-button" type="button" onClick={() => { setDraft(member.label ?? ""); setMode("label"); }}>{member.label ? "Изменить подпись" : "Подпись"}</button>
           <button className="secondary-button" type="button" onClick={() => setMode("remove")}>Убрать</button>
         </div>
@@ -77,7 +78,7 @@ function StudentCard({ member, group, onChanged }: { member: GroupMember; group:
 }
 
 /** Состав группы для преподавателя: ученики, их регулярность и личные подписи. */
-export default function GroupRoster({ group, onOpenSettings }: { group: Group; onOpenSettings: () => void }) {
+export default function GroupRoster({ group, onOpenSettings, onOpenProgress }: { group: Group; onOpenSettings: () => void; onOpenProgress: (userId: string) => void }) {
   const { account } = useAccount();
   const api = account.client!;
   const list = useLoad(() => api.groupMembers(group.id).then((result) => result.members), 30_000);
@@ -102,14 +103,14 @@ export default function GroupRoster({ group, onOpenSettings }: { group: Group; o
       )}
       {students.length > 0 && (
         <ul className="friend-list">
-          {students.map((member) => <StudentCard key={member.userId} member={member} group={group} onChanged={list.reload} />)}
+          {students.map((member) => <StudentCard key={member.userId} member={member} group={group} onChanged={list.reload} onOpenProgress={onOpenProgress} />)}
         </ul>
       )}
       {teachers.length > 1 && (
         <p className="social-hint">Преподаватели группы: {teachers.map((member) => member.displayName).join(", ")}.</p>
       )}
       {students.length > 0 && (
-        <p className="social-hint">Здесь видна только общая регулярность. Разбор по заданиям ОГЭ появится позже вместе с домашними работами.</p>
+        <p className="social-hint">Регулярность — здесь, разбор по номерам бланка — во вкладке «Прогресс» или по кнопке у ученика.</p>
       )}
     </section>
   );

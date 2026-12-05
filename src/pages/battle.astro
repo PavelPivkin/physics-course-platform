@@ -1,0 +1,15 @@
+---
+import BaseLayout from "../layouts/BaseLayout.astro";
+import SiteHeader from "../components/SiteHeader.astro";
+import BattleHub from "../components/gamification/BattleHub.tsx";
+const base = import.meta.env.BASE_URL.replace(/\/?$/, "/");
+---
+
+<BaseLayout title="Борьба умов — шесть раундов с другом" description="Пошаговая дуэль по физике: по очереди выбираете темы, отвечаете на тесты и задачи, побеждает тот, кто возьмёт больше раундов.">
+  <SiteHeader active="profile" />
+  <main class="social-main page-shell">
+    <BattleHub client:only="react" base={base}>
+      <div slot="fallback" class="profile-skeleton" aria-hidden="true"></div>
+    </BattleHub>
+  </main>
+</BaseLayout>

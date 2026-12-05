@@ -690,3 +690,6 @@ export async function savePushSubscription(pool, userId, subscription) {
     [userId, endpoint, JSON.stringify(keys)],
   );
 }
+
+/** Для модулей, которые работают с состоянием игрока в своей транзакции (например, «Борьба умов»). */
+export { loadState, saveState, syncGraphAndLeague, orderPair };

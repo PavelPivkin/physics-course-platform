@@ -3,6 +3,8 @@ import test from "node:test";
 import { topics } from "../../data/catalog.ts";
 import { graphNodeById, graphNodes } from "../../data/intensiveGraph.ts";
 import { presentationDecks } from "../../data/presentations.ts";
+import { boardTaskRegistry } from "../../data/boardTasks.ts";
+import { ogeTaskFromAnalogId } from "../../data/ogeExam.ts";
 import { questionBank, questionById } from "../../data/questionBank.ts";
 import { testById, testForTopic, tests } from "../../data/tests.ts";
 import { instanceIds } from "./grading.ts";
@@ -16,6 +18,11 @@ test("вопросы банка: уникальные id, стабильные �
     assert.ok(question.revision >= 1);
     assert.ok(question.skillIds.length > 0, `${question.id}: нет skillIds`);
     assert.ok(question.explanation, `${question.id}: нет объяснения`);
+    if (question.ogeTask !== undefined) {
+      assert.ok(question.ogeTask >= 1 && question.ogeTask <= 22, `${question.id}: номер ОГЭ ${question.ogeTask}`);
+    }
+    const analog = ogeTaskFromAnalogId(question.id);
+    if (analog) assert.equal(question.ogeTask, analog, `${question.id}: номер бланка не совпадает с id`);
     for (const topicId of question.topicIds) assert.ok(topicSlugs.has(topicId), `${question.id}: нет темы ${topicId}`);
     if (question.kind === "single") {
       assert.ok(question.answer >= 0 && question.answer < question.options.length, `${question.id}: ответ вне диапазона`);
@@ -46,6 +53,11 @@ test("вопросы банка: уникальные id, стабильные �
       }
     }
     assert.equal(new Set(instanceIds(question)).size, instanceIds(question).length, `${question.id}: повторяющиеся id вариантов`);
+  }
+  for (const task of boardTaskRegistry) {
+    const analog = ogeTaskFromAnalogId(task.id);
+    if (analog) assert.equal(task.ogeTask, analog, `${task.id}: номер бланка не совпадает с id`);
+    if (task.ogeTask !== undefined) assert.ok(task.ogeTask >= 1 && task.ogeTask <= 22, `${task.id}: номер ОГЭ ${task.ogeTask}`);
   }
 });
 

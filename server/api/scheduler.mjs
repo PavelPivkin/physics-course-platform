@@ -1,6 +1,7 @@
 import { addDays, dateKey, isoWeekKey } from "../../src/lib/gamification/dates.ts";
 import { normalizeState } from "../../src/lib/gamification/economy.ts";
 import { sendHomeworkDueReminders } from "./assignments.mjs";
+import { battleDueSoon, expireBattles } from "./battles.mjs";
 import { sendBotMessage } from "./bots.mjs";
 import { withTransaction } from "./db.mjs";
 import { reminderKind, reminderText, settleLeagueGroup } from "./logic.mjs";
@@ -34,6 +35,35 @@ export async function sendStreakReminders(pool, config, now = new Date(), send =
     } catch {
       // Бот заблокирован или временная ошибка: повторим на следующем тике.
       await releaseNotification(pool, { userId: row.id, kind, day: today });
+    }
+  }
+  return sent;
+}
+
+/** Напоминание о Борьбе умов: на ход остаётся не больше 6 часов. Один раз на игрока и матч. */
+export async function sendBattleReminders(pool, config, now = new Date(), send = sendBotMessage) {
+  const due = await battleDueSoon(pool, { now, withinHours: 6 });
+  const day = dateKey(now);
+  let sent = 0;
+  for (const item of due) {
+    const target = await pool.query(
+      "SELECT notify_channel, notify_enabled, max_user_id, telegram_user_id FROM users WHERE id = $1",
+      [item.userId],
+    );
+    const row = target.rows[0];
+    if (!row?.notify_enabled || !row.notify_channel) continue;
+    const claim = { userId: item.userId, kind: "battle_due", day, subjectId: item.battleId };
+    if (!(await claimNotification(pool, claim))) continue;
+    const chat = row.notify_channel === "max" ? row.max_user_id : row.telegram_user_id;
+    try {
+      const hours = Math.max(1, Math.round((item.deadlineAt.getTime() - now.getTime()) / 3_600_000));
+      const delivered = chat
+        ? await send(config, row.notify_channel, chat, `Борьба умов с ${item.opponent}: твой ход, на него осталось около ${hours} ч. Иначе засчитаем техническое поражение.`)
+        : false;
+      if (delivered) sent += 1;
+      else await releaseNotification(pool, claim);
+    } catch {
+      await releaseNotification(pool, claim);
     }
   }
   return sent;
@@ -77,6 +107,14 @@ export async function expireDuelsAndSessions(pool) {
   await pool.query("DELETE FROM sessions WHERE expires_at < now()");
 }
 
+async function notifyUser(pool, config, userId, text) {
+  const { rows } = await pool.query("SELECT notify_channel, notify_enabled, max_user_id, telegram_user_id FROM users WHERE id = $1", [userId]);
+  const row = rows[0];
+  if (!row?.notify_enabled || !row.notify_channel) return;
+  const target = row.notify_channel === "max" ? row.max_user_id : row.telegram_user_id;
+  if (target) await sendBotMessage(config, row.notify_channel, target, text).catch(() => false);
+}
+
 export function startScheduler(pool, config, log) {
   if (!config.scheduler.enabled) return () => {};
   let running = false;
@@ -86,9 +124,11 @@ export function startScheduler(pool, config, log) {
     try {
       const reminders = await sendStreakReminders(pool, config);
       const homework = await sendHomeworkDueReminders(pool, config);
+      const battleReminders = await sendBattleReminders(pool, config);
+      const battlesClosed = await expireBattles(pool, { notify: (userId, text) => notifyUser(pool, config, userId, text) });
       const promoted = await settleLeagues(pool);
       await expireDuelsAndSessions(pool);
-      if (reminders || homework || promoted) log.info({ reminders, homework, leagueChanges: promoted }, "scheduler tick");
+      if (reminders || homework || promoted || battleReminders || battlesClosed) log.info({ reminders, homework, battleReminders, battlesClosed, leagueChanges: promoted }, "scheduler tick");
     } catch (error) {
       log.error(error, "scheduler tick failed");
     } finally {

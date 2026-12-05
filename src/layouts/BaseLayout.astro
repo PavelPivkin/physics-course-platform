@@ -2,6 +2,7 @@
 import SiteFooter from "../components/SiteFooter.astro";
 import "../styles/global.css";
 import "../styles/gamification.css";
+import "../styles/battle.css";
 
 interface Props {
   title: string;
@@ -26,7 +27,7 @@ const appleTouchIconPath = `${publicBase}/icons/apple-touch-icon.png`;
     <meta
       name="viewport"
       content={gameScreen
-        ? "width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover"
+        ? "width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover, interactive-widget=resizes-content"
         : "width=device-width"}
     />
     <meta name="description" content={description} />

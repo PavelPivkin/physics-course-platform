@@ -1,5 +1,7 @@
 import { graphNodes, type GraphNode } from "../../data/intensiveGraph.ts";
+import type { ParentOgeSnapshot } from "../oge/project.ts";
 import type { AvatarConfig, GraphNodeStatus, PlayerState } from "../../types/gamification.ts";
+import { accuracyByParentSection, PARENT_SECTIONS } from "./parentSections.ts";
 
 export interface ReportSkill {
   skill: string;
@@ -27,9 +29,11 @@ export interface ParentReport {
   doneTitles: string[];
   skills: ReportSkill[];
   full?: ReportFullSection;
+  oge?: ParentOgeSnapshot;
 }
 
-const MAX_SKILLS = 12;
+const MAX_SKILLS = PARENT_SECTIONS.length;
+const MAX_DECODED_SKILLS = 12;
 const MIN_ATTEMPTS_FOR_ACCURACY = 3;
 
 /** Готовность считается только по узлам-навыкам и точности ответов: честный ориентир, а не оценка. */
@@ -46,11 +50,11 @@ export function readinessPercent(state: PlayerState, statuses: Record<string, Gr
 
 export function recommendations(state: PlayerState, statuses: Record<string, GraphNodeStatus>, nodes: GraphNode[] = graphNodes): string[] {
   const result: string[] = [];
-  const weak = Object.entries(state.progress.skills)
-    .filter(([, record]) => record.total >= 2 && record.correct / record.total < 0.7)
-    .sort((a, b) => a[1].correct / a[1].total - b[1].correct / b[1].total)
+  const weak = accuracyByParentSection(state.progress.skills)
+    .filter((record) => record.total >= 2 && record.correct / record.total < 0.7)
+    .sort((a, b) => a.correct / a.total - b.correct / b.total)
     .slice(0, 3);
-  for (const [skill] of weak) result.push(`Повторить навык «${skill}»`);
+  for (const section of weak) result.push(`Повторить раздел «${section.skill}»`);
   const next = nodes.find((node) => statuses[node.id] === "available");
   if (next) result.push(`Следующий шаг на карте: «${next.title}»`);
   const stale = nodes.filter((node) => statuses[node.id] === "needs_refresh").slice(0, 2);
@@ -59,17 +63,33 @@ export function recommendations(state: PlayerState, statuses: Record<string, Gra
   return result;
 }
 
+function sanitizeOge(raw: ParentOgeSnapshot | undefined): ParentOgeSnapshot | undefined {
+  if (!raw || typeof raw !== "object") return undefined;
+  if (!raw.available) return { available: false };
+  const mark = raw.mark === 2 || raw.mark === 3 || raw.mark === 4 || raw.mark === 5 ? raw.mark : undefined;
+  const nextMark = raw.nextMark === 3 || raw.nextMark === 4 || raw.nextMark === 5 ? raw.nextMark : undefined;
+  return {
+    available: true,
+    mark,
+    primary: Math.min(39, Math.max(0, Number(raw.primary) || 0)),
+    primaryMax: 39,
+    ...(nextMark ? { nextMark, nextNeed: Math.min(39, Math.max(0, Number(raw.nextNeed) || 0)) } : {}),
+    firstTryCorrect: Math.max(0, Number(raw.firstTryCorrect) || 0),
+    firstTryTotal: Math.max(0, Number(raw.firstTryTotal) || 0),
+    daysActive14: Math.min(14, Math.max(0, Number(raw.daysActive14) || 0)),
+    scaleYear: Number(raw.scaleYear) === 2026 ? 2026 : undefined,
+  };
+}
+
 export function buildReport(
   state: PlayerState,
   statuses: Record<string, GraphNodeStatus>,
   now: Date,
   includeFull: boolean,
   nodes: GraphNode[] = graphNodes,
+  oge?: ParentOgeSnapshot,
 ): ParentReport {
-  const skills = Object.entries(state.progress.skills)
-    .map(([skill, record]) => ({ skill, correct: record.correct, total: record.total }))
-    .sort((a, b) => b.total - a.total)
-    .slice(0, MAX_SKILLS);
+  const skills = accuracyByParentSection(state.progress.skills).slice(0, MAX_SKILLS);
   const doneNodes = nodes.filter((node) => statuses[node.id] === "completed" || statuses[node.id] === "needs_refresh");
   return {
     v: 1,
@@ -87,6 +107,7 @@ export function buildReport(
     ...(includeFull
       ? { full: { readiness: readinessPercent(state, statuses, nodes), recommendations: recommendations(state, statuses, nodes) } }
       : {}),
+    ...(oge ? { oge: sanitizeOge(oge) } : {}),
   };
 }
 
@@ -126,7 +147,7 @@ export function decodeReport(value: string): ParentReport | null {
       nodesTotal: Number(parsed.nodesTotal) || 0,
       doneTitles: Array.isArray(parsed.doneTitles) ? parsed.doneTitles.map(String).slice(0, 20) : [],
       skills: Array.isArray(parsed.skills)
-        ? parsed.skills.slice(0, MAX_SKILLS).map((item) => ({
+        ? parsed.skills.slice(0, MAX_DECODED_SKILLS).map((item) => ({
             skill: String(item.skill).slice(0, 60),
             correct: Number(item.correct) || 0,
             total: Number(item.total) || 0,
@@ -138,6 +159,7 @@ export function decodeReport(value: string): ParentReport | null {
             recommendations: Array.isArray(parsed.full.recommendations) ? parsed.full.recommendations.map(String).slice(0, 8) : [],
           }
         : undefined,
+      oge: sanitizeOge(parsed.oge),
     };
   } catch {
     return null;

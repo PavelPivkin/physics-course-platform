@@ -7,6 +7,7 @@ import { Brows, Ears, Eyes, FaceDetail, HeadShape, Mouth, Nose } from "./avatar/
 import { effectiveHairStyle, HairBack, HairFront } from "./avatar/hair.tsx";
 import { Background, Companion, Frame } from "./avatar/scenery.tsx";
 import { Cel } from "./avatar/shapes.tsx";
+import { usePrefersReducedMotion } from "./OrbitLoader.tsx";
 import { Eyewear, Headwear, Outfit } from "./avatar/wear.tsx";
 
 interface AvatarRendererProps {
@@ -17,6 +18,8 @@ interface AvatarRendererProps {
   shape?: "circle" | "card";
   className?: string;
   label?: string;
+  /** Оживить фон, рамку, спутника и головной убор (для крупных видов; в мелких аватарах выключено). */
+  animated?: boolean;
 }
 
 function colorOf(id: string, fallbackId: string): string {
@@ -28,13 +31,15 @@ function colorOf(id: string, fallbackId: string): string {
  * (тёмный оттенок заливки), один жёсткий уровень тени, плотно посаженные глаза, отдельный нос.
  * Все слои — идентификаторы из `avatarCatalog.ts`; правила стиля описаны в `docs/AVATAR_STYLE.md`.
  */
-export function AvatarRenderer({ config, size = 96, shape = "card", className, label }: AvatarRendererProps) {
+export function AvatarRenderer({ config, size = 96, shape = "card", className, label, animated = false }: AvatarRendererProps) {
+  const reduced = usePrefersReducedMotion();
+  const live = animated && !reduced;
   const rawId = useId();
   const uid = `av${rawId.replace(/[^a-zA-Z0-9]/g, "")}`;
   const merged = { ...defaultAvatar, ...config };
   const skin = colorOf(merged.skinTone, defaultAvatar.skinTone);
   const hair = colorOf(merged.hairColor, defaultAvatar.hairColor);
-  const hatted = merged.headwear !== "hat-none" && merged.headwear !== "hat-headband";
+  const hatted = merged.headwear !== "hat-none" && merged.headwear !== "hat-headband" && merged.headwear !== "hat-halo";
   const hairStyle = effectiveHairStyle(merged.hairStyle, hatted);
   const neckColor = shadeColor(skin).shade;
   const browColor = lineColor(hair);
@@ -55,7 +60,7 @@ export function AvatarRenderer({ config, size = 96, shape = "card", className, l
         </clipPath>
       </defs>
       <g clipPath={`url(#${uid}-clip)`}>
-        <Background id={merged.background} uid={uid} />
+        <Background id={merged.background} uid={uid} animated={live} />
         <HairBack id={hairStyle} color={hair} uid={uid} hatted={hatted} />
         <Cel id={`${uid}-neck`} d="M84 116 H116 V160 Q100 170 84 160 Z" fill={neckColor} shadow={false} />
         <Outfit id={merged.outfit} skin={skin} uid={uid} />
@@ -68,10 +73,10 @@ export function AvatarRenderer({ config, size = 96, shape = "card", className, l
         <HairFront id={hairStyle} color={hair} uid={uid} />
         <Brows id={merged.eyes} color={browColor} />
         <Eyewear id={merged.eyewear} />
-        <Headwear id={merged.headwear} uid={uid} />
-        <Companion id={merged.companion} />
+        <Headwear id={merged.headwear} uid={uid} animated={live} />
+        <Companion id={merged.companion} animated={live} />
       </g>
-      <Frame id={merged.frame} uid={uid} shape={shape} />
+      <Frame id={merged.frame} uid={uid} shape={shape} animated={live} />
     </svg>
   );
 }

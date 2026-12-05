@@ -7,6 +7,7 @@ import type {
   SingleQuestion,
 } from "../types/assessment.ts";
 import type { BoardTaskDefinition } from "./boardTasks.ts";
+import { ogeTaskFromAnalogId } from "./ogeExam.ts";
 
 const base = (
   id: string,
@@ -25,6 +26,7 @@ const base = (
   tags: topicIds,
   theoryRef: { topicSlug: topicIds[0] },
   inVariablePools: false,
+  ogeTask: ogeTaskFromAnalogId(id),
   ...extra,
 });
 
@@ -247,7 +249,8 @@ export const variant02BoardTasks: BoardTaskDefinition[] = [
     topicIds: ["electric-circuit"],
     skillIds: ["v2.v2-17"],
     theoryHref: "learn/electric-circuit/",
-    source: "Авторский аналог ОГЭ · вариант 2",
+    ogeTask: ogeTaskFromAnalogId("v2-17"),
+    source: "Авторский аналог ОГЭ",
     answer: "Ток растёт вместе с напряжением; R ≈ 4 Ом по трём точкам, но численное сопротивление считать не обязательно",
     solution: [
       "Амперметр в серии с резистором, вольтметр параллельно ему, реостат задаёт ток.",
@@ -265,7 +268,8 @@ export const variant02BoardTasks: BoardTaskDefinition[] = [
     topicIds: ["electromagnetic-waves"],
     skillIds: ["v2.v2-18"],
     theoryHref: "learn/electromagnetic-waves/",
-    source: "Авторский аналог ОГЭ · вариант 2",
+    ogeTask: ogeTaskFromAnalogId("v2-18"),
+    source: "Авторский аналог ОГЭ",
     answer: "Сириус горячее Антареса: у более горячего тела максимум спектра на большей частоте, поэтому звезда кажется бело-голубой",
     solution: [
       "Чем выше температура, тем максимум излучения на большей частоте.",
@@ -283,7 +287,8 @@ export const variant02BoardTasks: BoardTaskDefinition[] = [
     topicIds: ["electromagnetic-induction"],
     skillIds: ["v2.v2-19"],
     theoryHref: "learn/electromagnetic-induction/",
-    source: "Авторский аналог ОГЭ · вариант 2",
+    ogeTask: ogeTaskFromAnalogId("v2-19"),
+    source: "Авторский аналог ОГЭ",
     answer: "В установившемся постоянном токе — нет: магнитный поток через кольцо постоянен, индукционного тока нет",
     solution: [
       "Индукционный ток появляется при изменении магнитного потока.",
@@ -300,7 +305,8 @@ export const variant02BoardTasks: BoardTaskDefinition[] = [
     topicIds: ["forces"],
     skillIds: ["v2.v2-20"],
     theoryHref: "learn/forces/",
-    source: "Авторский аналог ОГЭ · вариант 2",
+    ogeTask: ogeTaskFromAnalogId("v2-20"),
+    source: "Авторский аналог ОГЭ",
     answer: "80 Н/м",
     solution: [
       "При параллельном соединении удлинение пружин одинаково, силы складываются.",
@@ -318,7 +324,8 @@ export const variant02BoardTasks: BoardTaskDefinition[] = [
     topicIds: ["gravity"],
     skillIds: ["v2.v2-21"],
     theoryHref: "learn/gravity/",
-    source: "Авторский аналог ОГЭ · вариант 2",
+    ogeTask: ogeTaskFromAnalogId("v2-21"),
+    source: "Авторский аналог ОГЭ",
     answer: "≈1,6",
     solution: [
       "На круговой орбите v = √(GM / r), масса планеты сокращается.",
@@ -335,7 +342,8 @@ export const variant02BoardTasks: BoardTaskDefinition[] = [
     topicIds: ["thermal-processes"],
     skillIds: ["v2.v2-22"],
     theoryHref: "learn/thermal-processes/",
-    source: "Авторский аналог ОГЭ · вариант 2",
+    ogeTask: ogeTaskFromAnalogId("v2-22"),
+    source: "Авторский аналог ОГЭ",
     answer: "0,67",
     solution: [
       "Полезная энергия — только нагрев твёрдого тела: Q = cmΔT = 1000 · 0,40 · 60 = 24 кДж.",

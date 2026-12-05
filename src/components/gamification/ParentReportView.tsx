@@ -1,4 +1,5 @@
 import { useEffect, useState } from "react";
+import { pluralRu } from "../../lib/gamification/currency.ts";
 import { decodeReport, type ParentReport } from "../../lib/gamification/report.ts";
 import { AvatarRenderer } from "./AvatarRenderer.tsx";
 import { FlameIcon, ImpulseIcon } from "./PlayerHud.tsx";
@@ -51,6 +52,33 @@ export default function ParentReportView({ base }: { base: string }) {
         <div><dt>Пройдено узлов карты</dt><dd>{report.nodesDone} из {report.nodesTotal}</dd></div>
       </dl>
 
+      {report.oge?.available ? (
+        <section className="profile-panel">
+          <header className="panel-heading">
+            <p className="eyebrow">Ориентир по ОГЭ</p>
+            <h2>Сейчас выходит на отметку {report.oge.mark}</h2>
+          </header>
+          <p className="panel-text">За сделанные задания с автопроверкой набирается {report.oge.primary} из {report.oge.primaryMax} первичных баллов. Нерешённые и развёрнутые без балла считаются как ноль.</p>
+          {report.oge.nextMark && report.oge.nextNeed != null && (
+            <p className="panel-text">До отметки {report.oge.nextMark} не хватает {report.oge.nextNeed} {report.oge.nextNeed === 1 ? "балла" : "баллов"}.</p>
+          )}
+          {report.oge.firstTryTotal ? (
+            <p className="panel-text">С первой попытки без ошибки — {report.oge.firstTryCorrect} из {report.oge.firstTryTotal}. За последние 14 дней занимался(ась) {report.oge.daysActive14} {pluralRu(report.oge.daysActive14 ?? 0, "день", "дня", "дней")}.</p>
+          ) : (
+            <p className="panel-text">За последние 14 дней занимался(ась) {report.oge.daysActive14} {pluralRu(report.oge.daysActive14 ?? 0, "день", "дня", "дней")}.</p>
+          )}
+          <p className="panel-text small">Шкала {report.oge.scaleYear ?? 2026} — федеральная рекомендация, не прогноз экзамена. Регион может утвердить другие границы.</p>
+        </section>
+      ) : report.oge ? (
+        <section className="profile-panel">
+          <header className="panel-heading">
+            <p className="eyebrow">Ориентир по ОГЭ</p>
+            <h2>Отметка появится позже</h2>
+          </header>
+          <p className="panel-text">Оценка считается по сохранённым в аккаунте решениям заданий бланка. Пока их нет, показываем регулярность и навыки ниже.</p>
+        </section>
+      ) : null}
+
       {report.full && (
         <section className="profile-panel">
           <header className="panel-heading">
@@ -82,7 +110,7 @@ export default function ParentReportView({ base }: { base: string }) {
 
       <section className="profile-panel">
         <header className="panel-heading">
-          <p className="eyebrow">Навыки</p>
+          <p className="eyebrow">Разделы</p>
           <h2>Точность ответов</h2>
         </header>
         {report.skills.length ? (
@@ -99,7 +127,7 @@ export default function ParentReportView({ base }: { base: string }) {
             })}
           </div>
         ) : (
-          <p className="panel-text">Данных по навыкам пока нет.</p>
+          <p className="panel-text">Пока нет сохранённых ответов по разделам.</p>
         )}
       </section>
     </div>

@@ -709,6 +709,8 @@
 }
 
 .mobile-simulation-controls { display: none; }
+.board-app:not([data-simulate="true"]) .mobile-simulation-controls,
+.board-app:not([data-simulate="true"]) .simulation-section { display: none !important; }
 
 .zoom-controls button {
   width: 2.4rem;

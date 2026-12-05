@@ -123,6 +123,8 @@ export interface ProgressState {
   skills: Record<string, SkillRecord>;
   nodes: Record<string, NodeProgress>;
   ownedItems: string[];
+  /** Полученные достижения (`src/data/achievements.ts`); сервер пополняет список сам. */
+  achievements: string[];
   /** questionId → сколько раз за него уже начислялся Импульс. */
   questionRewards: Record<string, number>;
   daily: DailyState;

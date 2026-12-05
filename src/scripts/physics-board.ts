@@ -11,7 +11,7 @@ import { MAX_FORMULA_SOURCE_LENGTH, normalizeFormulaSource } from "./physics/for
 import { applySnippet } from "./physics/formula-snippet";
 import { FormulaOverlay, renderFormula } from "./physics/formula-overlay";
 import { nextIndexedForceLabel } from "./physics/force-label.ts";
-import { MatterFrameEngine } from "./physics/matter-frame-engine";
+import type { MatterFrameEngine } from "./physics/matter-frame-engine";
 import { forceRoleForLabel, PhysicsScene, type BoardObject, type Bounds, type ObjectKind, type Point, type ResizeHandle } from "./physics/model";
 import { createDefaultFrame, createPlacementObject, isPlacementTool } from "./physics/object-factory";
 import { SceneHistory } from "./physics/scene-history";
@@ -638,8 +638,8 @@ taskResults?.addEventListener("click", (event) => {
 
 document.querySelectorAll<HTMLButtonElement>("[data-simulation]").forEach((button) => {
   button.addEventListener("click", () => {
-    if (button.dataset.simulation === "toggle") toggleSimulation();
-    else if (button.dataset.simulation === "step") advanceSimulationStep();
+    if (button.dataset.simulation === "toggle") void toggleSimulation();
+    else if (button.dataset.simulation === "step") void advanceSimulationStep();
     else resetSimulation();
   });
 });
@@ -810,7 +810,7 @@ function handlePointerDown(event: PointerEvent) {
   if (frameAction) {
     if (!hasCapability("simulate")) return;
     selection.replace([frameAction], frameAction);
-    toggleSimulation(frameAction);
+    void toggleSimulation(frameAction);
     pointerStart = null;
     return;
   }
@@ -1649,7 +1649,7 @@ function insertTemplate(template: string) {
   selection.replace(objects.at(-1)?.id ? [objects.at(-1)!.id] : []);
 }
 
-function renderTasks(state = catalogFilter?.getState() ?? { section: "", format: "", topicIds: [] }) {
+function renderTasks(state = catalogFilter?.getState() ?? { section: "", format: "", topicIds: [], ogeTask: "" as const }) {
   if (!taskResults) return;
   const query = taskSearch?.value.trim().toLowerCase() || "";
   const items = catalogItems.filter((item) => {
@@ -1659,7 +1659,7 @@ function renderTasks(state = catalogFilter?.getState() ?? { section: "", format:
   });
   taskResults.innerHTML = items.map((item) => {
     const note = visualNeedLabel(item.needsVisual);
-    const meta = [...item.topicTitles.slice(0, 2), formatTitle(item.formatId)].join(" · ");
+    const meta = [...(item.ogeTask ? [`№ ${item.ogeTask}`] : []), ...item.topicTitles.slice(0, 2), formatTitle(item.formatId)].join(" · ");
     return `<button type="button" data-task-id="${escapeHtml(item.id)}"><span>${escapeHtml(meta)}</span><strong>${escapeHtml(item.title)}</strong><small>${escapeHtml(item.statement)}</small>${note ? `<small>${escapeHtml(note)}</small>` : ""}</button>`;
   }).join("") || "<p class=\"panel-hint\">Ничего не найдено.</p>";
 }
@@ -1794,7 +1794,7 @@ function routeRopeThroughNearestPulley(rope: BoardObject) {
   rope.restLength = Math.max(1, route?.routedLength ?? directLength);
 }
 
-function toggleSimulation(frameId = controlledSimulationFrame()?.id) {
+async function toggleSimulation(frameId = controlledSimulationFrame()?.id) {
   if (!hasCapability("simulate")) return;
   const frame = scene.get(frameId);
   if (!frame || frame.kind !== "frame") {
@@ -1825,7 +1825,7 @@ function toggleSimulation(frameId = controlledSimulationFrame()?.id) {
   }
   if (simulating) stopSimulation(false);
   if (simulationPaused) stopSimulation(false);
-  prepareSimulation(frame);
+  if (!(await prepareSimulation(frame))) return;
   simulating = true;
   simulationPaused = false;
   simulationClock.reset(performance.now());
@@ -1836,16 +1836,27 @@ function toggleSimulation(frameId = controlledSimulationFrame()?.id) {
   render();
 }
 
-function prepareSimulation(frame: BoardObject) {
+async function prepareSimulation(frame: BoardObject) {
   setTool("select");
   selection.replace([frame.id], frame.id);
   simulatingFrameId = frame.id;
   simulationSnapshot = JSON.stringify(objects);
-  matterEngine = new MatterFrameEngine(frame, objects, Boolean(frame.gravityEnabled), boardSettings.physicsEpsilon);
-  simulationClock.reset();
+  try {
+    const { MatterFrameEngine } = await import("./physics/matter-frame-engine");
+    if (simulatingFrameId !== frame.id) return false;
+    matterEngine = new MatterFrameEngine(frame, objects, Boolean(frame.gravityEnabled), boardSettings.physicsEpsilon);
+    simulationClock.reset();
+    return true;
+  } catch {
+    simulatingFrameId = null;
+    simulationSnapshot = "";
+    matterEngine = null;
+    showToast("Не удалось загрузить физический движок");
+    return false;
+  }
 }
 
-function advanceSimulationStep(frameId = controlledSimulationFrame()?.id) {
+async function advanceSimulationStep(frameId = controlledSimulationFrame()?.id) {
   if (!hasCapability("simulate")) return;
   const frame = scene.get(frameId);
   if (!frame || frame.kind !== "frame") {
@@ -1858,7 +1869,7 @@ function advanceSimulationStep(frameId = controlledSimulationFrame()?.id) {
   }
   if (!simulationPaused || simulatingFrameId !== frame.id || !matterEngine) {
     if (simulationPaused) stopSimulation(false);
-    prepareSimulation(frame);
+    if (!(await prepareSimulation(frame))) return;
   }
   simulationPaused = true;
   matterEngine?.step(PHYSICS_STEP_MS);
@@ -1930,9 +1941,19 @@ function hasCapability(capability: BoardEmbedCapability) {
   return embedConfig.capabilities.has(capability);
 }
 
+function applySimulationChrome() {
+  const enabled = hasCapability("simulate");
+  app.dataset.simulate = String(enabled);
+  document.querySelectorAll<HTMLElement>("[data-simulation-chrome], [data-simulation-setting]").forEach((element) => {
+    element.hidden = !enabled;
+  });
+  if (!enabled && simulationPanelSection) simulationPanelSection.hidden = true;
+}
+
 function applyEmbedConfiguration() {
   app.dataset.embed = String(embedConfig.embedded);
   app.dataset.embedChrome = embedConfig.chrome;
+  applySimulationChrome();
   if (!embedConfig.embedded) return;
 
   const capabilityVisibility: Array<[string, BoardEmbedCapability]> = [

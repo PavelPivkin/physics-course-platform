@@ -1,7 +1,9 @@
 import { avatarItems, defaultAvatar } from "../../src/data/avatarCatalog.ts";
-import { singleById as questionById } from "../../src/data/questionBank.ts";
+import { questionById as bankQuestionById, singleById as questionById } from "../../src/data/questionBank.ts";
+import { instantiateQuestion, optionIdOf } from "../../src/lib/assessment/grading.ts";
 import { dateKey, isoWeekKey } from "../../src/lib/gamification/dates.ts";
 import { createInitialState, normalizeState } from "../../src/lib/gamification/economy.ts";
+import { answerQuestion, createBattle, getBattle, getRoundPackage, openQuestion, pickTopic } from "./battles.mjs";
 import { withTransaction } from "./db.mjs";
 import { createDuel, submitDuel, ApiError } from "./service.mjs";
 import { pickLeagueGroup } from "./logic.mjs";
@@ -192,4 +194,80 @@ export async function createDevGroup(pool, userId) {
     }
     return { id, students: bots.rowCount };
   });
+}
+
+/* ---------- «Борьба умов» ---------- */
+
+/** Ответ бота в матче: верный с вероятностью `accuracy`, иначе заведомо неверный. */
+export function botBattleResponse(question, accuracy, random = Math.random) {
+  const correct = random() < accuracy;
+  if (question.kind === "single") {
+    const options = question.options.length;
+    const wrong = [...Array(options).keys()].filter((index) => index !== question.answer);
+    const index = correct ? question.answer : wrong[Math.floor(random() * wrong.length)] ?? 0;
+    return optionIdOf(index);
+  }
+  if (question.kind === "number") return String(correct ? question.value : Math.abs(question.value) * 1.7 + 1);
+  return "";
+}
+
+/**
+ * Бот делает всё, что может: выбирает тему, играет раунд. Останавливается, когда ход за человеком
+ * или матч окончен. Ошибки состояния (гонка с другим запросом) не считаются сбоем.
+ */
+export async function runBotMoves(pool, botId, battleId, { notify = null, log = null } = {}) {
+  const accuracy = await accuracyOf(pool, botId);
+  try {
+    for (let step = 0; step < 24; step += 1) {
+      const state = await getBattle(pool, botId, battleId, { notify });
+      if (state.status !== "open") return;
+      const roundNo = state.currentRound;
+      if (state.nextAction === "pick") {
+        const round = state.rounds.find((item) => item.no === roundNo);
+        const choice = round?.choices?.[Math.floor(Math.random() * (round.choices.length || 1))];
+        if (!choice) return;
+        await pickTopic(pool, botId, battleId, roundNo, choice.node, { notify });
+      } else if (state.nextAction === "play") {
+        const pack = await getRoundPackage(pool, botId, battleId, roundNo, { notify });
+        for (const item of pack.questions) {
+          if (pack.progress[item.index]?.status === "done") continue;
+          await openQuestion(pool, botId, battleId, roundNo, item.index, { notify });
+          const question = bankQuestionById.get(item.id);
+          const source = question ? instantiateQuestion(question, item.instanceId) : null;
+          await answerQuestion(pool, botId, battleId, roundNo, item.index, source ? botBattleResponse(source, accuracy) : "", { notify });
+        }
+      } else {
+        return;
+      }
+    }
+  } catch (error) {
+    if (!(error instanceof ApiError)) log?.warn?.(error, "ход бота в Борьбе умов");
+  }
+}
+
+/** Бот отвечает человеку спустя пару секунд, как живой друг. */
+export function scheduleBotBattle(pool, botId, battleId, options = {}, delayMs = 2500) {
+  const timer = setTimeout(() => {
+    runBotMoves(pool, botId, battleId, options).catch((error) => options.log?.warn?.(error, "ход бота"));
+  }, delayMs);
+  timer.unref();
+}
+
+/** Бот сам бросает вызов: создаёт матч, выбирает тему и играет свой первый раунд. */
+export async function battleFromBot(pool, userId, options = {}) {
+  const bots = await pool.query(
+    `SELECT u.id FROM users u
+      WHERE COALESCE(u.telegram_user_id, '') LIKE '${DEV_ID_PREFIX}%'
+        AND NOT EXISTS (
+          SELECT 1 FROM battles b WHERE b.status = 'open'
+            AND ((b.challenger_id = u.id AND b.opponent_id = $1) OR (b.challenger_id = $1 AND b.opponent_id = u.id)))
+      ORDER BY random() LIMIT 1`,
+    [userId],
+  );
+  if (!bots.rowCount) throw new ApiError(409, "Все тестовые друзья уже играют с вами: завершите текущие матчи");
+  const botId = bots.rows[0].id;
+  await befriendDevBots(pool, userId);
+  const battle = await createBattle(pool, botId, userId);
+  await runBotMoves(pool, botId, battle.id, options);
+  return { id: battle.id };
 }

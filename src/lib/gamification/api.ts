@@ -1,3 +1,4 @@
+import type { GroupOgeProgress, GroupOgeStudentSummary, OgeTaskProgress, ParentOgeSnapshot } from "../oge/project.ts";
 import type { PlayerState } from "../../types/gamification.ts";
 import type { BoardMember, BoardSummary, SavedBoard, BoardContact } from "../../types/boards.ts";
 import type { BoardDocument } from "../../scripts/physics/scene-storage.ts";
@@ -24,6 +25,7 @@ import type {
   Me,
   MessengerChannel,
 } from "../../types/social.ts";
+import type { AnswerResult, BattleList, BattleState, OpenedQuestion, RoundPackage } from "../../types/battle.ts";
 import type { ServerEvent } from "./store.ts";
 
 /** Тонкий клиент API сервера (Этап 2). Токен сессии лежит в `localStorage`, запросы идут с `Authorization: Bearer`. */
@@ -167,6 +169,9 @@ export function createApiClient({ base, fetchImpl, storage = null, timeoutMs = 1
     createGroup: (input: { title: string; kind?: GroupKind }) => request<Group>("POST", "/api/groups", input),
     updateGroup: (id: string, patch: { title?: string; kind?: GroupKind; archived?: boolean }) => request<Group>("PATCH", `/api/groups/${encodeURIComponent(id)}`, patch),
     groupMembers: (id: string) => request<{ members: GroupMember[] }>("GET", `/api/groups/${encodeURIComponent(id)}/members`),
+    groupOgeProgress: (id: string) => request<GroupOgeProgress>("GET", `/api/groups/${encodeURIComponent(id)}/oge-progress`),
+    studentOgeProgress: (id: string, userId: string) => request<{ student: GroupOgeStudentSummary; tasks: OgeTaskProgress[] }>("GET", `/api/groups/${encodeURIComponent(id)}/oge-progress/${encodeURIComponent(userId)}`),
+    myOgeReport: () => request<ParentOgeSnapshot>("GET", "/api/me/oge-report"),
     setGroupMemberLabel: (id: string, userId: string, label: string | null) => request<{ ok: boolean; label: string | null }>("PATCH", `/api/groups/${encodeURIComponent(id)}/members/${encodeURIComponent(userId)}`, { label }),
     removeGroupMember: (id: string, userId: string) => request<{ ok: boolean }>("DELETE", `/api/groups/${encodeURIComponent(id)}/members/${encodeURIComponent(userId)}`),
     setGroupInvite: (id: string, input: { enabled?: boolean; regenerate?: boolean }) => request<GroupInvite>("PUT", `/api/groups/${encodeURIComponent(id)}/invite`, input),
@@ -192,9 +197,21 @@ export function createApiClient({ base, fetchImpl, storage = null, timeoutMs = 1
     createDuel: (friendId: string) => request<{ id: string; expiresAt: string }>("POST", "/api/duels", { friendId }),
     submitDuel: (id: string, answers: DuelAnswer[]) => request<DuelResult>("POST", `/api/duels/${encodeURIComponent(id)}/submit`, { answers }),
     league: () => request<League>("GET", "/api/league"),
+    battles: () => request<BattleList>("GET", "/api/battles"),
+    createBattle: (friendId: string) => request<BattleState>("POST", "/api/battles", { friendId }),
+    battle: (id: string) => request<BattleState>("GET", `/api/battles/${encodeURIComponent(id)}`),
+    pickBattleTopic: (id: string, round: number, node: string) =>
+      request<{ ok: boolean }>("POST", `/api/battles/${encodeURIComponent(id)}/rounds/${round}/pick`, { node }),
+    battleRound: (id: string, round: number) => request<RoundPackage>("GET", `/api/battles/${encodeURIComponent(id)}/rounds/${round}/play`),
+    openBattleQuestion: (id: string, round: number, index: number) =>
+      request<OpenedQuestion>("POST", `/api/battles/${encodeURIComponent(id)}/rounds/${round}/questions/${index}/open`),
+    answerBattleQuestion: (id: string, round: number, index: number, response: string) =>
+      request<AnswerResult>("POST", `/api/battles/${encodeURIComponent(id)}/rounds/${round}/questions/${index}/answer`, { response }),
+    battleSeen: (id: string) => request<{ ok: boolean }>("POST", `/api/battles/${encodeURIComponent(id)}/seen`),
 
     devChallenge: () => request<{ id: string }>("POST", "/api/dev/challenge"),
     devGroup: () => request<{ id: string; students: number }>("POST", "/api/dev/group"),
+    devBattle: () => request<{ id: string }>("POST", "/api/dev/battle"),
     devBefriend: () => request<{ created: number }>("POST", "/api/dev/befriend"),
   };
 }

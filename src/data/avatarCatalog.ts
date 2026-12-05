@@ -5,7 +5,9 @@ export type ItemAcquisition =
   | { kind: "free" }
   | { kind: "price"; lumens: number }
   | { kind: "streak"; days: number }
-  | { kind: "node"; nodeId: string };
+  | { kind: "node"; nodeId: string }
+  /** Выдаётся за достижение из `src/data/achievements.ts`; за Люмены не продаётся. */
+  | { kind: "achievement"; id: string };
 
 export type ItemRarity = "common" | "rare" | "epic" | "legendary";
 
@@ -23,6 +25,7 @@ export interface AvatarItem {
 
 const free: ItemAcquisition = { kind: "free" };
 const price = (lumens: number): ItemAcquisition => ({ kind: "price", lumens });
+const battleReward = (id: string): ItemAcquisition => ({ kind: "achievement", id });
 
 export const avatarSlotLabels: Record<AvatarSlot, string> = {
   headShape: "Форма головы",
@@ -124,6 +127,7 @@ export const avatarItems: AvatarItem[] = [
   { id: "hat-cap", slot: "headwear", name: "Кепка с эмблемой", rarity: "common", acquisition: price(40) },
   { id: "hat-ushanka", slot: "headwear", name: "Ушанка", rarity: "common", acquisition: price(60) },
   { id: "hat-fez", slot: "headwear", name: "Феска", rarity: "rare", acquisition: price(70) },
+  { id: "hat-halo", slot: "headwear", name: "Нимб из силовых линий", rarity: "legendary", acquisition: battleReward("battle-wins-100") },
 
   // Одежда: мешковатые силуэты, один крупный читаемый узор
   { id: "outfit-tee", slot: "outfit", name: "Футболка с атомом", rarity: "common", acquisition: free },
@@ -134,6 +138,7 @@ export const avatarItems: AvatarItem[] = [
   { id: "outfit-suit", slot: "outfit", name: "Строгий костюм", rarity: "rare", acquisition: price(90) },
   { id: "outfit-formula", slot: "outfit", name: "Футболка с формулой", rarity: "rare", acquisition: price(100) },
   { id: "outfit-explorer", slot: "outfit", name: "Куртка исследователя", rarity: "epic", acquisition: price(150) },
+  { id: "outfit-docent", slot: "outfit", name: "Мантия доцента", rarity: "legendary", acquisition: battleReward("battle-wins-50") },
 
   // Фоны: тёплый лес, доски лесной хижины, страница дневника, круговой орнамент
   { id: "bg-forest", slot: "background", name: "Хвойный лес", rarity: "common", acquisition: free },
@@ -143,6 +148,9 @@ export const avatarItems: AvatarItem[] = [
   { id: "bg-night", slot: "background", name: "Ночной лес", rarity: "rare", acquisition: price(60) },
   { id: "bg-cipher", slot: "background", name: "Круг загадок", rarity: "epic", acquisition: price(90) },
   { id: "bg-aurora", slot: "background", name: "Северное сияние", rarity: "legendary", acquisition: { kind: "streak", days: 14 } },
+  { id: "bg-storm", slot: "background", name: "Гроза над лесом", rarity: "epic", acquisition: battleReward("battle-wins-10") },
+  { id: "bg-prism", slot: "background", name: "Призма", rarity: "legendary", acquisition: battleReward("battle-wins-50") },
+  { id: "bg-horizon", slot: "background", name: "Горизонт событий", rarity: "legendary", acquisition: battleReward("battle-wins-200") },
 
   // Рамки
   { id: "frame-none", slot: "frame", name: "Без рамки", rarity: "common", acquisition: free },
@@ -151,6 +159,8 @@ export const avatarItems: AvatarItem[] = [
   { id: "frame-tesla", slot: "frame", name: "Разряд", rarity: "epic", acquisition: price(200) },
   { id: "frame-orbit", slot: "frame", name: "Орбита механика", rarity: "legendary", acquisition: { kind: "node", nodeId: "boss-mechanics" } },
   { id: "frame-gold", slot: "frame", name: "Золотая серия", rarity: "legendary", acquisition: { kind: "streak", days: 30 } },
+  { id: "frame-victory-arc", slot: "frame", name: "Разряд победителя", rarity: "epic", acquisition: battleReward("battle-wins-10") },
+  { id: "frame-chain", slot: "frame", name: "Цепная реакция", rarity: "legendary", acquisition: battleReward("battle-wins-100") },
 
   // Спутники
   { id: "companion-none", slot: "companion", name: "Без спутника", rarity: "common", acquisition: free },
@@ -160,6 +170,8 @@ export const avatarItems: AvatarItem[] = [
   { id: "companion-diary", slot: "companion", name: "Дневник", rarity: "rare", acquisition: price(100) },
   { id: "companion-drone", slot: "companion", name: "Дрон-лаборант", rarity: "rare", acquisition: price(100) },
   { id: "companion-cat", slot: "companion", name: "Кот Шрёдингера", rarity: "epic", acquisition: price(150) },
+  { id: "companion-cradle", slot: "companion", name: "Колыбель Ньютона", rarity: "epic", acquisition: battleReward("battle-wins-25") },
+  { id: "companion-blackhole", slot: "companion", name: "Чёрная дыра на поводке", rarity: "legendary", acquisition: battleReward("battle-wins-200") },
 
   // Титулы
   { id: "title-newbie", slot: "titleId", name: "Новичок лаборатории", rarity: "common", acquisition: free, text: "Новичок лаборатории" },
@@ -172,6 +184,16 @@ export const avatarItems: AvatarItem[] = [
   { id: "title-streak30", slot: "titleId", name: "Железная серия", rarity: "legendary", acquisition: { kind: "streak", days: 30 }, text: "Железная серия" },
   { id: "title-curious", slot: "titleId", name: "Любопытный экспериментатор", rarity: "common", acquisition: price(50), text: "Любопытный экспериментатор" },
   { id: "title-pro", slot: "titleId", name: "Физик в деле", rarity: "rare", acquisition: price(100), text: "Физик в деле" },
+  // Награды «Борьбы умов» (см. `src/data/achievements.ts`).
+  { id: "title-battle-spark", slot: "titleId", name: "Первая искра", rarity: "rare", acquisition: battleReward("battle-wins-1"), text: "Первая искра" },
+  { id: "title-battle-charged", slot: "titleId", name: "Заряженный", rarity: "rare", acquisition: battleReward("battle-wins-10"), text: "Заряженный" },
+  { id: "title-battle-impulse", slot: "titleId", name: "Импульс не теряется", rarity: "epic", acquisition: battleReward("battle-wins-25"), text: "Импульс не теряется" },
+  { id: "title-battle-spectrum", slot: "titleId", name: "Белый свет разложен", rarity: "legendary", acquisition: battleReward("battle-wins-50"), text: "Белый свет разложен" },
+  { id: "title-battle-critical", slot: "titleId", name: "Критическая масса", rarity: "legendary", acquisition: battleReward("battle-wins-100"), text: "Критическая масса" },
+  { id: "title-battle-nobel", slot: "titleId", name: "Нобелевский лауреат (в душе)", rarity: "legendary", acquisition: battleReward("battle-wins-200"), text: "Нобелевский лауреат (в душе)" },
+  { id: "title-battle-perfect", slot: "titleId", name: "Безупречный раунд", rarity: "rare", acquisition: battleReward("battle-perfect-round"), text: "Безупречный раунд" },
+  { id: "title-battle-early", slot: "titleId", name: "Не догонишь!", rarity: "rare", acquisition: battleReward("battle-early-win"), text: "Не догонишь!" },
+  { id: "title-battle-extra", slot: "titleId", name: "Хладнокровие", rarity: "rare", acquisition: battleReward("battle-extra-win"), text: "Хладнокровие" },
 ];
 
 export const avatarItemById = new Map(avatarItems.map((item) => [item.id, item]));

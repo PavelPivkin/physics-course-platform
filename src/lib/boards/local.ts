@@ -12,7 +12,10 @@ const key = (id: string) => `physics-boards:guest:${id}`;
 export class LocalBoards {
   private storage: BoardStorage;
   constructor(storage: BoardStorage) { this.storage = storage; }
-  list(): BoardSummary[] { return JSON.parse(this.storage.getItem(INDEX) || "[]"); }
+  list(): BoardSummary[] {
+    const items = JSON.parse(this.storage.getItem(INDEX) || "[]") as BoardSummary[];
+    return items.filter((item) => !JSON.parse(this.storage.getItem(key(item.id)) || "{}").deletedAt);
+  }
   read(id: string): SavedBoard {
     const raw = this.storage.getItem(key(id));
     if (!raw) throw new Error("Локальная доска не найдена в этом браузере");

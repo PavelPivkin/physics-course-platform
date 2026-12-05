@@ -19,6 +19,7 @@ import type {
   SkillRecord,
   UserProfile,
 } from "../../types/gamification.ts";
+import { achievementById } from "../../data/achievements.ts";
 import { currencyText } from "./currency.ts";
 import { addDays, dateKey, daysBetween, isoWeekKey } from "./dates.ts";
 
@@ -86,6 +87,7 @@ export function createInitialState(now: Date = new Date()): PlayerState {
       skills: {},
       nodes: {},
       ownedItems: [],
+      achievements: [],
       questionRewards: {},
       daily: emptyDaily(today),
       ledger: [],
@@ -208,6 +210,24 @@ export function advanceDay(state: PlayerState, now: Date = new Date()): ReducerR
 export function grantLumens(state: PlayerState, amount: number, reason: string, now: Date = new Date()): ReducerResult {
   const { next, events } = prepare(state, now);
   addLumens(next.progress, amount, reason, now, events, "quest");
+  return { state: next, events };
+}
+
+/** Награда сервера за матч «Борьбы умов»: Люмены, Импульс и новые достижения. Клиентские тренажёры её не используют. */
+export interface RewardGrant {
+  lumens?: number;
+  impulse?: number;
+  achievements?: string[];
+  reason: string;
+}
+
+export function grantReward(state: PlayerState, grant: RewardGrant, now: Date = new Date()): ReducerResult {
+  const { next, events } = prepare(state, now);
+  if (grant.lumens) addLumens(next.progress, grant.lumens, grant.reason, now, events, "quest");
+  if (grant.impulse) addImpulse(next.progress, grant.impulse, grant.reason, now, events);
+  if (grant.achievements?.length) {
+    next.progress.achievements = [...new Set([...next.progress.achievements, ...grant.achievements])];
+  }
   return { state: next, events };
 }
 
@@ -464,6 +484,7 @@ export function isItemOwned(progress: ProgressState, item: AvatarItem): boolean 
     case "price": return progress.ownedItems.includes(item.id);
     case "streak": return progress.longestStreak >= item.acquisition.days;
     case "node": return Boolean(progress.nodes[item.acquisition.nodeId]);
+    case "achievement": return progress.achievements.includes(item.acquisition.id);
   }
 }
 
@@ -479,6 +500,7 @@ export function describeAcquisition(item: AvatarItem): string {
     case "price": return currencyText("lumens", item.acquisition.lumens);
     case "streak": return `Серия ${item.acquisition.days} дн.`;
     case "node": return "За прохождение узла";
+    case "achievement": return achievementById.get(item.acquisition.id)?.hint ?? "Выдаётся за достижение";
   }
 }
 

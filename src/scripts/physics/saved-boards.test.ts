@@ -11,6 +11,20 @@ function storage() {
   return { getItem: (key: string) => data.get(key) ?? null, setItem: (key: string, value: string) => { data.set(key, value); } };
 }
 
+test("удаление скрывает доску, запрещает старые сохранения и позволяет начать задачу заново", () => {
+  const store = storage();
+  const local = new LocalBoards(store);
+  const board = local.create({ taskId: "friction-spring" });
+  local.delete(board.id);
+  assert.equal(local.list().length, 0);
+  assert.throws(() => local.read(board.id), /удалена/);
+  assert.throws(() => local.save(board, board.document), /удалена/);
+  const next = local.create({ taskId: "friction-spring" });
+  assert.notEqual(next.id, board.id);
+  assert.equal(local.create({ taskId: "friction-spring" }).id, next.id);
+  assert.ok(JSON.parse(store.getItem(`physics-boards:guest:${board.id}`)!).document);
+});
+
 test("задача открывает подготовленное решение; повторный переход сохраняет работу", () => {
   const local = new LocalBoards(storage());
   const board = local.create({ taskId: "friction-spring" });

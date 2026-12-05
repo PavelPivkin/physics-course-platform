@@ -1,0 +1,14 @@
+---
+import BaseLayout from "../../layouts/BaseLayout.astro";
+import BattleGame from "../../components/gamification/BattleGame.tsx";
+const base = import.meta.env.BASE_URL.replace(/\/?$/, "/");
+---
+
+<!-- Игровой экран: без шапки и подвала, высота ровно в окно. Матч выбирается параметром ?id=. -->
+<BaseLayout title="Борьба умов" description="Матч «Борьба умов»: раунды по очереди, тесты и задачи с числом." gameScreen>
+  <main class="battle-page game-screen-main">
+    <BattleGame client:only="react" base={base}>
+      <div slot="fallback" class="battle-boot" aria-hidden="true"></div>
+    </BattleGame>
+  </main>
+</BaseLayout>

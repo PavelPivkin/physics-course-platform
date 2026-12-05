@@ -21,10 +21,13 @@ export async function openBoardWorkspace(params: URLSearchParams, status: (text:
   const liveRequested = cloud && params.get("together") === "1";
   let live: SavedBoardLive | null = null;
   if (cloud && (!userId || !api)) throw new Error("Для этой доски нужно войти в аккаунт через меню профиля, затем обновить страницу.");
+  const access = new URLSearchParams(location.hash.slice(1)).get("access");
+  if (cloud && id && access) await api!.joinBoardLink(id, access);
   let board: SavedBoard = id ? (cloud ? await api!.board(id) : local.read(id))
     : cloud ? await api!.createBoard({ taskId }) : local.create({ taskId, legacy: !taskId });
   readBoardPayload(board.document);
   const url = new URL(window.location.href);
+  if (cloud && access) url.hash = "";
   url.searchParams.delete("task");
   url.searchParams.set("board", board.id);
   window.history.replaceState(null, "", url);

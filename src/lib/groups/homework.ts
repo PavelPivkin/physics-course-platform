@@ -95,6 +95,30 @@ export function homeworkProgressLabel(status: HomeworkProgressStatus): string {
   return "Не сделано";
 }
 
+/** Короткая подпись для ячейки таблицы сдачи. */
+export function homeworkCellLabel(status: HomeworkProgressStatus): string {
+  if (status === "submitted") return "ждёт";
+  if (status === "confirmed") return "да";
+  if (status === "returned") return "вернули";
+  return "—";
+}
+
+export function summarizeHomeworkProgress(
+  students: Array<{ completed: boolean; items: Array<{ itemId: string; status: string }> }>,
+  itemIds: string[],
+): { studentCount: number; completedCount: number; waitingCount: number; itemConfirmed: number[] } {
+  const studentCount = students.length;
+  const completedCount = students.filter((student) => student.completed).length;
+  const waitingCount = students.reduce(
+    (sum, student) => sum + student.items.filter((item) => item.status === "submitted").length,
+    0,
+  );
+  const itemConfirmed = itemIds.map(
+    (id) => students.filter((student) => student.items.find((item) => item.itemId === id)?.status === "confirmed").length,
+  );
+  return { studentCount, completedCount, waitingCount, itemConfirmed };
+}
+
 export function formatHomeworkDue(iso: string | null | undefined): string {
   if (!iso) return "без срока";
   return new Date(iso).toLocaleString("ru", { day: "numeric", month: "long", hour: "2-digit", minute: "2-digit" });

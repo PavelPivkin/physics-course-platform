@@ -71,7 +71,7 @@ export default function AvatarStudio({ base }: { base: string }) {
       <div className="avatar-layout">
         <aside className="avatar-preview" aria-label="Предпросмотр образа">
           <div className="avatar-preview-art">
-            <AvatarRenderer config={config} size="100%" shape="card" label={`Аватар: ${profile.displayName}`} />
+            <AvatarRenderer config={config} size="100%" shape="card" animated label={`Аватар: ${profile.displayName}`} />
           </div>
           <div className="avatar-preview-info">
             <strong>{profile.displayName}</strong>

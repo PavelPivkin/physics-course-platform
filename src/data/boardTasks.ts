@@ -16,6 +16,8 @@ export interface BoardTaskDefinition {
   solution: string[];
   scene: "friction-spring" | "statement" | null;
   needsVisual?: VisualNeed;
+  /** Номер задания бланка ОГЭ, 1–22. Нет поля — задача в экзаменационную сумму не входит. */
+  ogeTask?: number;
 }
 
 export const frictionSpringTask: BoardTaskDefinition = {
