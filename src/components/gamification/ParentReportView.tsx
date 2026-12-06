@@ -1,8 +1,13 @@
-import { useEffect, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import { pluralRu } from "../../lib/gamification/currency.ts";
+import { composeLiveParentReport, parentReportHref } from "../../lib/gamification/liveParentReport.ts";
 import { decodeReport, type ParentReport } from "../../lib/gamification/report.ts";
 import { AvatarRenderer } from "./AvatarRenderer.tsx";
+import { CornerLoader } from "./OrbitLoader.tsx";
 import { FlameIcon, ImpulseIcon } from "./PlayerHud.tsx";
+import { useAccount } from "./useAccount.ts";
+import { useDelayedPending } from "./useLoadingGate.ts";
+import { usePlayer, usePlayerStore } from "./usePlayer.ts";
 
 const number = new Intl.NumberFormat("ru-RU");
 
@@ -11,31 +16,145 @@ function formatDate(value: string): string {
   return year && month && day ? `${day}.${month}.${year}` : value;
 }
 
+/** Heroicons 24 outline, Arrow Up On Square. */
+function ShareIcon() {
+  return (
+    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" className="size-5" aria-hidden="true">
+      <path
+        strokeLinecap="round"
+        strokeLinejoin="round"
+        d="M9 8.25H7.5a2.25 2.25 0 0 0-2.25 2.25v9a2.25 2.25 0 0 0 2.25 2.25h9a2.25 2.25 0 0 0 2.25-2.25v-9a2.25 2.25 0 0 0-2.25-2.25H15m0-3-3-3m0 0-3 3m3-3V15"
+      />
+    </svg>
+  );
+}
+
 /** Страница только для чтения: данные берутся из адреса и никуда не отправляются. */
 export default function ParentReportView({ base }: { base: string }) {
+  const player = usePlayer();
+  const store = usePlayerStore();
+  const { account, state: accountState } = useAccount();
   const [report, setReport] = useState<ParentReport | null>(null);
   const [failed, setFailed] = useState(false);
+  const [pending, setPending] = useState(false);
+  const [status, setStatus] = useState("");
+  const started = useRef(false);
+  const inFlight = useRef(false);
+  const slow = useDelayedPending(pending);
+
+  const fetchOge = useCallback(() => {
+    if (accountState.status === "online" && account.client) return account.client.myOgeReport();
+    return Promise.resolve(undefined);
+  }, [account, accountState.status]);
+
+  const refreshLive = useCallback(async () => {
+    if (inFlight.current) return;
+    inFlight.current = true;
+    if (report) setPending(true);
+    setStatus("");
+    try {
+      const live = await composeLiveParentReport(player, store.now(), fetchOge);
+      history.replaceState(null, "", parentReportHref(base, live));
+      setReport(live);
+      setFailed(false);
+    } catch {
+      if (report) setStatus("Не получилось обновить. Показаны прежние данные.");
+      else setFailed(true);
+    } finally {
+      inFlight.current = false;
+      setPending(false);
+    }
+  }, [base, fetchOge, player, report, store]);
 
   useEffect(() => {
+    if (started.current) return;
     const raw = new URLSearchParams(window.location.hash.replace(/^#/, "")).get("r");
-    const decoded = raw ? decodeReport(raw) : null;
-    setReport(decoded);
-    setFailed(!decoded);
-  }, []);
+    if (raw) {
+      const decoded = decodeReport(raw);
+      setReport(decoded);
+      setFailed(!decoded);
+      started.current = true;
+      return;
+    }
+    if (accountState.status === "connecting") return;
+    started.current = true;
+    void refreshLive();
+  }, [accountState.status, refreshLive]);
 
-  if (failed) {
-    return (
-      <div className="report-empty">
-        <h2>Отчёт не найден</h2>
-        <p>Ссылка повреждена или обрезана. Попросите ученика создать новую ссылку в профиле.</p>
-        <a className="secondary-button" href={`${base}profile/`}>Открыть профиль</a>
-      </div>
-    );
-  }
-  if (!report) return <div className="report-empty"><p>Загружаем отчёт…</p></div>;
+  useEffect(() => {
+    if (!status) return;
+    const timer = window.setTimeout(() => setStatus(""), 1800);
+    return () => window.clearTimeout(timer);
+  }, [status]);
+
+  const share = async () => {
+    const url = window.location.href;
+    try {
+      if (navigator.share) {
+        await navigator.share({ title: "Отчёт о прогрессе", url });
+        return;
+      }
+      await navigator.clipboard.writeText(url);
+      setStatus("Ссылка скопирована");
+    } catch (error) {
+      if (error instanceof DOMException && error.name === "AbortError") return;
+      try {
+        await navigator.clipboard.writeText(url);
+        setStatus("Ссылка скопирована");
+      } catch {
+        setStatus("Скопируйте ссылку из адресной строки");
+      }
+    }
+  };
+
+  const canRefresh = Boolean(report && report.token && report.token === player.profile.parentReportToken);
 
   return (
     <div className="parent-report">
+      <section className="catalog-intro parent-report-intro">
+        <p className="eyebrow">Для родителей</p>
+        <div className="parent-report-title-row">
+          <h1>Отчёт о прогрессе</h1>
+          {report && (
+            <div className="parent-report-actions">
+              <button
+                className="btn btn-circle btn-outline btn-quiet btn-sm"
+                type="button"
+                aria-label="Поделиться ссылкой"
+                onClick={() => void share()}
+              >
+                <ShareIcon />
+              </button>
+              {canRefresh && (
+                <button className="btn btn-secondary btn-sm" type="button" aria-busy={slow} onClick={() => void refreshLive()}>
+                  Свежие данные
+                </button>
+              )}
+            </div>
+          )}
+        </div>
+        {status && <p className="panel-message" role="status" aria-live="polite">{status}</p>}
+      </section>
+      {slow && <CornerLoader label="Обновляем отчёт" />}
+
+      {failed ? (
+        <div className="report-empty">
+          <h2>Отчёт не найден</h2>
+          <p>Ссылка повреждена или обрезана. Попросите ученика создать новую ссылку в профиле.</p>
+          <a className="secondary-button" href={`${base}profile/`}>Открыть профиль</a>
+        </div>
+      ) : !report ? (
+        <div className="report-empty"><p>Загружаем отчёт…</p></div>
+      ) : (
+        <ReportBody report={report} />
+      )}
+    </div>
+  );
+}
+
+function ReportBody({ report }: { report: ParentReport }) {
+  return (
+    <>
       <section className="report-hero">
         <AvatarRenderer config={report.avatar} size={120} shape="card" label={`Аватар: ${report.name}`} />
         <div>
@@ -130,6 +249,6 @@ export default function ParentReportView({ base }: { base: string }) {
           <p className="panel-text">Пока нет сохранённых ответов по разделам.</p>
         )}
       </section>
-    </div>
+    </>
   );
 }

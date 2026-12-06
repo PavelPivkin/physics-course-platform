@@ -9,10 +9,6 @@ const base = import.meta.env.BASE_URL.replace(/\/?$/, "/");
 <BaseLayout title="Отчёт для родителей — Физика" description="Прогресс ученика в подготовке к ОГЭ по физике: регулярность и освоенные темы.">
   <SiteHeader hideHud />
   <main class="profile-page page-shell">
-    <section class="catalog-intro">
-      <p class="eyebrow">Для родителей</p>
-      <h1>Отчёт о прогрессе</h1>
-    </section>
     <ParentReportView client:only="react" base={base} />
   </main>
 </BaseLayout>

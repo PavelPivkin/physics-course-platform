@@ -426,6 +426,7 @@ test("отчёт кодируется в адрес и декодируется;
   const decoded = decodeReport(encodeReport(report));
   assert.ok(decoded);
   assert.equal(decoded.name, "Анна Ёлкина");
+  assert.equal(decoded.token, state.profile.parentReportToken);
   assert.equal(decoded.currentStreak, 1);
   assert.ok(decoded.full);
   assert.ok(decoded.full.readiness >= 0 && decoded.full.readiness <= 100);

@@ -115,20 +115,21 @@ export function MessengerSettings() {
             </li>
           );
         })}
+        <li className="list-row">
+          <label className="account-toggle list-col-grow">
+            <span className="toggle toggle-primary">
+              <input
+                type="checkbox"
+                checked={me.notifyEnabled}
+                onChange={(event) => void account.updateNotifications(event.target.checked)}
+              />
+            </span>
+            <span>Присылать напоминания о серии, домашних работах и вызовы на дуэль</span>
+          </label>
+        </li>
       </ul>
 
       {state.link && <LinkWaiting />}
-
-      <label className="account-toggle">
-        <span className="toggle toggle-primary">
-          <input
-            type="checkbox"
-            checked={me.notifyEnabled}
-            onChange={(event) => void account.updateNotifications(event.target.checked)}
-          />
-        </span>
-        <span>Присылать напоминания о серии, домашних работах и вызовы на дуэль</span>
-      </label>
     </section>
   );
 }

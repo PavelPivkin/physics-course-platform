@@ -19,6 +19,8 @@ export interface ParentReport {
   v: 1;
   name: string;
   avatar: AvatarConfig;
+  /** Совпадает с `parentReportToken` ученика — на его устройстве можно обновить снимок. */
+  token?: string;
   generatedOn: string;
   currentStreak: number;
   longestStreak: number;
@@ -95,6 +97,7 @@ export function buildReport(
     v: 1,
     name: state.profile.displayName,
     avatar: state.avatar,
+    token: state.profile.parentReportToken,
     generatedOn: now.toISOString().slice(0, 10),
     currentStreak: state.progress.currentStreak,
     longestStreak: state.progress.longestStreak,
@@ -138,6 +141,7 @@ export function decodeReport(value: string): ParentReport | null {
       v: 1,
       name: parsed.name.slice(0, 24),
       avatar: parsed.avatar,
+      token: typeof parsed.token === "string" ? parsed.token.slice(0, 40) : undefined,
       generatedOn: String(parsed.generatedOn ?? ""),
       currentStreak: Number(parsed.currentStreak) || 0,
       longestStreak: Number(parsed.longestStreak) || 0,

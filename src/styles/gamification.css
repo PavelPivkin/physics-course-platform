@@ -300,6 +300,38 @@
 }
 .panel-heading h2 { margin: 0; font-size: clamp(1.3rem, 4vw, 1.8rem); }
 .panel-heading .eyebrow { margin-bottom: 0.4rem; }
+.profile-parent-report .panel-heading .eyebrow {
+  margin-bottom: 0.25rem;
+  font-size: 1.35rem;
+  letter-spacing: 0.08em;
+}
+.profile-parent-report .panel-heading h2 { font-size: 1.15rem; }
+.profile-parent-report .panel-heading h2 a {
+  color: inherit;
+  text-decoration: underline;
+  text-decoration-thickness: 1px;
+  text-underline-offset: 0.18em;
+}
+.profile-parent-report .panel-heading h2 a:hover { color: var(--blue-text); }
+.parent-report-title-row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.55rem 0.75rem;
+}
+.parent-report-title-row h1,
+.parent-report-title-row h2 { margin-bottom: 0; min-width: 0; }
+.parent-report-actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.5rem;
+  flex: none;
+}
+.parent-report-intro { margin-bottom: 1.5rem; }
+.parent-report-intro .parent-report-title-row { align-items: flex-end; }
+.parent-report-intro .parent-report-title-row h1 { margin-bottom: 0; }
+.parent-report-copy { display: grid; gap: 0.55rem; }
 .panel-text { margin: 0; color: var(--muted); line-height: 1.6; }
 .panel-text.small { font-size: 0.85rem; }
 .panel-message { margin: 0; min-height: 1.2rem; color: var(--blue-text); font-size: 0.9rem; }

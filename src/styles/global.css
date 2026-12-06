@@ -39,6 +39,8 @@
   --color-base-content: var(--white);
   --color-primary: var(--orange);
   --color-primary-content: var(--accent-content);
+  --color-secondary: var(--light-blue);
+  --color-secondary-content: var(--accent-content);
   --color-neutral: var(--deep-blue);
   --color-neutral-content: #ffffff;
   --color-success: var(--success);
