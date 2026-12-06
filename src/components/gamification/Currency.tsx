@@ -1,5 +1,5 @@
 import { createElement } from "react";
-import { CURRENCY_ICONS, currencyText, type CurrencyKind } from "../../lib/gamification/currency.ts";
+import { CURRENCY_ICONS, currencyAmount, currencyText, type CurrencyKind } from "../../lib/gamification/currency.ts";
 
 const number = new Intl.NumberFormat("ru-RU");
 
@@ -16,12 +16,13 @@ export function CurrencyIcon({ kind, className = "" }: { kind: CurrencyKind; cla
  * Количество с иконкой вместо слов «люмен» и «лм»: `<Currency kind="lumens" amount={30} />`.
  * Для скринридера и подсказки полный текст («30 люменов»).
  */
-export function Currency({ kind, amount, sign = false }: { kind: CurrencyKind; amount: number; sign?: boolean }) {
-  const text = currencyText(kind, amount, sign);
+export function Currency({ kind, amount, sign = false }: { kind: CurrencyKind; amount: number | null | undefined; sign?: boolean }) {
+  const value = currencyAmount(amount);
+  const text = currencyText(kind, value, sign);
   return (
     <span className={`currency is-${kind}`} title={text}>
       <CurrencyIcon kind={kind} />
-      <b aria-hidden="true">{sign && amount > 0 ? "+" : ""}{number.format(amount)}</b>
+      <b aria-hidden="true">{sign && value > 0 ? "+" : ""}{number.format(value)}</b>
       <span className="sr-only">{text}</span>
     </span>
   );

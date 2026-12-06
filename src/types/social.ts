@@ -41,6 +41,8 @@ export interface Friend {
   displayName: string;
   avatar: Partial<AvatarConfig> | null;
   streak: number;
+  /** Суммарный Импульс за всё время, не за текущую неделю. */
+  totalImpulse: number;
   weeklyImpulse: number;
   doneToday: boolean;
   pairStreak: number;

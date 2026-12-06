@@ -211,7 +211,6 @@
 .ladder li.is-earned em { color: var(--success); }
 .achievement-grid { display: grid; gap: 0.5rem; margin: 0; padding: 0; list-style: none; }
 .achievement-grid li { grid-template-columns: auto minmax(0, 1fr); }
-.social-card h3 { margin: 0.4rem 0 0; font-size: 1.05rem; font-weight: 500; }
 
 @media (min-width: 640px) {
   .battle-options { grid-template-columns: repeat(2, minmax(0, 1fr)); }

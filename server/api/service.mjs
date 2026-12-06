@@ -495,6 +495,7 @@ export async function listFriends(pool, userId, now = new Date()) {
     `SELECT u.id, u.display_name, f.pair_streak, to_char(f.pair_last_on, 'YYYY-MM-DD') AS pair_last_on,
             ps.state->'avatar' AS avatar,
             COALESCE((ps.state->'progress'->>'currentStreak')::int, 0) AS streak,
+            COALESCE((ps.state->'progress'->>'totalImpulse')::int, 0) AS total_impulse,
             COALESCE((ps.state->'progress'->>'weeklyImpulse')::int, 0) AS weekly_impulse,
             (ps.state->'progress'->'daily'->>'date') = $2
               AND COALESCE((ps.state->'progress'->'daily'->>'streakCounted')::boolean, false) AS done_today
@@ -509,7 +510,8 @@ export async function listFriends(pool, userId, now = new Date()) {
     id: row.id,
     displayName: row.display_name,
     avatar: row.avatar,
-    streak: row.streak,
+    streak: Number(row.streak) || 0,
+    totalImpulse: Number(row.total_impulse) || 0,
     weeklyImpulse: row.weekly_impulse,
     doneToday: Boolean(row.done_today),
     pairStreak: row.pair_last_on && row.pair_last_on >= dateKey(new Date(now.getTime() - 86_400_000)) ? row.pair_streak : 0,

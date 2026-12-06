@@ -7,6 +7,39 @@ import { useAccount } from "./useAccount.ts";
 
 const PENDING_INVITE_KEY = "physics-pending-invite";
 
+export type RosterMode = "friends" | "students";
+
+const ROSTER_COPY = {
+  friends: {
+    gate: "Войдите, чтобы дружить",
+    inviteTitle: "Позови друга",
+    inviteLabel: "Пригласить друга",
+    codeField: "Код друга",
+    added: "Друг добавлен.",
+    already: "Вы уже дружите.",
+    addError: "Не удалось добавить друга",
+    listTitle: "Мои друзья",
+    empty: "Пока пусто. Отправьте другу ссылку выше: когда он зайдёт, вы появитесь в списках друг у друга.",
+    dev: "Тестовые друзья",
+    devAdded: (count: number) => `Добавлено тестовых друзей: ${count}`,
+    devExists: "Тестовые друзья уже добавлены.",
+  },
+  students: {
+    gate: "Войдите, чтобы видеть учеников",
+    inviteTitle: "Добавить ученика",
+    inviteLabel: "Добавить ученика",
+    codeField: "Код ученика",
+    added: "Ученик добавлен.",
+    already: "Этот ученик уже в списке.",
+    addError: "Не удалось добавить ученика",
+    listTitle: "Мои ученики",
+    empty: "Пока пусто. Отправьте ученику ссылку выше: когда он зайдёт по ней, он появится в списке.",
+    dev: "Тестовые ученики",
+    devAdded: (count: number) => `Добавлено тестовых учеников: ${count}`,
+    devExists: "Тестовые ученики уже добавлены.",
+  },
+} as const;
+
 /** Код друга из ссылки `?invite=…` запоминаем до входа: после входа он применится сам. */
 function rememberInviteFromUrl() {
   try {
@@ -27,37 +60,54 @@ function takePendingInvite(): string {
   }
 }
 
-function FriendCard({ friend, busy, onChallenge }: { friend: Friend; busy: boolean; onChallenge: (friend: Friend) => void }) {
+function FriendCard({
+  friend,
+  mode,
+  busy,
+  onChallenge,
+}: {
+  friend: Friend;
+  mode: RosterMode;
+  busy: boolean;
+  onChallenge: (friend: Friend) => void;
+}) {
   return (
     <li className="list-row">
       <SocialAvatar avatar={friend.avatar} name={friend.displayName} size={48} />
       <div className="friend-main">
         <strong className="friend-name">{friend.displayName}</strong>
         <p className="friend-meta">
-          <span>Серия: {friend.streak} {plural(friend.streak, "день", "дня", "дней")}</span>
-          <span>За неделю: <Currency kind="impulse" amount={friend.weeklyImpulse} /></span>
+          <Currency kind="streak" amount={friend.streak} />
+          <Currency kind="impulse" amount={friend.totalImpulse} />
         </p>
-        <p className="friend-badges">
-          <span className={`badge badge-sm ${friend.doneToday ? "badge-success" : "badge-ghost"}`}>
-            {friend.doneToday ? "Сегодня занимался(ась)" : "Сегодня ещё нет"}
-          </span>
-          {friend.pairStreak > 0 && (
-            <span className="badge badge-sm badge-primary">
-              Парная серия: {friend.pairStreak} {plural(friend.pairStreak, "день", "дня", "дней")}
-            </span>
-          )}
-        </p>
+        {(friend.doneToday || friend.pairStreak > 0) && (
+          <p className="friend-badges">
+            {friend.doneToday && <span className="badge badge-sm badge-success">Сегодня занимался(ась)</span>}
+            {friend.pairStreak > 0 && (
+              <span className="badge badge-sm badge-primary">
+                Парная серия: {friend.pairStreak} {plural(friend.pairStreak, "день", "дня", "дней")}
+              </span>
+            )}
+          </p>
+        )}
       </div>
       <div className="list-col-grow friend-actions">
-        <button className="btn btn-outline btn-quiet btn-sm" type="button" disabled={busy} onClick={() => onChallenge(friend)}>
-          Вызвать на дуэль
-        </button>
+        {mode === "students" ? (
+          <button className="btn btn-outline btn-quiet btn-sm" type="button">
+            Аналитика
+          </button>
+        ) : (
+          <button className="btn btn-outline btn-quiet btn-sm" type="button" disabled={busy} onClick={() => onChallenge(friend)}>
+            Вызвать на дуэль
+          </button>
+        )}
       </div>
     </li>
   );
 }
 
-function FriendsContent({ base }: { base: string }) {
+function FriendsContent({ base, mode }: { base: string; mode: RosterMode }) {
+  const text = ROSTER_COPY[mode];
   const { account, state } = useAccount();
   const api = account.client!;
   const me = state.me!;
@@ -78,11 +128,11 @@ function FriendsContent({ base }: { base: string }) {
     if (!trimmed) return;
     try {
       const result = await api.acceptInvite(trimmed);
-      report(result.created ? "Друг добавлен." : "Вы уже дружите.");
+      report(result.created ? text.added : text.already);
       setCode("");
       await list.reload();
     } catch (error) {
-      report(error instanceof Error ? error.message : "Не удалось добавить друга", true);
+      report(error instanceof Error ? error.message : text.addError, true);
     }
   };
 
@@ -120,7 +170,7 @@ function FriendsContent({ base }: { base: string }) {
   const befriendDev = async () => {
     try {
       const result = await api.devBefriend();
-      report(result.created ? `Добавлено тестовых друзей: ${result.created}` : "Тестовые друзья уже добавлены.");
+      report(result.created ? text.devAdded(result.created) : text.devExists);
       await list.reload();
     } catch (error) {
       report(error instanceof Error ? error.message : "Не удалось добавить", true);
@@ -137,8 +187,8 @@ function FriendsContent({ base }: { base: string }) {
 
   return (
     <>
-      <section className="social-card" aria-label="Пригласить друга">
-        <h3>Позови друга</h3>
+      <section className="social-card" aria-label={text.inviteLabel}>
+        <h3>{text.inviteTitle}</h3>
         <div className="invite-row">
           <span className="invite-label">Ваш код</span>
           <button className="code-chip" type="button" onClick={() => void copy("code", me.friendCode)}>{me.friendCode}</button>
@@ -161,7 +211,7 @@ function FriendsContent({ base }: { base: string }) {
           }}
         >
           <label className="invite-add-field">
-            <span>Код друга</span>
+            <span>{text.codeField}</span>
             <div className="join w-full">
               <input
                 className="input join-item min-w-0 flex-1"
@@ -180,12 +230,12 @@ function FriendsContent({ base }: { base: string }) {
         {problem && <div className="alert alert-error" role="alert"><span>{problem}</span></div>}
       </section>
 
-      <section className="social-card" aria-label="Мои друзья">
+      <section className="social-card" aria-label={text.listTitle}>
         <div className="social-card-head">
-          <h3>Мои друзья</h3>
+          <h3>{text.listTitle}</h3>
           {state.dev && (
             <button className="btn btn-outline btn-quiet btn-sm" type="button" onClick={() => void befriendDev()} title="Режим разработки: тестовые друзья-боты">
-              Тестовые друзья
+              {text.dev}
             </button>
           )}
         </div>
@@ -196,12 +246,12 @@ function FriendsContent({ base }: { base: string }) {
         )}
         {list.error && <div className="alert alert-error" role="alert"><span>{list.error}</span></div>}
         {!list.loading && !friends.length && !list.error && (
-          <p className="social-empty">Пока пусто. Отправьте другу ссылку выше: когда он зайдёт, вы появитесь в списках друг у друга.</p>
+          <p className="social-empty">{text.empty}</p>
         )}
         {friends.length > 0 && (
           <ul className="list friend-list">
             {friends.map((friend) => (
-              <FriendCard key={friend.id} friend={friend} busy={busyId === friend.id} onChallenge={challenge} />
+              <FriendCard key={friend.id} friend={friend} mode={mode} busy={busyId === friend.id} onChallenge={challenge} />
             ))}
           </ul>
         )}
@@ -210,11 +260,11 @@ function FriendsContent({ base }: { base: string }) {
   );
 }
 
-export default function FriendsPage({ base }: { base: string }) {
+export default function FriendsPage({ base, mode = "friends" }: { base: string; mode?: RosterMode }) {
   useEffect(rememberInviteFromUrl, []);
   return (
-    <AuthGate title="Войдите, чтобы дружить">
-      <FriendsContent base={base} />
+    <AuthGate title={ROSTER_COPY[mode].gate}>
+      <FriendsContent base={base} mode={mode} />
     </AuthGate>
   );
 }

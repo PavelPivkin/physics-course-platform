@@ -42,10 +42,17 @@ export function pluralRu(count: number, one: string, few: string, many: string):
   return many;
 }
 
+/** Пустое или нечисловое значение считаем нулём, чтобы в интерфейсе не появлялось «не число». */
+export function currencyAmount(amount: number | null | undefined): number {
+  const value = Number(amount);
+  return Number.isFinite(value) ? value : 0;
+}
+
 /** Текст для скринридеров и подсказок: «30 люменов», «+10 импульса». */
-export function currencyText(kind: CurrencyKind, amount: number, sign = false): string {
+export function currencyText(kind: CurrencyKind, amount: number | null | undefined, sign = false): string {
+  const value = currencyAmount(amount);
   const [one, few, many] = WORDS[kind];
-  return `${sign && amount > 0 ? "+" : ""}${amount} ${pluralRu(amount, one, few, many)}`;
+  return `${sign && value > 0 ? "+" : ""}${value} ${pluralRu(value, one, few, many)}`;
 }
 
 const SVG_NS = "http://www.w3.org/2000/svg";

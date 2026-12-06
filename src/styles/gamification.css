@@ -601,7 +601,6 @@ body.sheet-open { overflow: hidden; }
 
 @media (max-width: 474px) {
   /* По AGENTS.md на узких экранах убираем боковые отступы у контейнеров и возвращаем воздух внутри блоков. */
-  .profile-page.page-shell, .intensive-page.page-shell { padding-inline: 0; }
   .profile-logout { padding-inline: 1rem; }
   .profile-card, .profile-panel, .report-empty, .daily-card { border-right: 0; border-left: 0; }
   .daily-section.page-shell { padding-inline: 0; }
@@ -616,6 +615,11 @@ body.sheet-open { overflow: hidden; }
   .item-grid { grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 0.4rem; }
   .sheet-links { grid-template-columns: 1fr; }
   .reward-toasts { right: 0.5rem; left: 0.5rem; align-items: stretch; max-width: none; }
+}
+
+@media (max-width: 768px) {
+  /* По AGENTS.md на узких экранах убираем боковые отступы у контейнеров и возвращаем воздух внутри блоков. */
+  .profile-page.page-shell, .intensive-page.page-shell { padding-inline: 0; }
 }
 
 @media (prefers-reduced-motion: reduce) {
@@ -756,6 +760,17 @@ html[data-profile-audience="teacher"] .profile-tabs .tab[data-audience="student"
 .group-tabs .tab-content .social-card {
   border: 0;
 }
+/* Заголовки секций во вкладках — как «Мессенджеры»: голубые, 1.35rem, без жирного. */
+.profile-tabs .tab-content :is(h2, h3):not(.duel-verdict, .quiz-prompt),
+.group-tabs .tab-content :is(h2, h3):not(.duel-verdict, .quiz-prompt),
+.profile-tabs .tab-content .group-archive summary {
+  margin: 0;
+  color: var(--blue-text);
+  font-size: 1.35rem;
+  font-weight: 300;
+  
+
+}
 .social-card, .social-gate { display: grid; gap: 0.9rem; min-width: 0; padding: clamp(1rem, 3vw, 1.6rem); border: 1px solid var(--line); background: var(--panel-soft); }
 .social-card h2, .social-gate h2 { margin: 0; font-size: clamp(1.3rem, 4.5vw, 1.8rem); overflow-wrap: anywhere; }
 .social-card h3 {
@@ -819,9 +834,6 @@ html[data-profile-audience="teacher"] .profile-tabs .tab[data-audience="student"
 .league-score { color: var(--gold); font-weight: 400; font-variant-numeric: tabular-nums; }
 
 @media (max-width: 640px) {
-  .friend-list > .list-row { grid-template-columns: auto minmax(0, 1fr); }
-  .friend-list .friend-actions { grid-column: 1 / -1; justify-content: stretch; }
-  .friend-list .friend-actions .btn { flex: 1; }
   .duel-row { grid-template-columns: 1fr; }
 }
 
@@ -848,7 +860,8 @@ html[data-profile-audience="teacher"] .profile-tabs .tab[data-audience="student"
 .group-archive[open] summary { margin-bottom: 0.6rem; }
 .group-back { justify-self: start; }
 .group-head { display: grid; gap: 0.5rem; }
-.group-head h2 { margin: 0; font-size: clamp(1.5rem, 5.5vw, 2.3rem); overflow-wrap: anywhere; }
+.profile-tabs .tab-content .group-head h2,
+.group-head h2 { margin: 0; color: inherit; font-size: clamp(1.5rem, 5.5vw, 2.3rem); font-weight: 300; overflow-wrap: anywhere; }
 .group-panel { min-width: 0; }
 .group-empty { display: grid; justify-items: start; gap: 0.8rem; }
 .member-card { grid-template-columns: auto minmax(0, 1fr); }

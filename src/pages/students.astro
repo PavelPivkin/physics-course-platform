@@ -1,0 +1,17 @@
+---
+import BaseLayout from "../layouts/BaseLayout.astro";
+import SiteHeader from "../components/SiteHeader.astro";
+import ProfileShell from "../components/gamification/ProfileShell.astro";
+import ProfileSkeleton from "../components/gamification/ProfileSkeleton.astro";
+import FriendsPage from "../components/gamification/FriendsPage.tsx";
+const base = import.meta.env.BASE_URL.replace(/\/?$/, "/");
+---
+
+<BaseLayout title="Ученики — список и приглашения" description="Ученики преподавателя: приглашение по коду и список с переходом к аналитике.">
+  <SiteHeader active="profile" />
+  <ProfileShell active="students">
+    <FriendsPage client:only="react" base={base} mode="students">
+      <ProfileSkeleton slot="fallback" />
+    </FriendsPage>
+  </ProfileShell>
+</BaseLayout>

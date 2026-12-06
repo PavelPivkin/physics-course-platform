@@ -124,7 +124,7 @@ export default function ProfileStudio({ base }: { base: string }) {
               </p>
               <ul className="list">
                 <li className="list-row">
-                  <a className="btn btn-secondary btn-sm self-center" href={reportPageHref}>Отчёт о прогрессе</a>
+                  <a className="btn btn-outline btn-sm self-center" href={reportPageHref}>Отчёт о прогрессе</a>
                   <div className="list-col-grow messenger-actions">
                     <button
                       className="btn btn-circle btn-outline btn-quiet btn-sm"

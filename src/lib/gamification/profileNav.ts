@@ -1,7 +1,7 @@
 import { PREVIEW_ROLE_STORAGE_KEY, readPreviewRole, type PreviewRoleStorage } from "../dev/previewRole.ts";
 import { STORAGE_KEY } from "./store.ts";
 
-export type ProfileSection = "profile" | "groups" | "friends" | "duels" | "battle" | "league";
+export type ProfileSection = "profile" | "groups" | "students" | "friends" | "duels" | "battle" | "league";
 export type ProfileAudience = "student" | "teacher";
 export type TabAudience = "both" | ProfileAudience;
 
@@ -12,11 +12,12 @@ export interface ProfileTab {
   audience: TabAudience;
 }
 
-/** Подменю профиля: у ученика нет «Групп», у преподавателя нет игровых вкладок. */
+/** Подменю профиля: у ученика нет «Групп» и «Учеников», у преподавателя нет игровых вкладок и «Друзей». */
 export const PROFILE_TABS: readonly ProfileTab[] = [
   { id: "profile", label: "Профиль", path: "profile/", audience: "both" },
   { id: "groups", label: "Группы", path: "groups/", audience: "teacher" },
-  { id: "friends", label: "Друзья", path: "friends/", audience: "both" },
+  { id: "students", label: "Ученики", path: "students/", audience: "teacher" },
+  { id: "friends", label: "Друзья", path: "friends/", audience: "student" },
   { id: "duels", label: "Дуэли", path: "duels/", audience: "student" },
   { id: "battle", label: "Борьба умов", path: "battle/", audience: "student" },
   { id: "league", label: "Лига", path: "league/", audience: "student" },

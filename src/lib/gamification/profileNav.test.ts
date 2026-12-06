@@ -22,8 +22,9 @@ class Memory {
   }
 }
 
-test("преподаватель видит профиль, группы и друзей, ученик — игры вместо групп", () => {
-  assert.deepEqual(tabsForAudience("teacher").map((tab) => tab.id), ["profile", "groups", "friends"]);
+test("преподаватель видит профиль, группы и учеников, ученик — друзей и игры", () => {
+  assert.deepEqual(tabsForAudience("teacher").map((tab) => tab.id), ["profile", "groups", "students"]);
+  assert.deepEqual(tabsForAudience("teacher").map((tab) => tab.label), ["Профиль", "Группы", "Ученики"]);
   assert.deepEqual(tabsForAudience("student").map((tab) => tab.id), ["profile", "friends", "duels", "battle", "league"]);
 });
 
