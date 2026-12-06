@@ -206,13 +206,8 @@ function BattleContent({ base }: { base: string }) {
 
 export default function BattleHub({ base }: { base: string }) {
   return (
-    <>
-      <header className="social-head">
-        <h1>Борьба умов</h1>
-      </header>
-      <AuthGate title="Войдите, чтобы играть в «Борьбу умов»">
-        <BattleContent base={base} />
-      </AuthGate>
-    </>
+    <AuthGate title="Войдите, чтобы играть в «Борьбу умов»">
+      <BattleContent base={base} />
+    </AuthGate>
   );
 }

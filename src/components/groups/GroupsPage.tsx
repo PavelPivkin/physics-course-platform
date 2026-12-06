@@ -206,13 +206,8 @@ function GroupsContent({ base }: { base: string }) {
 
 export default function GroupsPage({ base }: { base: string }) {
   return (
-    <>
-      <header className="social-head">
-        <h1>Группы</h1>
-      </header>
-      <AuthGate title="Войдите, чтобы пользоваться группами">
-        <GroupsContent base={base} />
-      </AuthGate>
-    </>
+    <AuthGate title="Войдите, чтобы пользоваться группами">
+      <GroupsContent base={base} />
+    </AuthGate>
   );
 }

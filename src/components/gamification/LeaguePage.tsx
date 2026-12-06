@@ -74,13 +74,8 @@ function LeagueContent() {
 
 export default function LeaguePage() {
   return (
-    <>
-      <header className="social-head">
-        <h1>Лига</h1>
-      </header>
-      <AuthGate title="Войдите, чтобы попасть в лигу">
-        <LeagueContent />
-      </AuthGate>
-    </>
+    <AuthGate title="Войдите, чтобы попасть в лигу">
+      <LeagueContent />
+    </AuthGate>
   );
 }

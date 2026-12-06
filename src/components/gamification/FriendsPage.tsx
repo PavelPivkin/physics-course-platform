@@ -29,8 +29,8 @@ function takePendingInvite(): string {
 
 function FriendCard({ friend, busy, onChallenge }: { friend: Friend; busy: boolean; onChallenge: (friend: Friend) => void }) {
   return (
-    <li className="friend-card">
-      <SocialAvatar avatar={friend.avatar} name={friend.displayName} size={56} />
+    <li className="list-row">
+      <SocialAvatar avatar={friend.avatar} name={friend.displayName} size={48} />
       <div className="friend-main">
         <strong className="friend-name">{friend.displayName}</strong>
         <p className="friend-meta">
@@ -38,11 +38,21 @@ function FriendCard({ friend, busy, onChallenge }: { friend: Friend; busy: boole
           <span>За неделю: <Currency kind="impulse" amount={friend.weeklyImpulse} /></span>
         </p>
         <p className="friend-badges">
-          <span className={`social-chip${friend.doneToday ? " is-good" : ""}`}>{friend.doneToday ? "Сегодня занимался(ась)" : "Сегодня ещё нет"}</span>
-          {friend.pairStreak > 0 && <span className="social-chip is-pair">Парная серия: {friend.pairStreak} {plural(friend.pairStreak, "день", "дня", "дней")}</span>}
+          <span className={`badge badge-sm ${friend.doneToday ? "badge-success" : "badge-ghost"}`}>
+            {friend.doneToday ? "Сегодня занимался(ась)" : "Сегодня ещё нет"}
+          </span>
+          {friend.pairStreak > 0 && (
+            <span className="badge badge-sm badge-primary">
+              Парная серия: {friend.pairStreak} {plural(friend.pairStreak, "день", "дня", "дней")}
+            </span>
+          )}
         </p>
       </div>
-      <button className="secondary-button" type="button" disabled={busy} onClick={() => onChallenge(friend)}>Вызвать на дуэль</button>
+      <div className="list-col-grow friend-actions">
+        <button className="btn btn-outline btn-quiet btn-sm" type="button" disabled={busy} onClick={() => onChallenge(friend)}>
+          Вызвать на дуэль
+        </button>
+      </div>
     </li>
   );
 }
@@ -118,9 +128,9 @@ function FriendsContent({ base }: { base: string }) {
   };
 
   const links = [
-    { key: "site", label: "Ссылка на сайт", value: me.invite.site },
-    { key: "max", label: "Ссылка в MAX", value: me.invite.max },
-    { key: "telegram", label: "Ссылка в Telegram", value: me.invite.telegram },
+    { key: "site", label: "Инвайт", value: me.invite.site },
+    { key: "max", label: "Позвать в MAX", value: me.invite.max },
+    { key: "telegram", label: "Позвать в Telegram", value: me.invite.telegram },
   ].filter((item): item is { key: string; label: string; value: string } => Boolean(item.value));
 
   const friends = list.data ?? [];
@@ -128,8 +138,7 @@ function FriendsContent({ base }: { base: string }) {
   return (
     <>
       <section className="social-card" aria-label="Пригласить друга">
-        <h2>Позови друга</h2>
-        <p className="social-lead">Друзья дают парную серию, дуэли и напоминания в боте. Поделитесь ссылкой или кодом: друг нажмёт на неё, войдёт через бота, и вы окажетесь в друзьях.</p>
+        <h3>Позови друга</h3>
         <div className="invite-row">
           <span className="invite-label">Ваш код</span>
           <button className="code-chip" type="button" onClick={() => void copy("code", me.friendCode)}>{me.friendCode}</button>
@@ -138,7 +147,7 @@ function FriendsContent({ base }: { base: string }) {
         {links.length > 0 && (
           <div className="invite-links">
             {links.map((link) => (
-              <button key={link.key} className="secondary-button" type="button" onClick={() => void copy(link.key, link.value)}>
+              <button key={link.key} className="btn btn-outline btn-quiet btn-sm" type="button" onClick={() => void copy(link.key, link.value)}>
                 {copied === link.key ? "Скопировано" : link.label}
               </button>
             ))}
@@ -151,32 +160,46 @@ function FriendsContent({ base }: { base: string }) {
             void accept(code);
           }}
         >
-          <label>
+          <label className="invite-add-field">
             <span>Код друга</span>
-            <input value={code} onChange={(event) => setCode(event.target.value)} maxLength={20} autoComplete="off" spellCheck={false} placeholder="Например, AB12CD" />
+            <div className="join w-full">
+              <input
+                className="input join-item min-w-0 flex-1"
+                value={code}
+                onChange={(event) => setCode(event.target.value)}
+                maxLength={20}
+                autoComplete="off"
+                spellCheck={false}
+                placeholder="Например, AB12CD"
+              />
+              <button className="btn btn-primary join-item" type="submit" disabled={code.trim().length < 4}>Добавить</button>
+            </div>
           </label>
-          <button className="primary-button" type="submit" disabled={code.trim().length < 4}>Добавить</button>
         </form>
-        {notice && <p className="social-notice" role="status">{notice}</p>}
-        {problem && <p className="room-error" role="alert">{problem}</p>}
+        {notice && <div className="alert alert-success" role="status"><span>{notice}</span></div>}
+        {problem && <div className="alert alert-error" role="alert"><span>{problem}</span></div>}
       </section>
 
       <section className="social-card" aria-label="Мои друзья">
         <div className="social-card-head">
-          <h2>Мои друзья</h2>
+          <h3>Мои друзья</h3>
           {state.dev && (
-            <button className="secondary-button" type="button" onClick={() => void befriendDev()} title="Режим разработки: тестовые друзья-боты">
+            <button className="btn btn-outline btn-quiet btn-sm" type="button" onClick={() => void befriendDev()} title="Режим разработки: тестовые друзья-боты">
               Тестовые друзья
             </button>
           )}
         </div>
-        {list.loading && <p className="social-empty" role="status">Загружаем…</p>}
-        {list.error && <p className="room-error" role="alert">{list.error}</p>}
+        {list.loading && friends.length === 0 && (
+          <p className="social-empty" role="status">
+            <span className="loading loading-spinner loading-sm" /> Загружаем…
+          </p>
+        )}
+        {list.error && <div className="alert alert-error" role="alert"><span>{list.error}</span></div>}
         {!list.loading && !friends.length && !list.error && (
           <p className="social-empty">Пока пусто. Отправьте другу ссылку выше: когда он зайдёт, вы появитесь в списках друг у друга.</p>
         )}
         {friends.length > 0 && (
-          <ul className="friend-list">
+          <ul className="list friend-list">
             {friends.map((friend) => (
               <FriendCard key={friend.id} friend={friend} busy={busyId === friend.id} onChallenge={challenge} />
             ))}
@@ -190,13 +213,8 @@ function FriendsContent({ base }: { base: string }) {
 export default function FriendsPage({ base }: { base: string }) {
   useEffect(rememberInviteFromUrl, []);
   return (
-    <>
-      <header className="social-head">
-        <h1>Друзья</h1>
-      </header>
-      <AuthGate title="Войдите, чтобы дружить">
-        <FriendsContent base={base} />
-      </AuthGate>
-    </>
+    <AuthGate title="Войдите, чтобы дружить">
+      <FriendsContent base={base} />
+    </AuthGate>
   );
 }

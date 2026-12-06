@@ -758,12 +758,18 @@ html[data-profile-audience="teacher"] .profile-tabs .tab[data-audience="student"
 }
 .social-card, .social-gate { display: grid; gap: 0.9rem; min-width: 0; padding: clamp(1rem, 3vw, 1.6rem); border: 1px solid var(--line); background: var(--panel-soft); }
 .social-card h2, .social-gate h2 { margin: 0; font-size: clamp(1.3rem, 4.5vw, 1.8rem); overflow-wrap: anywhere; }
+.social-card h3 {
+  margin: 0;
+  color: var(--blue-text);
+  font-size: 1.35rem;
+}
 .social-card p, .social-gate p { margin: 0; }
 .social-card-head { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 0.6rem; }
 .social-lead { color: var(--muted); line-height: 1.55; }
 .social-hint { color: var(--muted); font-size: 0.8rem; line-height: 1.45; }
 .social-hint a { color: var(--white); text-underline-offset: 0.2em; }
 .social-empty { color: var(--muted); line-height: 1.5; }
+.social-empty:has(.loading) { display: inline-flex; align-items: center; gap: 0.5rem; }
 .social-notice { color: var(--success); font-size: 0.9rem; }
 .social-chip { display: inline-flex; align-items: center; min-height: 1.5rem; padding: 0.1rem 0.6rem; border: 1px solid var(--fine-line); border-radius: 999px; color: var(--muted); font-size: 0.75rem; line-height: 1.2; }
 .social-chip.is-good, .social-chip.is-me { border-color: var(--success); color: var(--success); }
@@ -775,22 +781,21 @@ html[data-profile-audience="teacher"] .profile-tabs .tab[data-audience="student"
 .invite-label { color: var(--muted); font-size: 0.75rem; letter-spacing: 0.14em; text-transform: uppercase; }
 .invite-copied { color: var(--success); font-size: 0.85rem; }
 .invite-links { display: flex; flex-wrap: wrap; gap: 0.6rem; }
-.invite-links .secondary-button { flex: 1 1 11rem; min-height: 2.8rem; }
 .invite-add { display: flex; flex-wrap: wrap; align-items: end; gap: 0.6rem; }
-.invite-add label { display: grid; flex: 1 1 12rem; gap: 0.3rem; }
-.invite-add label span { color: var(--muted); font-size: 0.72rem; letter-spacing: 0.14em; text-transform: uppercase; }
-.invite-add input { width: 100%; min-height: 3rem; padding: 0.5rem 0.8rem; border: 1px solid var(--line); border-radius: 0.25rem; background: var(--navy); color: var(--white); font-size: 1rem; }
+.invite-add label, .invite-add-field { display: grid; flex: 1 1 12rem; gap: 0.3rem; }
+.invite-add label span, .invite-add-field span { color: var(--muted); font-size: 0.72rem; letter-spacing: 0.14em; text-transform: uppercase; }
+.invite-add input:not(.input) { width: 100%; min-height: 3rem; padding: 0.5rem 0.8rem; border: 1px solid var(--line); border-radius: 0.25rem; background: var(--navy); color: var(--white); font-size: 1rem; }
 .invite-add .primary-button { min-height: 3rem; }
+.invite-add-field .join { width: 100%; }
 
-.friend-list, .duel-list { display: grid; gap: 0.6rem; margin: 0; padding: 0; list-style: none; }
-.friend-card, .duel-row { display: grid; align-items: center; gap: 0.8rem; padding: 0.7rem 0.8rem; border: 1px solid var(--fine-line); background: var(--navy); }
-.friend-card { grid-template-columns: auto minmax(0, 1fr) auto; }
-.friend-card svg { border-radius: 50%; }
-.duel-row { grid-template-columns: minmax(0, 1fr) auto; }
+.friend-list { margin: 0; padding: 0; }
+.duel-list { display: grid; gap: 0.6rem; margin: 0; padding: 0; list-style: none; }
+.duel-row { display: grid; align-items: center; gap: 0.8rem; padding: 0.7rem 0.8rem; border: 1px solid var(--fine-line); background: var(--navy); grid-template-columns: minmax(0, 1fr) auto; }
 .friend-main, .duel-main { display: grid; gap: 0.25rem; min-width: 0; }
 .friend-name { overflow-wrap: anywhere; }
 .friend-meta, .friend-badges { display: flex; flex-wrap: wrap; gap: 0.3rem 0.8rem; margin: 0; color: var(--muted); font-size: 0.82rem; line-height: 1.4; }
-.friend-card .secondary-button, .duel-row .primary-button { min-height: 2.75rem; padding-inline: 1rem; font-size: 0.85rem; }
+.friend-actions { display: flex; align-items: center; justify-content: flex-end; }
+.duel-row .primary-button { min-height: 2.75rem; padding-inline: 1rem; font-size: 0.85rem; }
 
 .duel-play { gap: 1rem; }
 .duel-verdict { font-size: clamp(1.6rem, 6vw, 2.4rem) !important; }
@@ -814,8 +819,9 @@ html[data-profile-audience="teacher"] .profile-tabs .tab[data-audience="student"
 .league-score { color: var(--gold); font-weight: 400; font-variant-numeric: tabular-nums; }
 
 @media (max-width: 640px) {
-  .friend-card { grid-template-columns: auto minmax(0, 1fr); }
-  .friend-card .secondary-button { grid-column: 1 / -1; }
+  .friend-list > .list-row { grid-template-columns: auto minmax(0, 1fr); }
+  .friend-list .friend-actions { grid-column: 1 / -1; justify-content: stretch; }
+  .friend-list .friend-actions .btn { flex: 1; }
   .duel-row { grid-template-columns: 1fr; }
 }
 

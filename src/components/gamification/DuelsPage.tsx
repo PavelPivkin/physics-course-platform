@@ -257,13 +257,8 @@ function DuelsContent({ base }: { base: string }) {
 
 export default function DuelsPage({ base }: { base: string }) {
   return (
-    <>
-      <header className="social-head">
-        <h1>Дуэли</h1>
-      </header>
-      <AuthGate title="Войдите, чтобы играть дуэли">
-        <DuelsContent base={base} />
-      </AuthGate>
-    </>
+    <AuthGate title="Войдите, чтобы играть дуэли">
+      <DuelsContent base={base} />
+    </AuthGate>
   );
 }
