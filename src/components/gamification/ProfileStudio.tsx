@@ -113,44 +113,35 @@ export default function ProfileStudio({ base }: { base: string }) {
           </label>
           <ProfileStats progress={progress} streak={streak} now={now} />
           <AccountPanel />
+          {audience === "student" && (
+            <section className="parent-report-settings" aria-label="Отчёт для родителей">
+              <h3>Для родителей</h3>
+              <p className="profile-note">
+                Родители увидят отметку, стабильность решений и регулярность занятий.
+                {parentFull
+                  ? " В расширенной версии — ориентировочная готовность и рекомендации."
+                  : " Готовность и рекомендации открываются в расширенном отчёте по подписке."}
+              </p>
+              <ul className="list">
+                <li className="list-row">
+                  <a className="btn btn-secondary btn-sm self-center" href={reportPageHref}>Отчёт о прогрессе</a>
+                  <div className="list-col-grow messenger-actions">
+                    <button
+                      className="btn btn-circle btn-outline btn-quiet btn-sm"
+                      type="button"
+                      onClick={() => void copyReport()}
+                      aria-label={copied ? "Ссылка скопирована" : "Скопировать ссылку на отчёт"}
+                    >
+                      {copied ? <CheckIcon /> : <ClipboardIcon />}
+                    </button>
+                  </div>
+                </li>
+              </ul>
+              {message && <p className="panel-message" role="status" aria-live="polite">{message}</p>}
+            </section>
+          )}
         </div>
       </section>
-
-      {audience === "student" && (
-        <section className="profile-panel profile-parent-report" aria-label="Отчёт для родителей">
-          <header className="panel-heading">
-            <p className="eyebrow">Для родителей</p>
-            <div className="parent-report-title-row">
-              <h2>
-                <a href={reportPageHref}>Отчёт о прогрессе</a>
-              </h2>
-              <button
-                className="btn btn-circle btn-outline btn-quiet btn-sm"
-                type="button"
-                onClick={() => void copyReport()}
-                aria-label={copied ? "Ссылка скопирована" : "Скопировать ссылку на отчёт"}
-              >
-                {copied ? <CheckIcon /> : <ClipboardIcon />}
-              </button>
-            </div>
-          </header>
-          <div className="parent-report-copy">
-            <p className="panel-text">Информация о том:</p>
-            <ul className="report-list">
-              <li>на какую отметку выходит ученик</li>
-              <li>насколько стабильно решает</li>
-              <li>как регулярно занимается</li>
-            </ul>
-            <p className="panel-text">
-              {parentFull
-                ? "В расширенной версии — ориентировочная готовность и рекомендации."
-                : "Готовность и рекомендации открываются в расширенном отчёте по подписке."}
-            </p>
-          </div>
-          <p className="panel-text small">В скопированной ссылке весь отчёт: он хранится только у тех, кому вы её отправите. На странице отчёта можно поделиться и обновить данные.</p>
-          {message && <p className="panel-message" role="status" aria-live="polite">{message}</p>}
-        </section>
-      )}
 
       {entitlementConfig.intensiveOpenBeta && accountState.status !== "online" && (
         <section className="profile-panel dev-panel" aria-label="Режим тестирования">
