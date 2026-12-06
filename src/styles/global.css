@@ -1,6 +1,8 @@
 @import "tailwindcss";
+/* DaisyUI грузим не целиком: в интерфейсе нужны кнопки/join (фильтр досок) и вкладки профиля. */
 @plugin "daisyui" {
   themes: false;
+  include: properties, button, join, tab;
 }
 
 @font-face {
@@ -40,6 +42,11 @@
   --radius-box: 0.25rem;
   --radius-field: 0.25rem;
   --radius-selector: 0.25rem;
+  --size-selector: 0.25rem;
+  --size-field: 0.25rem;
+  --border: 1px;
+  --depth: 1;
+  --noise: 0;
 }
 
 [data-theme="physics-light"] {
@@ -64,18 +71,28 @@
 * { box-sizing: border-box; }
 
 html {
+  height: 100%;
   scroll-behavior: smooth;
   background: var(--navy);
 }
 
 body {
+  display: flex;
+  flex-direction: column;
   margin: 0;
   min-width: 320px;
+  min-height: 100%;
+  min-height: 100dvh;
   background: var(--navy);
   color: var(--white);
   font-family: "Rubik", system-ui, sans-serif;
   font-weight: 300;
   -webkit-font-smoothing: antialiased;
+}
+
+body > main {
+  flex: 1 1 auto;
+  width: 100%;
 }
 
 button, input { font: inherit; }

@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { Fragment, useState } from "react";
 import type { Group } from "../../types/social.ts";
 import { groupKindLabel } from "../../lib/groups/groupUtils.ts";
 import { plural, useLoad } from "../gamification/socialShared.tsx";
@@ -101,27 +101,35 @@ export default function GroupScreen({ id, base, onBack, onChanged }: { id: strin
       {loaded.error && <p className="room-error" role="alert">{loaded.error}</p>}
       {isTeacher ? (
         <>
-          <div className="profile-tabs group-tabs" role="tablist" aria-label="Разделы группы">
+          <div className="tabs tabs-lift group-tabs">
             {TABS.map((item) => (
-              <button key={item.id} type="button" role="tab" id={`group-tab-${item.id}`} aria-selected={tab === item.id} aria-controls="group-panel" className={tab === item.id ? "is-active" : ""} onClick={() => setTab(item.id)}>
-                {item.label}
-              </button>
+              <Fragment key={item.id}>
+                <input
+                  type="radio"
+                  name="group-section"
+                  className="tab"
+                  aria-label={item.label}
+                  autoComplete="off"
+                  checked={tab === item.id}
+                  onChange={() => setTab(item.id)}
+                />
+                <div className="tab-content bg-base-100 border-base-300 p-6 group-panel">
+                  {tab === "students" && item.id === "students" && (
+                    <GroupRoster
+                      group={group}
+                      onOpenSettings={() => setTab("settings")}
+                      onOpenProgress={(userId) => { setProgressUserId(userId); setTab("progress"); }}
+                    />
+                  )}
+                  {tab === "progress" && item.id === "progress" && (
+                    <GroupProgress groupId={group.id} base={base} selectedUserId={progressUserId} onSelectUser={setProgressUserId} />
+                  )}
+                  {tab === "homework" && item.id === "homework" && <GroupHomework group={group} base={base} />}
+                  {tab === "boards" && item.id === "boards" && <GroupBoards group={group} base={base} />}
+                  {tab === "settings" && item.id === "settings" && <GroupSettings group={group} base={base} onChanged={reload} />}
+                </div>
+              </Fragment>
             ))}
-          </div>
-          <div id="group-panel" role="tabpanel" aria-labelledby={`group-tab-${tab}`} className="group-panel">
-            {tab === "students" && (
-              <GroupRoster
-                group={group}
-                onOpenSettings={() => setTab("settings")}
-                onOpenProgress={(userId) => { setProgressUserId(userId); setTab("progress"); }}
-              />
-            )}
-            {tab === "progress" && (
-              <GroupProgress groupId={group.id} base={base} selectedUserId={progressUserId} onSelectUser={setProgressUserId} />
-            )}
-            {tab === "homework" && <GroupHomework group={group} base={base} />}
-            {tab === "boards" && <GroupBoards group={group} base={base} />}
-            {tab === "settings" && <GroupSettings group={group} base={base} onChanged={reload} />}
           </div>
         </>
       ) : (

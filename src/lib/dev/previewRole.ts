@@ -8,12 +8,10 @@
  *
  * Как включить: открыть любую страницу с `?mode=teacher` или `?mode=student`.
  * Значение пишется в localStorage и живёт на следующих страницах уже без параметра.
- * Выключить: `?mode=off` или кнопка на жёлтой плашке.
+ * Выключить: `?mode=off`.
  *
  * Вместе с этим файлом убрать:
  * - обёртку `withPreviewRole` в `src/lib/gamification/account.ts`;
- * - вызовы в `src/lib/gamification/bridge.ts`;
- * - стили `.preview-role-banner` в `src/styles/gamification.css`;
  * - `src/lib/dev/previewRole.test.ts` и хвост `src/lib/dev/*.test.ts` в `package.json`.
  */
 
@@ -112,49 +110,4 @@ export function withPreviewRole(api: ApiClient): ApiClient {
     updateGroup: (id, patch) => api.updateGroup(id, patch).then((group) => applyPreviewGroup(group, currentPreviewRole())),
     joinInvite: (token) => api.joinInvite(token).then((group) => applyPreviewGroup(group, currentPreviewRole())),
   };
-}
-
-const BANNER_LABEL: Record<PreviewRole, string> = {
-  teacher: "преподавателя",
-  student: "ученика",
-};
-
-/** Жёлтая плашка сверху: напоминает, что режим временный, и даёт переключить роль. */
-export function mountPreviewRoleBanner(): void {
-  if (typeof document === "undefined") return;
-  const role = currentPreviewRole();
-  const existing = document.querySelector<HTMLElement>("[data-preview-role-banner]");
-  if (!role) {
-    existing?.remove();
-    return;
-  }
-  if (existing) return;
-
-  const banner = document.createElement("div");
-  banner.className = "preview-role-banner";
-  banner.dataset.previewRoleBanner = role;
-  banner.setAttribute("role", "note");
-
-  const text = document.createElement("p");
-  text.textContent = `Временно: страницы как у ${BANNER_LABEL[role]}. Перед выкладкой в прод этот переключатель нужно убрать.`;
-
-  const actions = document.createElement("div");
-  const other: PreviewRole = role === "teacher" ? "student" : "teacher";
-  const switchButton = document.createElement("button");
-  switchButton.type = "button";
-  switchButton.textContent = other === "teacher" ? "Как преподаватель" : "Как ученик";
-  switchButton.addEventListener("click", () => {
-    storePreviewRole(other, browserStorage());
-    window.location.reload();
-  });
-  const offButton = document.createElement("button");
-  offButton.type = "button";
-  offButton.textContent = "Выключить";
-  offButton.addEventListener("click", () => {
-    storePreviewRole("off", browserStorage());
-    window.location.reload();
-  });
-  actions.append(switchButton, offButton);
-  banner.append(text, actions);
-  document.body.prepend(banner);
 }

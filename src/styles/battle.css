@@ -224,8 +224,6 @@
 }
 
 @media (max-width: 474px) {
-  .profile-tabs { flex-wrap: wrap; }
-  .profile-tabs a { flex: 1 1 28%; }
   .battle-stage-head, .battle-stage-body, .battle-stage-foot, .battle-qhead, .battle-qbody, .battle-qfoot, .reward-body, .reward-foot { padding-inline: 0.75rem; }
 }
 

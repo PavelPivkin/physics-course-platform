@@ -2,6 +2,7 @@
 import BaseLayout from "../../layouts/BaseLayout.astro";
 import SiteHeader from "../../components/SiteHeader.astro";
 import AvatarStudio from "../../components/gamification/AvatarStudio.tsx";
+import ProfileSkeleton from "../../components/gamification/ProfileSkeleton.astro";
 
 const base = import.meta.env.BASE_URL.replace(/\/?$/, "/");
 ---
@@ -10,7 +11,7 @@ const base = import.meta.env.BASE_URL.replace(/\/?$/, "/");
   <SiteHeader active="profile" />
   <main class="profile-page avatar-page page-shell">
     <AvatarStudio client:only="react" base={base}>
-      <div slot="fallback" class="profile-skeleton" aria-hidden="true"></div>
+      <ProfileSkeleton slot="fallback" />
     </AvatarStudio>
   </main>
 </BaseLayout>

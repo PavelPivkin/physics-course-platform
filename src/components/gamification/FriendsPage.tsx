@@ -2,7 +2,7 @@ import { useEffect, useState } from "react";
 import type { Friend } from "../../types/social.ts";
 import { AuthGate } from "./AccountPanel.tsx";
 import { Currency } from "./Currency.tsx";
-import { plural, SocialAvatar, ProfileTabs, useLoad } from "./socialShared.tsx";
+import { plural, SocialAvatar, useLoad } from "./socialShared.tsx";
 import { useAccount } from "./useAccount.ts";
 
 const PENDING_INVITE_KEY = "physics-pending-invite";
@@ -190,14 +190,13 @@ function FriendsContent({ base }: { base: string }) {
 export default function FriendsPage({ base }: { base: string }) {
   useEffect(rememberInviteFromUrl, []);
   return (
-    <div className="social-page">
-      <ProfileTabs base={base} active="friends" />
+    <>
       <header className="social-head">
         <h1>Друзья</h1>
       </header>
       <AuthGate title="Войдите, чтобы дружить">
         <FriendsContent base={base} />
       </AuthGate>
-    </div>
+    </>
   );
 }

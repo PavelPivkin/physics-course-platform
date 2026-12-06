@@ -7,7 +7,7 @@ import { AchievementIcon } from "./AchievementIcon.tsx";
 import { AuthGate } from "./AccountPanel.tsx";
 import { hoursLeft, REASON_TEXT } from "./BattleScreens.tsx";
 import { RankBadge } from "./RankBadge.tsx";
-import { ProfileTabs, SocialAvatar, plural, useLoad } from "./socialShared.tsx";
+import { SocialAvatar, plural, useLoad } from "./socialShared.tsx";
 import { useAccount } from "./useAccount.ts";
 import { usePlayer } from "./usePlayer.ts";
 
@@ -206,14 +206,13 @@ function BattleContent({ base }: { base: string }) {
 
 export default function BattleHub({ base }: { base: string }) {
   return (
-    <div className="social-page">
-      <ProfileTabs base={base} active="battle" />
+    <>
       <header className="social-head">
         <h1>Борьба умов</h1>
       </header>
       <AuthGate title="Войдите, чтобы играть в «Борьбу умов»">
         <BattleContent base={base} />
       </AuthGate>
-    </div>
+    </>
   );
 }

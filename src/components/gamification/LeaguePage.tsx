@@ -1,7 +1,7 @@
 import type { League, LeagueStanding } from "../../types/social.ts";
 import { AuthGate } from "./AccountPanel.tsx";
 import { Currency } from "./Currency.tsx";
-import { plural, SocialAvatar, ProfileTabs, useLoad } from "./socialShared.tsx";
+import { plural, SocialAvatar, useLoad } from "./socialShared.tsx";
 import { useAccount } from "./useAccount.ts";
 
 /** Зона вылета включается, только когда в группе достаточно людей (правило сервера). */
@@ -72,16 +72,15 @@ function LeagueContent() {
   );
 }
 
-export default function LeaguePage({ base }: { base: string }) {
+export default function LeaguePage() {
   return (
-    <div className="social-page">
-      <ProfileTabs base={base} active="league" />
+    <>
       <header className="social-head">
         <h1>Лига</h1>
       </header>
       <AuthGate title="Войдите, чтобы попасть в лигу">
         <LeagueContent />
       </AuthGate>
-    </div>
+    </>
   );
 }

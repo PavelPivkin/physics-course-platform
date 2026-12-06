@@ -2,7 +2,7 @@ import { useCallback, useEffect, useState } from "react";
 import type { Group, GroupKind } from "../../types/social.ts";
 import { groupKindLabel, lastActiveLabel, parseInviteToken } from "../../lib/groups/groupUtils.ts";
 import { AuthGate } from "../gamification/AccountPanel.tsx";
-import { plural, ProfileTabs, useLoad } from "../gamification/socialShared.tsx";
+import { plural, useLoad } from "../gamification/socialShared.tsx";
 import { useAccount } from "../gamification/useAccount.ts";
 import GroupScreen from "./GroupScreen.tsx";
 import { KindSwitch } from "./GroupSettings.tsx";
@@ -206,14 +206,13 @@ function GroupsContent({ base }: { base: string }) {
 
 export default function GroupsPage({ base }: { base: string }) {
   return (
-    <div className="social-page">
-      <ProfileTabs base={base} active="groups" />
+    <>
       <header className="social-head">
         <h1>Группы</h1>
       </header>
       <AuthGate title="Войдите, чтобы пользоваться группами">
         <GroupsContent base={base} />
       </AuthGate>
-    </div>
+    </>
   );
 }

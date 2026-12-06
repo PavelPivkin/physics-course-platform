@@ -1,15 +1,17 @@
 ---
 import BaseLayout from "../layouts/BaseLayout.astro";
 import SiteHeader from "../components/SiteHeader.astro";
+import ProfileShell from "../components/gamification/ProfileShell.astro";
+import ProfileSkeleton from "../components/gamification/ProfileSkeleton.astro";
 import JoinPage from "../components/groups/JoinPage.tsx";
 const base = import.meta.env.BASE_URL.replace(/\/?$/, "/");
 ---
 
 <BaseLayout title="Вступление в группу" description="Приглашение в учебную группу преподавателя.">
   <SiteHeader active="profile" />
-  <main class="social-main page-shell">
+  <ProfileShell active="groups">
     <JoinPage client:only="react" base={base}>
-      <div slot="fallback" class="profile-skeleton" aria-hidden="true"></div>
+      <ProfileSkeleton slot="fallback" />
     </JoinPage>
-  </main>
+  </ProfileShell>
 </BaseLayout>

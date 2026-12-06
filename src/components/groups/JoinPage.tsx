@@ -1,7 +1,7 @@
 import { useState } from "react";
 import { groupKindLabel } from "../../lib/groups/groupUtils.ts";
 import { AuthGate } from "../gamification/AccountPanel.tsx";
-import { ProfileTabs, useLoad } from "../gamification/socialShared.tsx";
+import { useLoad } from "../gamification/socialShared.tsx";
 import { useAccount } from "../gamification/useAccount.ts";
 
 function JoinContent({ base }: { base: string }) {
@@ -67,14 +67,13 @@ function JoinContent({ base }: { base: string }) {
 
 export default function JoinPage({ base }: { base: string }) {
   return (
-    <div className="social-page">
-      <ProfileTabs base={base} active="groups" />
+    <>
       <header className="social-head">
         <h1>Вступление в группу</h1>
       </header>
       <AuthGate title="Войдите, чтобы вступить в группу" guestText="Вход нужен, чтобы преподаватель увидел вас в составе группы. Пароль не нужен: войдите через бота, прогресс с этого устройства сохранится. Эта страница останется открытой.">
         <JoinContent base={base} />
       </AuthGate>
-    </div>
+    </>
   );
 }

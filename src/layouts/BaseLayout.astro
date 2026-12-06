@@ -21,7 +21,7 @@ const appleTouchIconPath = `${publicBase}/icons/apple-touch-icon.png`;
 ---
 
 <!doctype html>
-<html lang="ru" data-theme="physics-dark">
+<html lang="ru" data-theme="physics-dark" data-profile-audience="student">
   <head>
     <meta charset="UTF-8" />
     <meta
@@ -45,6 +45,18 @@ const appleTouchIconPath = `${publicBase}/icons/apple-touch-icon.png`;
             document.documentElement.dataset.theme = "physics-light";
           }
         } catch {}
+        try {
+          const preview = localStorage.getItem("physics-preview-role:v1");
+          if (preview === "teacher" || preview === "student") {
+            document.documentElement.dataset.profileAudience = preview;
+            return;
+          }
+          const raw = localStorage.getItem("physics-player:v1");
+          const role = raw ? JSON.parse(raw)?.profile?.role : "";
+          document.documentElement.dataset.profileAudience = role === "teacher" || role === "admin" ? "teacher" : "student";
+        } catch {
+          document.documentElement.dataset.profileAudience = "student";
+        }
       })();
     </script>
     <link rel="icon" href={faviconPath} type="image/svg+xml" />

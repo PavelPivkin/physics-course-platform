@@ -2,7 +2,7 @@ import { useEffect, useRef, useState } from "react";
 import type { Duel, DuelAnswer, DuelQuestion, DuelResult } from "../../types/social.ts";
 import { AuthGate } from "./AccountPanel.tsx";
 import { Currency } from "./Currency.tsx";
-import { ProfileTabs, useLoad } from "./socialShared.tsx";
+import { useLoad } from "./socialShared.tsx";
 import { useAccount } from "./useAccount.ts";
 
 const LETTERS = ["А", "Б", "В", "Г", "Д"];
@@ -257,14 +257,13 @@ function DuelsContent({ base }: { base: string }) {
 
 export default function DuelsPage({ base }: { base: string }) {
   return (
-    <div className="social-page">
-      <ProfileTabs base={base} active="duels" />
+    <>
       <header className="social-head">
         <h1>Дуэли</h1>
       </header>
       <AuthGate title="Войдите, чтобы играть дуэли">
         <DuelsContent base={base} />
       </AuthGate>
-    </div>
+    </>
   );
 }

@@ -1,31 +1,25 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import { defaultAvatar } from "../../data/avatarCatalog.ts";
+import { readPreviewRole } from "../../lib/dev/previewRole.ts";
 import { pluralRu } from "../../lib/gamification/currency.ts";
+import { applyProfileAudience, resolveProfileAudience } from "../../lib/gamification/profileNav.ts";
 import type { AvatarConfig } from "../../types/gamification.ts";
 import { AvatarRenderer } from "./AvatarRenderer.tsx";
+import { useAccount } from "./useAccount.ts";
+import { usePlayer } from "./usePlayer.ts";
 
-export type ProfileSection = "profile" | "groups" | "friends" | "duels" | "battle" | "league";
+export type { ProfileAudience, ProfileSection } from "../../lib/gamification/profileNav.ts";
 
-const TABS: Array<{ id: ProfileSection; label: string; path: string }> = [
-  { id: "profile", label: "Профиль", path: "profile/" },
-  { id: "groups", label: "Группы", path: "groups/" },
-  { id: "friends", label: "Друзья", path: "friends/" },
-  { id: "duels", label: "Дуэли", path: "duels/" },
-  { id: "battle", label: "Борьба умов", path: "battle/" },
-  { id: "league", label: "Лига", path: "league/" },
-];
-
-/** Подменю раздела «Профиль»: сам профиль, группы, друзья, дуэли, Борьба умов и лига. */
-export function ProfileTabs({ base, active }: { base: string; active: ProfileSection }) {
-  return (
-    <nav className="profile-tabs" aria-label="Раздел профиля">
-      {TABS.map((tab) => (
-        <a key={tab.id} href={`${base}${tab.path}`} className={tab.id === active ? "is-active" : ""} aria-current={tab.id === active ? "page" : undefined}>
-          {tab.label}
-        </a>
-      ))}
-    </nav>
-  );
+/** Чья навигация профиля: предпросмотр роли, затем сервер, затем локальный профиль. */
+export function useProfileAudience() {
+  const player = usePlayer();
+  const { state } = useAccount();
+  const preview = typeof window === "undefined" ? null : readPreviewRole(window.localStorage);
+  const audience = resolveProfileAudience({ preview, meRole: state.me?.role, playerRole: player.profile.role });
+  useEffect(() => {
+    applyProfileAudience(audience);
+  }, [audience]);
+  return audience;
 }
 
 export function SocialAvatar({ avatar, name, size = 48 }: { avatar: Partial<AvatarConfig> | null | undefined; name: string; size?: number }) {

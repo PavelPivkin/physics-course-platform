@@ -1,15 +1,17 @@
 ---
 import BaseLayout from "../layouts/BaseLayout.astro";
 import SiteHeader from "../components/SiteHeader.astro";
+import ProfileShell from "../components/gamification/ProfileShell.astro";
+import ProfileSkeleton from "../components/gamification/ProfileSkeleton.astro";
 import DuelsPage from "../components/gamification/DuelsPage.tsx";
 const base = import.meta.env.BASE_URL.replace(/\/?$/, "/");
 ---
 
 <BaseLayout title="Дуэли — пять вопросов с другом" description="Дуэли по физике: одни и те же вопросы вам и другу, побеждает точнее и быстрее.">
   <SiteHeader active="profile" />
-  <main class="social-main page-shell">
+  <ProfileShell active="duels">
     <DuelsPage client:only="react" base={base}>
-      <div slot="fallback" class="profile-skeleton" aria-hidden="true"></div>
+      <ProfileSkeleton slot="fallback" />
     </DuelsPage>
-  </main>
+  </ProfileShell>
 </BaseLayout>

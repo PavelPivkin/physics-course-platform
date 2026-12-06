@@ -1,0 +1,16 @@
+---
+import ProfileNav from "./ProfileNav.astro";
+import type { ProfileSection } from "../../lib/gamification/profileNav.ts";
+
+interface Props {
+  active: ProfileSection;
+}
+
+const { active } = Astro.props;
+---
+
+<main class="profile-page page-shell">
+  <ProfileNav active={active}>
+    <slot />
+  </ProfileNav>
+</main>

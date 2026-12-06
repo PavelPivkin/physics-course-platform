@@ -97,9 +97,41 @@
 .meter { height: 0.5rem; overflow: hidden; border-radius: 999px; background: var(--fine-line); }
 .meter > i { display: block; height: 100%; border-radius: inherit; background: linear-gradient(90deg, var(--light-blue), var(--orange)); transition: width 400ms ease; }
 
-.profile-page { padding-bottom: 5rem; }
-.profile-studio, .parent-report { display: grid; gap: 1.25rem; margin-top: 1.25rem; }
-.profile-skeleton { min-height: 28rem; margin-top: 1.25rem; border: 1px solid var(--fine-line); background: var(--panel-soft); }
+.profile-page { display: grid; align-content: start; gap: 1.25rem; padding-top: 1.25rem; padding-bottom: 5rem; }
+.page-shell astro-island { display: block; width: 100%; min-width: 0; }
+.profile-tabs .tab-content astro-island {
+  display: grid;
+  gap: 1.25rem;
+  width: 100%;
+  min-width: 0;
+  min-height: 14rem;
+}
+.parent-report { display: grid; gap: 1.25rem; }
+.profile-skeleton {
+  display: grid;
+  align-content: start;
+  gap: 1rem;
+  width: 100%;
+  opacity: 0;
+  pointer-events: none;
+  animation: profile-skeleton-show 0.2s ease 0.3s forwards;
+}
+.profile-skeleton-line, .profile-skeleton-card {
+  border: 1px solid var(--fine-line);
+  background: linear-gradient(90deg, var(--panel-soft) 25%, color-mix(in srgb, var(--white) 10%, var(--panel-soft)) 50%, var(--panel-soft) 75%);
+  background-size: 200% 100%;
+  animation: profile-skeleton-shift 1.3s ease-in-out 0.3s infinite;
+}
+.profile-skeleton-line { width: min(16rem, 55%); min-height: 2.4rem; }
+.profile-skeleton-card { min-height: 11rem; }
+.profile-skeleton-card.is-short { min-height: 7rem; }
+@keyframes profile-skeleton-show {
+  to { opacity: 1; }
+}
+@keyframes profile-skeleton-shift {
+  from { background-position: 100% 0; }
+  to { background-position: -100% 0; }
+}
 .daily-skeleton { max-width: 880px; min-height: 14rem; margin-inline: auto; border: 1px solid var(--fine-line); background: var(--panel-soft); }
 .player-hud-skeleton { width: 7.5rem; height: 2.3rem; padding: 0; }
 
@@ -230,36 +262,6 @@
 .mode-switch { display: flex; flex-wrap: wrap; gap: 0.4rem; }
 .mode-switch button { min-height: 2.6rem; padding: 0.4rem 0.9rem; border: 1px solid var(--line); border-radius: 999px; background: transparent; color: var(--muted); cursor: pointer; font-size: 0.85rem; }
 .mode-switch button.is-active { border-color: var(--light-blue); background: var(--deep-blue); color: #fff; }
-
-/* ВРЕМЕННО: плашка ?mode=teacher|student. Удалить вместе с src/lib/dev/previewRole.ts перед продом. */
-.preview-role-banner {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  gap: 0.45rem 0.75rem;
-  box-sizing: border-box;
-  width: 100%;
-  max-width: 100%;
-  margin: 0;
-  padding: 0.55rem 0.8rem;
-  padding-top: calc(0.55rem + env(safe-area-inset-top, 0px));
-  background: var(--gold);
-  color: #1a1408;
-  font-size: 0.82rem;
-  line-height: 1.35;
-}
-.preview-role-banner p { flex: 1 1 16rem; margin: 0; overflow-wrap: anywhere; }
-.preview-role-banner div { display: flex; flex-wrap: wrap; gap: 0.4rem; }
-.preview-role-banner button {
-  min-height: 2.4rem;
-  padding: 0.3rem 0.75rem;
-  border: 1px solid #1a1408;
-  border-radius: 999px;
-  background: transparent;
-  color: #1a1408;
-  cursor: pointer;
-  font-size: 0.8rem;
-}
 
 /* ---------- Отчёт для родителей ---------- */
 .report-empty { display: grid; justify-items: start; gap: 1rem; margin-top: 2rem; padding: clamp(1rem, 3vw, 2rem); border: 1px solid var(--line); background: var(--panel-soft); }
@@ -479,8 +481,7 @@ body.sheet-open { overflow: hidden; }
 @media (max-width: 474px) {
   /* По AGENTS.md на узких экранах убираем боковые отступы у контейнеров и возвращаем воздух внутри блоков. */
   .profile-page.page-shell, .intensive-page.page-shell { padding-inline: 0; }
-  .profile-studio > .profile-tabs { padding-inline: 0.5rem; }
-  .profile-logout { padding-inline: 1rem; }
+  .profile-logout, .profile-quiet-links { padding-inline: 1rem; }
   .profile-card, .profile-panel, .report-empty, .daily-card { border-right: 0; border-left: 0; }
   .daily-section.page-shell { padding-inline: 0; }
   .intensive-map { padding-inline: 0; }
@@ -498,6 +499,8 @@ body.sheet-open { overflow: hidden; }
 
 @media (prefers-reduced-motion: reduce) {
   .hud-streak.is-at_risk, .map-node.is-available .map-node-icon, .reward-toast, .node-sheet { animation: none !important; }
+  .profile-skeleton { animation: none; opacity: 1; }
+  .profile-skeleton-line, .profile-skeleton-card { animation: none; }
 }
 
 /* ---------- Живая комната (квиз) ---------- */
@@ -594,13 +597,35 @@ body.sheet-open { overflow: hidden; }
 .code-chip { display: inline-flex; align-items: center; min-height: 2.75rem; padding: 0.2rem 0.8rem; border: 1px dashed var(--light-blue); border-radius: 0.25rem; background: var(--navy); color: var(--white); cursor: pointer; font-family: inherit; font-size: 1.1rem; letter-spacing: 0.18em; }
 .code-chip:hover { border-style: solid; }
 
-.social-main { padding-block: clamp(1.5rem, 4vw, 3rem) 5rem; }
-.social-page { display: grid; gap: 1.2rem; max-width: 820px; margin-inline: auto; }
+.social-main { display: grid; align-content: start; padding-block: clamp(1.5rem, 4vw, 3rem) 5rem; }
+.social-page { display: grid; gap: 1.2rem; }
 .social-head h1 { margin: 0; font-size: clamp(2rem, 7vw, 3.2rem); }
-.profile-tabs { display: flex; gap: 0.4rem; }
-.profile-tabs a { flex: 1 1 0; display: grid; place-items: center; min-width: 0; min-height: 2.9rem; padding: 0.3rem 0.4rem; border: 1px solid var(--line); color: var(--muted); font-size: 0.88rem; text-decoration: none; }
-.profile-tabs a:hover { color: var(--white); border-color: var(--light-blue); }
-.profile-tabs a.is-active { border-color: var(--orange-text); color: var(--white); background: var(--panel-soft); }
+.profile-tabs, .group-tabs {
+  width: 100%;
+  --tab-bg: var(--panel);
+}
+.profile-tabs .tab, .group-tabs .tab { --tab-bg: var(--panel); }
+.profile-tabs .tab[data-audience="teacher"] { display: none; }
+html[data-profile-audience="teacher"] .profile-tabs .tab[data-audience="teacher"] { display: inline-flex; }
+html[data-profile-audience="teacher"] .profile-tabs .tab[data-audience="student"] { display: none; }
+.profile-tabs > .tab-content, .group-tabs > .tab-content {
+  height: auto;
+  min-width: 0;
+  background: var(--panel);
+}
+.profile-tabs > .tab.tab-active + .tab-content,
+.profile-tabs > .tab[aria-current="page"] + .tab-content,
+.group-tabs > .tab:checked + .tab-content {
+  display: grid;
+  gap: 1.25rem;
+}
+.profile-tabs .tab-content .profile-card,
+.profile-tabs .tab-content .profile-panel,
+.profile-tabs .tab-content .social-card,
+.profile-tabs .tab-content .social-gate,
+.group-tabs .tab-content .social-card {
+  border: 0;
+}
 .social-card, .social-gate { display: grid; gap: 0.9rem; min-width: 0; padding: clamp(1rem, 3vw, 1.6rem); border: 1px solid var(--line); background: var(--panel-soft); }
 .social-card h2, .social-gate h2 { margin: 0; font-size: clamp(1.3rem, 4.5vw, 1.8rem); overflow-wrap: anywhere; }
 .social-card p, .social-gate p { margin: 0; }
@@ -666,12 +691,14 @@ body.sheet-open { overflow: hidden; }
 @media (max-width: 474px) {
   .social-main.page-shell { padding-inline: 0; }
   .social-head { padding-inline: 1rem; }
-  .profile-tabs { padding-inline: 0.5rem; }
-  .social-card, .social-gate { border-right: 0; border-left: 0; }
+  .profile-tabs .tab-content .profile-card,
+  .profile-tabs .tab-content .profile-panel,
+  .profile-tabs .tab-content .social-card,
+  .profile-tabs .tab-content .social-gate,
+  .group-tabs .tab-content .social-card {
+    padding: 0;
+  }
   .league-row { grid-template-columns: 1.4rem 36px minmax(0, 1fr) 1rem auto; gap: 0.5rem; padding-inline: 0.5rem; }
-  /* Пять вкладок профиля должны помещаться в 320 px. */
-  .profile-tabs { gap: 0.25rem; }
-  .profile-tabs a { padding-inline: 0.15rem; font-size: 0.78rem; }
 }
 
 /* ---------- Учебные группы ---------- */
@@ -684,10 +711,7 @@ body.sheet-open { overflow: hidden; }
 .group-back { justify-self: start; }
 .group-head { display: grid; gap: 0.5rem; }
 .group-head h2 { margin: 0; font-size: clamp(1.5rem, 5.5vw, 2.3rem); overflow-wrap: anywhere; }
-.group-tabs button { flex: 1 1 0; min-width: 0; min-height: 2.9rem; padding: 0.3rem 0.4rem; border: 1px solid var(--line); background: transparent; color: var(--muted); font: inherit; font-size: 0.88rem; cursor: pointer; }
-.group-tabs button:hover { color: var(--white); border-color: var(--light-blue); }
-.group-tabs button.is-active { border-color: var(--orange-text); color: var(--white); background: var(--panel-soft); }
-.group-panel { display: grid; gap: 1.2rem; min-width: 0; }
+.group-panel { min-width: 0; }
 .group-empty { display: grid; justify-items: start; gap: 0.8rem; }
 .member-card { grid-template-columns: auto minmax(0, 1fr); }
 .member-card > .member-actions, .member-card > .member-edit, .member-card > .member-problem { grid-column: 1 / -1; }
@@ -769,9 +793,6 @@ button.homework-cell:hover, .homework-cell.is-selected { color: var(--white); }
 @media (max-width: 640px) {
   .homework-item-row { grid-template-columns: 1fr; }
 }
-@media (max-width: 474px) {
-  .group-tabs button { font-size: 0.78rem; padding-inline: 0.2rem; }
-}
 
 /* ---------- Мессенджеры: привязка и выбор канала уведомлений ---------- */
 .messenger-settings { display: grid; gap: 0.8rem; padding-top: 0.8rem; border-top: 1px solid var(--fine-line); }
@@ -796,6 +817,19 @@ button.homework-cell:hover, .homework-cell.is-selected { color: var(--white); }
 }
 
 /* ---------- Профиль: тулбар и выход ---------- */
+.profile-quiet-links {
+  margin: 0;
+  padding-inline: 0.15rem;
+  color: var(--muted);
+  font-size: 0.85rem;
+  line-height: 1.5;
+}
+.profile-quiet-links a {
+  color: var(--muted);
+  text-decoration: underline;
+  text-underline-offset: 0.18em;
+}
+.profile-quiet-links a:hover { color: var(--white); }
 .profile-logout { display: flex; justify-content: center; padding-top: 0.5rem; }
 .profile-logout .link-button { color: var(--muted); }
 

@@ -8,7 +8,7 @@ import ProfileGroupsCard from "../groups/ProfileGroupsCard.tsx";
 import { AccountPanel, LogoutLink } from "./AccountPanel.tsx";
 import { AvatarRenderer } from "./AvatarRenderer.tsx";
 import { FlameIcon, ImpulseIcon, LumenIcon } from "./PlayerHud.tsx";
-import { ProfileTabs } from "./socialShared.tsx";
+import { useProfileAudience } from "./socialShared.tsx";
 import { useAccount } from "./useAccount.ts";
 import { usePlayer, usePlayerStore } from "./usePlayer.ts";
 
@@ -62,11 +62,10 @@ export default function ProfileStudio({ base }: { base: string }) {
   };
 
   const mode = devModeOf(profile);
+  const audience = useProfileAudience();
 
   return (
-    <div className="profile-studio">
-      <ProfileTabs base={base} active="profile" />
-
+    <>
       <section className="profile-card" aria-label="Профиль">
         <div className="profile-visual">
           <a className="profile-avatar" href={avatarHref} aria-label="Изменить образ">
@@ -108,6 +107,17 @@ export default function ProfileStudio({ base }: { base: string }) {
       </section>
 
       <ProfileGroupsCard base={base} />
+
+      {audience === "teacher" && (
+        <p className="profile-quiet-links">
+          Игры, которые видят ученики:{" "}
+          <a href={`${base}duels/`}>Дуэли</a>
+          <span aria-hidden="true"> · </span>
+          <a href={`${base}battle/`}>Борьба умов</a>
+          <span aria-hidden="true"> · </span>
+          <a href={`${base}league/`}>Лига</a>
+        </p>
+      )}
 
       <section className="profile-panel" aria-label="Отчёт для родителей">
         <header className="panel-heading">
@@ -158,6 +168,6 @@ export default function ProfileStudio({ base }: { base: string }) {
       )}
 
       <LogoutLink />
-    </div>
+    </>
   );
 }

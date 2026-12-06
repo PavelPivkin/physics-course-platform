@@ -1,15 +1,16 @@
 ---
 import BaseLayout from "../layouts/BaseLayout.astro";
 import SiteHeader from "../components/SiteHeader.astro";
+import ProfileShell from "../components/gamification/ProfileShell.astro";
+import ProfileSkeleton from "../components/gamification/ProfileSkeleton.astro";
 import LeaguePage from "../components/gamification/LeaguePage.tsx";
-const base = import.meta.env.BASE_URL.replace(/\/?$/, "/");
 ---
 
 <BaseLayout title="Лига — недельное соревнование" description="Недельная лига: соревнуйтесь по Импульсу в группе из 30 игроков и поднимайтесь выше.">
   <SiteHeader active="profile" />
-  <main class="social-main page-shell">
-    <LeaguePage client:only="react" base={base}>
-      <div slot="fallback" class="profile-skeleton" aria-hidden="true"></div>
+  <ProfileShell active="league">
+    <LeaguePage client:only="react">
+      <ProfileSkeleton slot="fallback" />
     </LeaguePage>
-  </main>
+  </ProfileShell>
 </BaseLayout>

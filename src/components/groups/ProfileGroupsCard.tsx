@@ -2,7 +2,7 @@ import type { Group } from "../../types/social.ts";
 import { plural, useLoad } from "../gamification/socialShared.tsx";
 import { useAccount } from "../gamification/useAccount.ts";
 
-/** Короткий вход в группы на странице профиля: сам кабинет живёт на вкладке «Группы». */
+/** Короткий вход в группы на странице профиля: кабинет преподавателя — на вкладке «Группы», ученик попадает сюда по ссылке. */
 function Content({ base }: { base: string }) {
   const { account, state } = useAccount();
   const list = useLoad(() => account.client!.groups().then((result) => result.groups));
