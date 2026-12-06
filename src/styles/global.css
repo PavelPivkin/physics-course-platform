@@ -1,8 +1,8 @@
 @import "tailwindcss";
-/* DaisyUI грузим не целиком: в интерфейсе нужны кнопки/join (фильтр досок) и вкладки профиля. */
+/* DaisyUI грузим не целиком: кнопки/join (фильтр досок), вкладки профиля, статистика и подсказки. */
 @plugin "daisyui" {
   themes: false;
-  include: properties, button, join, tab;
+  include: properties, button, join, tab, stat, tooltip;
 }
 
 @font-face {
@@ -39,6 +39,8 @@
   --color-base-content: var(--white);
   --color-primary: var(--orange);
   --color-primary-content: var(--accent-content);
+  --color-neutral: var(--deep-blue);
+  --color-neutral-content: #ffffff;
   --radius-box: 0.25rem;
   --radius-field: 0.25rem;
   --radius-selector: 0.25rem;

@@ -1,5 +1,5 @@
 import { useState } from "react";
-import { avatarItemById, STREAK_FREEZE_MAX } from "../../data/avatarCatalog.ts";
+import { avatarItemById } from "../../data/avatarCatalog.ts";
 import { devModeOf, streakStatus, type DevMode } from "../../lib/gamification/economy.ts";
 import { hasFeatureAccess, resolveEntitlementConfig } from "../../lib/gamification/entitlements.ts";
 import { computeNodeStatuses } from "../../lib/gamification/graph.ts";
@@ -7,12 +7,10 @@ import { buildReport, encodeReport } from "../../lib/gamification/report.ts";
 import ProfileGroupsCard from "../groups/ProfileGroupsCard.tsx";
 import { AccountPanel, LogoutLink } from "./AccountPanel.tsx";
 import { AvatarRenderer } from "./AvatarRenderer.tsx";
-import { FlameIcon, ImpulseIcon, LumenIcon } from "./PlayerHud.tsx";
+import ProfileStats from "./ProfileStats.tsx";
 import { useProfileAudience } from "./socialShared.tsx";
 import { useAccount } from "./useAccount.ts";
 import { usePlayer, usePlayerStore } from "./usePlayer.ts";
-
-const number = new Intl.NumberFormat("ru-RU");
 
 const modeLabels: Array<{ mode: DevMode; label: string }> = [
   { mode: "guest", label: "Гость" },
@@ -94,14 +92,7 @@ export default function ProfileStudio({ base }: { base: string }) {
               }}
             />
           </label>
-          <dl className="profile-stats">
-            <div className={`is-${streak.state}`}><dt><FlameIcon /> Серия</dt><dd>{streak.current} дн.</dd></div>
-            <div><dt>Рекорд серии</dt><dd>{progress.longestStreak} дн.</dd></div>
-            <div><dt><ImpulseIcon /> Импульс</dt><dd>{number.format(progress.totalImpulse)}</dd></div>
-            <div><dt>За неделю</dt><dd>{number.format(progress.weeklyImpulse)}</dd></div>
-            <div><dt><LumenIcon /> Люмены</dt><dd>{number.format(progress.lumens)}</dd></div>
-            <div><dt>Заморозки</dt><dd>{progress.streakFreezes} / {STREAK_FREEZE_MAX}</dd></div>
-          </dl>
+          <ProfileStats progress={progress} streak={streak} />
           <AccountPanel />
         </div>
       </section>

@@ -183,6 +183,101 @@
 .profile-stats dt { display: flex; align-items: center; gap: 0.3rem; color: var(--muted); font-size: 0.72rem; }
 .profile-stats dd { margin: 0.25rem 0 0; font-size: 1.25rem; font-variant-numeric: tabular-nums; }
 .profile-stats .is-safe dt, .profile-stats .is-at_risk dt { color: var(--flame); }
+
+.stats.profile-stats {
+  display: grid;
+  position: relative;
+  z-index: 2;
+  width: 100%;
+  overflow: visible;
+  gap: 0;
+  background: var(--navy);
+  border: 1px solid var(--fine-line);
+}
+.stats.profile-stats > .stat {
+  display: inline-grid;
+  min-width: 0;
+  width: 100%;
+  padding: 0.7rem 0.75rem;
+  border-block: 0;
+  border-inline-start: 0;
+  background: transparent;
+  color: inherit;
+  font: inherit;
+  text-align: start;
+  cursor: help;
+}
+.stats.profile-stats > .stat:focus-visible {
+  outline: 2px solid var(--orange);
+  outline-offset: -2px;
+}
+.stats.profile-stats > .stat:focus-visible > .tooltip-content,
+.stats.profile-stats > .stat:focus-visible::after {
+  opacity: 1;
+  --tt-pos: 0rem;
+}
+.stats.profile-stats .stat-figure {
+  color: var(--muted);
+}
+.stats.profile-stats .stat-figure .currency-icon { width: 1.35rem; height: 1.35rem; }
+.stats.profile-stats .stat-title {
+  display: flex;
+  align-items: center;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  color: var(--muted);
+  font-size: 0.72rem;
+  text-decoration: underline dotted color-mix(in srgb, currentColor 55%, transparent);
+  text-underline-offset: 0.2em;
+}
+.stats.profile-stats .stat-value {
+  min-width: 0;
+  overflow: hidden;
+  font-size: clamp(1.05rem, 3.2vw, 1.35rem);
+  font-weight: 400;
+  font-variant-numeric: tabular-nums;
+  text-overflow: ellipsis;
+}
+.stats.profile-stats .is-safe .stat-figure,
+.stats.profile-stats .is-safe .stat-title,
+.stats.profile-stats .is-at_risk .stat-figure,
+.stats.profile-stats .is-at_risk .stat-title { color: var(--flame); }
+.stats.profile-stats .is-impulse .stat-figure { color: var(--impulse); }
+.stats.profile-stats .is-lumens .stat-figure { color: var(--lumen); }
+.stats.profile-stats .tooltip {
+  --tt-bg: color-mix(in srgb, var(--navy) 92%, var(--white));
+}
+.stats.profile-stats .tooltip-content {
+  z-index: 6;
+  max-width: min(16.5rem, calc(100vw - 1.5rem));
+  padding: 0.85rem 0.95rem;
+  border: 1px solid var(--line);
+  color: var(--white);
+  font-weight: 300;
+  font-size: 0.84rem;
+  text-align: start;
+  white-space: normal;
+  line-height: 1.35;
+  box-shadow: 0 12px 28px rgb(0 0 0 / 22%);
+}
+.profile-stat-tip { display: grid; gap: 0.7rem; }
+.profile-stat-tip-row { display: grid; gap: 0.18rem; }
+.profile-stat-tip-row:first-child {
+  padding-bottom: 0.65rem;
+  border-bottom: 1px solid var(--fine-line);
+}
+.profile-stat-tip-label {
+  color: var(--muted);
+  font-size: 0.66rem;
+  letter-spacing: 0.12em;
+  text-transform: uppercase;
+}
+.profile-stat-tip-text { color: var(--white); }
+.profile-stat-tip-row:first-child .profile-stat-tip-text {
+  font-size: 1.05rem;
+  font-variant-numeric: tabular-nums;
+}
 .profile-note { margin: 0; color: var(--muted); font-size: 0.88rem; line-height: 1.55; }
 .profile-login { display: flex; flex-wrap: wrap; gap: 0.6rem; }
 .profile-login .secondary-button { min-height: 2.8rem; flex: 1 1 12rem; font-size: 0.85rem; }
@@ -473,6 +568,7 @@ body.sheet-open { overflow: hidden; }
   .profile-card { grid-template-columns: 1fr; }
   .profile-visual { justify-self: center; width: min(100%, 14rem); }
   .profile-stats { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .stats.profile-stats { grid-template-columns: repeat(3, minmax(0, 1fr)); }
   .daily-options { grid-template-columns: 1fr; }
   .map-summary { grid-template-columns: 1fr; }
   .map-next { max-width: none; }
@@ -698,6 +794,7 @@ html[data-profile-audience="teacher"] .profile-tabs .tab[data-audience="student"
   .group-tabs .tab-content .social-card {
     padding: 0;
   }
+  .stats.profile-stats > .stat { padding: 0.55rem 0.35rem; }
   .league-row { grid-template-columns: 1.4rem 36px minmax(0, 1fr) 1rem auto; gap: 0.5rem; padding-inline: 0.5rem; }
 }
 
