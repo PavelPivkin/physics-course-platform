@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState, type ReactNode } from "react";
 import { STREAK_FREEZE_MAX } from "../../data/avatarCatalog.ts";
 import { pluralRu } from "../../lib/gamification/currency.ts";
-import { type StreakStatus } from "../../lib/gamification/economy.ts";
+import { streakStartedOn, type StreakStatus } from "../../lib/gamification/economy.ts";
 import type { ProgressState } from "../../types/gamification.ts";
 import { FlameIcon, ImpulseIcon, LumenIcon } from "./PlayerHud.tsx";
 
@@ -15,6 +15,11 @@ function days(count: number): string {
   return `${number.format(count)} ${pluralRu(count, "день", "дня", "дней")}`;
 }
 
+function formatDayMonth(key: string): string {
+  const [, month, day] = key.split("-");
+  return `${day}.${month}`;
+}
+
 type TipRow = { label: string; text: string };
 
 function StatTip({
@@ -24,6 +29,7 @@ function StatTip({
   icon,
   title,
   value,
+  desc,
   tone,
   rows,
 }: {
@@ -33,11 +39,12 @@ function StatTip({
   icon: ReactNode;
   title: string;
   value: string;
+  desc?: string;
   tone?: string;
   rows: TipRow[];
 }) {
   const align = id === "streak" ? "tooltip-start" : id === "lumens" ? "tooltip-end" : "";
-  const spoken = rows.map((row) => `${row.label}: ${row.text}`).join(". ");
+  const spoken = [desc, ...rows.map((row) => `${row.label}: ${row.text}`)].filter(Boolean).join(". ");
 
   return (
     <button
@@ -62,12 +69,13 @@ function StatTip({
       <span className="stat-figure" aria-hidden="true">{icon}</span>
       <span className="stat-title">{title}</span>
       <span className="stat-value">{value}</span>
+      {desc ? <span className="stat-desc">{desc}</span> : null}
     </button>
   );
 }
 
 /** Три показателя профиля: серия, Импульс, Люмены. Подсказка — по наведению или нажатию. */
-export default function ProfileStats({ progress, streak }: { progress: ProgressState; streak: StreakStatus }) {
+export default function ProfileStats({ progress, streak, now }: { progress: ProgressState; streak: StreakStatus; now?: Date }) {
   const rootRef = useRef<HTMLDivElement>(null);
   const [open, setOpen] = useState<string | null>(null);
 
@@ -89,6 +97,8 @@ export default function ProfileStats({ progress, streak }: { progress: ProgressS
   }, [open]);
 
   const toggle = (id: string) => setOpen((current) => (current === id ? null : id));
+  const started = streakStartedOn(progress, now);
+  const streakDesc = started ? `с ${formatDayMonth(started)}` : undefined;
 
   return (
     <div ref={rootRef} className="stats profile-stats" aria-label="Показатели">
@@ -99,6 +109,7 @@ export default function ProfileStats({ progress, streak }: { progress: ProgressS
         icon={<FlameIcon />}
         title="Серия"
         value={`${number.format(streak.current)} дн.`}
+        desc={streakDesc}
         tone={streak.state !== "none" ? `is-${streak.state}` : undefined}
         rows={[
           { label: "Рекорд", text: days(progress.longestStreak) },

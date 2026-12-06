@@ -447,6 +447,13 @@ export function streakStatus(progress: ProgressState, now: Date = new Date()): S
   return { current: 0, state: "none" };
 }
 
+/** Первый день текущей серии (`YYYY-MM-DD`) или `null`, если серии нет. */
+export function streakStartedOn(progress: ProgressState, now: Date = new Date()): string | null {
+  const streak = streakStatus(progress, now);
+  if (streak.current <= 0 || !progress.lastCompletedOn) return null;
+  return addDays(progress.lastCompletedOn, 1 - streak.current);
+}
+
 function fail(state: PlayerState, reason: string): ActionResult {
   return { ok: false, reason, state, events: [] };
 }

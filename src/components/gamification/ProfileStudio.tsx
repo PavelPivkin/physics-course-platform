@@ -92,7 +92,7 @@ export default function ProfileStudio({ base }: { base: string }) {
               }}
             />
           </label>
-          <ProfileStats progress={progress} streak={streak} />
+          <ProfileStats progress={progress} streak={streak} now={now} />
           <AccountPanel />
         </div>
       </section>

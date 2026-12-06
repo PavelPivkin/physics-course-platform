@@ -18,6 +18,7 @@ import {
   placeStreakBet,
   recordAnswer,
   startFiveMinute,
+  streakStartedOn,
   streakStatus,
 } from "./economy.ts";
 import { DEFAULT_ENTITLEMENT_CONFIG, hasFeatureAccess, INTENSIVE_OPEN_BETA, resolveEntitlementConfig } from "./entitlements.ts";
@@ -92,6 +93,17 @@ test("серия: 5 ответов засчитывают день, второй
   const next = advanceDay(state, day("2026-12-03")).state;
   assert.equal(next.progress.currentStreak, 0);
   assert.equal(next.progress.longestStreak, 2);
+});
+
+test("серия: первый день считается от последнего закрытого дня", () => {
+  let state = createInitialState(day("2026-11-28"));
+  assert.equal(streakStartedOn(state.progress, day("2026-11-28")), null);
+  state = answerDay(state, "2026-11-28");
+  assert.equal(streakStartedOn(state.progress, day("2026-11-28")), "2026-11-28");
+  state = answerDay(state, "2026-11-29");
+  state = answerDay(state, "2026-11-30");
+  assert.equal(state.progress.currentStreak, 3);
+  assert.equal(streakStartedOn(state.progress, day("2026-11-30")), "2026-11-28");
 });
 
 test("заморозка серии: покупка за Люмены, лимит и спасение серии при пропуске дня", () => {

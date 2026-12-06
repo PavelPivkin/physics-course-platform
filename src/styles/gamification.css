@@ -219,7 +219,7 @@
 .stats.profile-stats .stat-figure {
   color: var(--muted);
 }
-.stats.profile-stats .stat-figure .currency-icon { width: 1.35rem; height: 1.35rem; }
+.stats.profile-stats .stat-figure .currency-icon { width: 2rem; height: 2rem; }
 .stats.profile-stats .stat-title {
   display: flex;
   align-items: center;
@@ -237,6 +237,13 @@
   font-size: clamp(1.05rem, 3.2vw, 1.35rem);
   font-weight: 400;
   font-variant-numeric: tabular-nums;
+  text-overflow: ellipsis;
+}
+.stats.profile-stats .stat-desc {
+  min-width: 0;
+  overflow: hidden;
+  color: var(--muted);
+  font-size: 0.72rem;
   text-overflow: ellipsis;
 }
 .stats.profile-stats .is-safe .stat-figure,
