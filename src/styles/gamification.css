@@ -750,6 +750,7 @@ html[data-profile-audience="teacher"] .profile-tabs .tab[data-audience="student"
 .social-chip { display: inline-flex; align-items: center; min-height: 1.5rem; padding: 0.1rem 0.6rem; border: 1px solid var(--fine-line); border-radius: 999px; color: var(--muted); font-size: 0.75rem; line-height: 1.2; }
 .social-chip.is-good, .social-chip.is-me { border-color: var(--success); color: var(--success); }
 .social-chip.is-pair { border-color: var(--flame); color: var(--flame); }
+.social-chip.is-notify { border-color: var(--light-blue); color: var(--blue-text); }
 .social-chip.is-them { border-color: var(--danger); color: var(--danger); }
 
 .invite-row { display: flex; flex-wrap: wrap; align-items: center; gap: 0.6rem; }
@@ -906,23 +907,24 @@ button.homework-cell:hover, .homework-cell.is-selected { color: var(--white); }
 }
 
 /* ---------- Мессенджеры: привязка и выбор канала уведомлений ---------- */
-.messenger-settings { display: grid; gap: 0.8rem; }
-.messenger-settings h3 { margin: 0; font-size: 1.1rem; }
+.messenger-settings { display: grid; gap: 0.8rem; margin-top: 0.85rem; }
+.messenger-settings h3 {
+  margin: 0;
+  color: var(--blue-text);
+  font-size: 1.35rem;
+}
 .messenger-settings .list { margin: 0; padding: 0; }
-.messenger-info { display: flex; flex-wrap: wrap; align-items: center; gap: 0.4rem 0.6rem; min-width: 0; }
-.messenger-actions { display: flex; flex-wrap: wrap; align-items: center; justify-content: flex-end; gap: 0.4rem 0.8rem; }
+.messenger-brand { display: flex; align-items: center; gap: 0.55rem; }
+.messenger-brand img { display: block; width: 1.5rem; height: 1.5rem; flex: none; object-fit: contain; }
+.messenger-info { display: flex; align-items: center; gap: 0.4rem 0.6rem; }
+.messenger-actions { display: flex; align-items: center; justify-content: flex-end; gap: 0.4rem 0.8rem; }
 .messenger-actions .primary-button, .messenger-actions .secondary-button { min-height: 2.75rem; padding-inline: 1rem; font-size: 0.85rem; }
 .messenger-muted { color: var(--muted); font-size: 0.82rem; }
 .messenger-wait { display: grid; gap: 0.7rem; padding: 0.8rem; border: 1px dashed var(--light-blue); background: var(--navy); }
 .messenger-wait p { margin: 0; line-height: 1.5; }
-.messenger-test { display: grid; gap: 0.5rem; }
-.messenger-test p { margin: 0; }
 .link-button { min-height: 2.75rem; padding: 0 0.3rem; border: 0; background: none; color: var(--muted); cursor: pointer; font: inherit; font-size: 0.85rem; text-decoration: underline; text-underline-offset: 0.2em; }
 .link-button:hover { color: var(--white); }
 
-@media (max-width: 640px) {
-  .messenger-settings .messenger-actions { grid-row-start: 2; justify-content: flex-start; }
-}
 
 /* ---------- Профиль: тулбар и выход ---------- */
 .profile-logout { display: flex; justify-content: center; padding-top: 0.5rem; }

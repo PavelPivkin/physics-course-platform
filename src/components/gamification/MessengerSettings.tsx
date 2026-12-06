@@ -2,10 +2,26 @@ import { useEffect, useState } from "react";
 import type { MessengerChannel } from "../../types/social.ts";
 import { useAccount } from "./useAccount.ts";
 
+const ICONS_BASE = `${import.meta.env.BASE_URL.replace(/\/?$/, "/")}icons/messengers`;
+
+/** Знаки из официальной айдентики: MAX — go.max.ru/brandbook, Telegram — telegram.org/tour/screenshots. */
 const CHANNELS: Array<{ id: MessengerChannel; label: string }> = [
   { id: "max", label: "MAX" },
   { id: "telegram", label: "Telegram" },
 ];
+
+/** Heroicons 24 outline, Link Slash. */
+function UnlinkIcon() {
+  return (
+    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" className="size-5" aria-hidden="true">
+      <path
+        strokeLinecap="round"
+        strokeLinejoin="round"
+        d="M13.181 8.68a4.503 4.503 0 0 1 1.903 6.405m-9.768-2.782L3.56 14.06a4.5 4.5 0 0 0 6.364 6.365l3.129-3.129m5.614-5.615 1.757-1.757a4.5 4.5 0 0 0-6.364-6.365l-4.5 4.5c-.258.26-.479.541-.661.84m1.903 6.405a4.495 4.495 0 0 1-1.242-.88 4.483 4.483 0 0 1-1.062-1.683m6.587 2.345 5.907 5.907m-5.907-5.907L8.898 8.898M2.991 2.99 8.898 8.9"
+      />
+    </svg>
+  );
+}
 
 function secondsUntil(iso: string): number {
   return Math.max(0, Math.round((new Date(iso).getTime() - Date.now()) / 1000));
@@ -53,16 +69,7 @@ function LinkWaiting() {
 export function MessengerSettings() {
   const { account, state } = useAccount();
   const me = state.me!;
-  const [testResult, setTestResult] = useState<{ ok: boolean; message: string } | null>(null);
-  const [testing, setTesting] = useState(false);
   const linkedCount = CHANNELS.filter((item) => me.linked[item.id]).length;
-
-  const runTest = async () => {
-    setTesting(true);
-    setTestResult(null);
-    setTestResult(await account.sendNotifyTest());
-    setTesting(false);
-  };
 
   return (
     <section className="messenger-settings" aria-label="Мессенджеры">
@@ -75,14 +82,17 @@ export function MessengerSettings() {
           const isTarget = me.notifyChannel === item.id;
           return (
             <li key={item.id} className="list-row">
-              <div className="list-col-grow messenger-info">
+              <div className="messenger-brand">
+                <img src={`${ICONS_BASE}/${item.id}.svg`} alt="" width={24} height={24} draggable={false} />
                 <strong>{item.label}</strong>
-                <span className={`social-chip${linked ? " is-good" : ""}`}>{linked ? "Привязан" : "Не привязан"}</span>
-                {isTarget && <span className="social-chip is-pair">Сюда приходят уведомления</span>}
               </div>
-              <div className="messenger-actions">
+              <div className="messenger-info">
+                {!linked && <span className="social-chip">Не привязан</span>}
+                {isTarget && <span className="social-chip is-notify">Основной</span>}
+              </div>
+              <div className="list-col-grow messenger-actions">
                 {linked && !isTarget && (
-                  <button className="secondary-button" type="button" onClick={() => void account.setNotifyChannel(item.id)}>Присылать сюда</button>
+                  <button className="btn btn-outline btn-sm btn-quiet" type="button" onClick={() => void account.setNotifyChannel(item.id)}>Присылать сюда</button>
                 )}
                 {!linked && me.bots[item.id] && (
                   <button className="primary-button" type="button" disabled={Boolean(state.link)} onClick={() => void account.beginLink(item.id)}>Привязать</button>
@@ -90,13 +100,15 @@ export function MessengerSettings() {
                 {!linked && !me.bots[item.id] && <span className="messenger-muted">Бот не настроен</span>}
                 {linked && linkedCount > 1 && (
                   <button
-                    className="link-button"
+                    className="btn btn-circle btn-outline btn-error btn-sm"
                     type="button"
+                    aria-label={`Отвязать ${item.label}`}
+                    title={`Отвязать ${item.label}`}
                     onClick={() => {
                       if (window.confirm(`Отвязать ${item.label}? Входить через него больше не получится, пока вы не привяжете его снова.`)) void account.unlinkMessenger(item.id);
                     }}
                   >
-                    Отвязать
+                    <UnlinkIcon />
                   </button>
                 )}
               </div>
@@ -117,13 +129,6 @@ export function MessengerSettings() {
         </span>
         <span>Присылать напоминания о серии, домашних работах и вызовы на дуэль</span>
       </label>
-
-      <div className="messenger-test">
-        <button className="secondary-button" type="button" disabled={testing || !me.notifyChannel} onClick={() => void runTest()}>
-          {testing ? "Отправляем…" : "Отправить проверочное сообщение"}
-        </button>
-        {testResult && <p className={testResult.ok ? "social-notice" : "room-error"} role={testResult.ok ? "status" : "alert"}>{testResult.message}</p>}
-      </div>
     </section>
   );
 }

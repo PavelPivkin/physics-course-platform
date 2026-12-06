@@ -41,6 +41,10 @@
   --color-primary-content: var(--accent-content);
   --color-neutral: var(--deep-blue);
   --color-neutral-content: #ffffff;
+  --color-success: var(--success);
+  --color-success-content: var(--accent-content);
+  --color-error: var(--danger);
+  --color-error-content: #ffffff;
   --radius-box: 0.25rem;
   --radius-field: 0.25rem;
   /* Переключатели и чекбоксы DaisyUI: пилюля/круг. Кнопки и поля остаются на --radius-field. */
@@ -100,7 +104,7 @@ body > main {
 
 button, input { font: inherit; }
 a { color: inherit; text-decoration: none; }
-button { color: inherit; }
+button:not(.btn) { color: inherit; }
 h1, h2, h3, p { margin-top: 0; }
 h1, h2, h3, strong { font-weight: 300; }
 
@@ -209,6 +213,29 @@ h1, h2, h3, strong { font-weight: 300; }
 .primary-button span { margin-left: 1.5rem; }
 .primary-button:hover, .secondary-button:hover { transform: translateY(-2px); }
 .secondary-button:hover { border-color: var(--blue-text); background: var(--panel); }
+
+/* DaisyUI outline в цветах .secondary-button: покой, hover, active, disabled. */
+.btn-outline.btn-quiet {
+  --btn-color: var(--blue-text);
+  --btn-border: var(--line);
+  --btn-rest-fg: var(--white);
+  --btn-fg: var(--white);
+  --btn-inset: 0 0 0 0 oklch(0% 0 0 / 0);
+  --btn-shadow: 0 0 0 0 oklch(0% 0 0 / 0);
+}
+.btn-outline.btn-quiet:hover,
+.btn-outline.btn-quiet:active,
+.btn-outline.btn-quiet.btn-active {
+  --btn-bg: var(--panel);
+  --btn-border: var(--blue-text);
+  --btn-fg: var(--white);
+  color: var(--white);
+}
+.btn-outline.btn-quiet:is(:disabled, [disabled], .btn-disabled) {
+  color: color-mix(in srgb, var(--white) 60%, transparent);
+  --btn-bg: transparent;
+  --btn-border: var(--line);
+}
 .text-arrow { display: inline-flex; margin-top: 2rem; color: var(--blue-text); }
 
 .portal-hero {
