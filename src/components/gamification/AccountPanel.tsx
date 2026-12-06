@@ -46,6 +46,59 @@ function LoginWaiting() {
   );
 }
 
+function CopyIcon() {
+  return (
+    <svg viewBox="0 0 24 24" aria-hidden="true">
+      <rect x="8" y="8" width="12" height="12" rx="2" />
+      <path d="M16 8V6a2 2 0 0 0-2-2H6a2 2 0 0 0-2 2v8a2 2 0 0 0 2 2h2" />
+    </svg>
+  );
+}
+
+function CopiedIcon() {
+  return (
+    <svg viewBox="0 0 24 24" aria-hidden="true">
+      <path d="M5 13.5 9.5 18 19 7" />
+    </svg>
+  );
+}
+
+/** Код друга под аватаром: нажатие на код или иконку копирует его. */
+export function FriendCodeChip() {
+  const { state } = useAccount();
+  const [copied, setCopied] = useState(false);
+  const code = state.status === "online" ? state.me?.friendCode : undefined;
+
+  useEffect(() => {
+    if (!copied) return;
+    const timer = window.setTimeout(() => setCopied(false), 1800);
+    return () => window.clearTimeout(timer);
+  }, [copied]);
+
+  if (!code) return null;
+
+  const copy = async () => {
+    try {
+      await navigator.clipboard.writeText(code);
+      setCopied(true);
+    } catch {
+      setCopied(false);
+    }
+  };
+
+  return (
+    <button
+      className={`code-chip${copied ? " is-copied" : ""}`}
+      type="button"
+      onClick={() => void copy()}
+      aria-label={copied ? "Код скопирован" : `Код друга ${code}. Нажмите, чтобы скопировать`}
+    >
+      {code}
+      {copied ? <CopiedIcon /> : <CopyIcon />}
+    </button>
+  );
+}
+
 export function LoginButton({ label = "Войти через MAX или Telegram" }: { label?: string }) {
   const { account, state } = useAccount();
   if (state.login) return <LoginWaiting />;
@@ -60,7 +113,6 @@ export function LoginButton({ label = "Войти через MAX или Telegram
 /** Блок аккаунта на странице профиля. */
 export function AccountPanel() {
   const { account, state } = useAccount();
-  const [copied, setCopied] = useState(false);
 
   if (state.status === "disabled") {
     return <p className="profile-note">Вход через MAX и Telegram появится после запуска сервера. Пока прогресс хранится на этом устройстве.</p>;
@@ -83,23 +135,11 @@ export function AccountPanel() {
     );
   }
 
-  const me = state.me!;
-  const copy = async () => {
-    try {
-      await navigator.clipboard.writeText(me.friendCode);
-      setCopied(true);
-    } catch {
-      setCopied(false);
-    }
-  };
-
   return (
-    <div className="account-card is-online">
-      <p><strong>Вы вошли:</strong> {me.displayName}</p>
-      <p className="profile-note">Прогресс хранится на сервере. Ваш код друга: <button className="code-chip" type="button" onClick={copy} title="Скопировать">{me.friendCode}</button>{copied ? " скопирован" : ""}</p>
+    <>
       <MessengerSettings />
       {state.error && <p className="room-error" role="alert">{state.error}</p>}
-    </div>
+    </>
   );
 }
 

@@ -4,8 +4,7 @@ import { devModeOf, streakStatus, type DevMode } from "../../lib/gamification/ec
 import { hasFeatureAccess, resolveEntitlementConfig } from "../../lib/gamification/entitlements.ts";
 import { computeNodeStatuses } from "../../lib/gamification/graph.ts";
 import { buildReport, encodeReport } from "../../lib/gamification/report.ts";
-import ProfileGroupsCard from "../groups/ProfileGroupsCard.tsx";
-import { AccountPanel, LogoutLink } from "./AccountPanel.tsx";
+import { AccountPanel, FriendCodeChip, LogoutLink } from "./AccountPanel.tsx";
 import { AvatarRenderer } from "./AvatarRenderer.tsx";
 import ProfileStats from "./ProfileStats.tsx";
 import { useProfileAudience } from "./socialShared.tsx";
@@ -71,6 +70,7 @@ export default function ProfileStudio({ base }: { base: string }) {
             <span className="profile-avatar-edit" aria-hidden="true">Изменить образ</span>
           </a>
           <p className="profile-title">{titleItem?.text ?? "Новичок лаборатории"}</p>
+          <FriendCodeChip />
         </div>
         <div className="profile-identity">
           <label className="profile-name">
@@ -97,41 +97,30 @@ export default function ProfileStudio({ base }: { base: string }) {
         </div>
       </section>
 
-      <ProfileGroupsCard base={base} />
-
-      {audience === "teacher" && (
-        <p className="profile-quiet-links">
-          Игры, которые видят ученики:{" "}
-          <a href={`${base}duels/`}>Дуэли</a>
-          <span aria-hidden="true"> · </span>
-          <a href={`${base}battle/`}>Борьба умов</a>
-          <span aria-hidden="true"> · </span>
-          <a href={`${base}league/`}>Лига</a>
-        </p>
+      {audience === "student" && (
+        <section className="profile-panel" aria-label="Отчёт для родителей">
+          <header className="panel-heading">
+            <p className="eyebrow">Для родителей</p>
+            <h2>Отчёт о прогрессе</h2>
+          </header>
+          <p className="panel-text">
+            Ссылка открывает страницу только для чтения: на какую отметку выходит ученик, насколько стабильно решает и как регулярно занимается.
+            {parentFull
+              ? " В расширенную версию входят ориентировочная готовность и рекомендации."
+              : " Расширенный отчёт с готовностью и рекомендациями доступен по подписке."}
+          </p>
+          <button className="primary-button" type="button" onClick={() => void createReport()}>Создать ссылку <span>→</span></button>
+          {reportUrl && (
+            <div className="report-link">
+              <input type="text" readOnly value={reportUrl} aria-label="Ссылка на отчёт" onFocus={(event) => event.currentTarget.select()} />
+              <button className="secondary-button" type="button" onClick={copyReport}>{copied ? "Скопировано" : "Копировать"}</button>
+              <a className="secondary-button" href={reportUrl} target="_blank" rel="noreferrer">Открыть</a>
+            </div>
+          )}
+          <p className="panel-text small">Данные отчёта находятся в самой ссылке и хранятся только у тех, кому вы её отправите. Чтобы обновить отчёт, создайте ссылку заново.</p>
+          {message && <p className="panel-message" role="status" aria-live="polite">{message}</p>}
+        </section>
       )}
-
-      <section className="profile-panel" aria-label="Отчёт для родителей">
-        <header className="panel-heading">
-          <p className="eyebrow">Для родителей</p>
-          <h2>Отчёт о прогрессе</h2>
-        </header>
-        <p className="panel-text">
-          Ссылка открывает страницу только для чтения: на какую отметку выходит ученик, насколько стабильно решает и как регулярно занимается.
-          {parentFull
-            ? " В расширенную версию входят ориентировочная готовность и рекомендации."
-            : " Расширенный отчёт с готовностью и рекомендациями доступен по подписке."}
-        </p>
-        <button className="primary-button" type="button" onClick={() => void createReport()}>Создать ссылку <span>→</span></button>
-        {reportUrl && (
-          <div className="report-link">
-            <input type="text" readOnly value={reportUrl} aria-label="Ссылка на отчёт" onFocus={(event) => event.currentTarget.select()} />
-            <button className="secondary-button" type="button" onClick={copyReport}>{copied ? "Скопировано" : "Копировать"}</button>
-            <a className="secondary-button" href={reportUrl} target="_blank" rel="noreferrer">Открыть</a>
-          </div>
-        )}
-        <p className="panel-text small">Данные отчёта находятся в самой ссылке и хранятся только у тех, кому вы её отправите. Чтобы обновить отчёт, создайте ссылку заново.</p>
-        {message && <p className="panel-message" role="status" aria-live="polite">{message}</p>}
-      </section>
 
       {entitlementConfig.intensiveOpenBeta && accountState.status !== "online" && (
         <section className="profile-panel dev-panel" aria-label="Режим тестирования">

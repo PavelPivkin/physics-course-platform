@@ -1,8 +1,8 @@
 @import "tailwindcss";
-/* DaisyUI грузим не целиком: кнопки/join (фильтр досок), вкладки профиля, статистика и подсказки. */
+/* DaisyUI грузим не целиком: кнопки/join, вкладки, статистика, подсказки, списки и переключатели. */
 @plugin "daisyui" {
   themes: false;
-  include: properties, button, join, tab, stat, tooltip;
+  include: properties, button, join, tab, stat, tooltip, list, toggle;
 }
 
 @font-face {
@@ -43,7 +43,8 @@
   --color-neutral-content: #ffffff;
   --radius-box: 0.25rem;
   --radius-field: 0.25rem;
-  --radius-selector: 0.25rem;
+  /* Переключатели и чекбоксы DaisyUI: пилюля/круг. Кнопки и поля остаются на --radius-field. */
+  --radius-selector: 1rem;
   --size-selector: 0.25rem;
   --size-field: 0.25rem;
   --border: 1px;

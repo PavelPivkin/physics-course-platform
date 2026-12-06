@@ -69,13 +69,13 @@ export function MessengerSettings() {
       <h3>Мессенджеры</h3>
       <p className="profile-note">Привяжите оба: тогда можно входить любым из них, а напоминания и вызовы на дуэль приходить туда, где вам удобнее.</p>
 
-      <ul className="messenger-list">
+      <ul className="list">
         {CHANNELS.map((item) => {
           const linked = me.linked[item.id];
           const isTarget = me.notifyChannel === item.id;
           return (
-            <li key={item.id} className={`messenger-row${isTarget ? " is-target" : ""}`}>
-              <div className="messenger-info">
+            <li key={item.id} className="list-row">
+              <div className="list-col-grow messenger-info">
                 <strong>{item.label}</strong>
                 <span className={`social-chip${linked ? " is-good" : ""}`}>{linked ? "Привязан" : "Не привязан"}</span>
                 {isTarget && <span className="social-chip is-pair">Сюда приходят уведомления</span>}
@@ -108,7 +108,13 @@ export function MessengerSettings() {
       {state.link && <LinkWaiting />}
 
       <label className="account-toggle">
-        <input type="checkbox" checked={me.notifyEnabled} onChange={(event) => void account.updateNotifications(event.target.checked)} />
+        <span className="toggle toggle-primary">
+          <input
+            type="checkbox"
+            checked={me.notifyEnabled}
+            onChange={(event) => void account.updateNotifications(event.target.checked)}
+          />
+        </span>
         <span>Присылать напоминания о серии, домашних работах и вызовы на дуэль</span>
       </label>
 
