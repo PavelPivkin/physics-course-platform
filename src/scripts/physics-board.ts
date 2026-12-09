@@ -22,7 +22,7 @@ import { TaskSolutionOverlay } from "./physics/task-solution-overlay";
 import { InkCanvasLayer } from "./physics/ink/ink-canvas-layer";
 import { InkSelectionPanel } from "./physics/ink/ink-selection-panel";
 import { chunkStrokes, INK_STORAGE_KEY, InkHistory, InkStateAssembler, InkStore, normalizeInkOp, parseInk, serializeInk, type InkOp } from "./physics/ink/ink-store";
-import { InkTools, isInkTool } from "./physics/ink/ink-tools";
+import { InkTools, type InkToolName } from "./physics/ink/ink-tools";
 import { INK_LIMITS, normalizeInkStrokes } from "./physics/ink/ink-model";
 import { attachTargetName, createInkGroup, findAttachTarget, INK_GROUP_LIMIT, inkGroupStrokesInWorld } from "./physics/ink/ink-group";
 import { UndoLog, type UndoKind } from "./physics/ink/undo-log";
@@ -34,8 +34,11 @@ import { openBoardWorkspace } from "../lib/boards/workspace";
 import { SavedBoardLive } from "../lib/boards/live";
 import { catalogFilterTopics, catalogItems, formatTitle } from "../data/itemCatalog";
 import { visualNeedLabel } from "../data/catalogTaxonomy";
+import { boardTaskById, displayedBoardTaskId } from "../data/boardTasks";
+import { formulaPaletteSections } from "../data/boardFormulas";
 import { bindCatalogFilter, matchesCatalogFilter } from "../lib/catalog/filter";
 import { cloneTaskGroup, objectsForCatalogItem } from "./physics/task-scenes";
+import { pointerDownIntent } from "./physics/pointer-intent";
 
 async function startBoard() {
 
@@ -466,31 +469,69 @@ document.querySelectorAll<HTMLButtonElement>("[data-force]").forEach((button) =>
   });
 });
 
-document.querySelectorAll<HTMLButtonElement>("[data-formula]").forEach((button, index) => {
-  button.addEventListener("click", () => {
-    if (!requireEditable()) return;
-    const workspace = selectedWorkspace() || objects.find((object) => object.kind === "solution-template" || object.kind === "frame") || createDefaultFrame(boardCenter(), createId());
-    const workspaceIsNew = !objects.some((object) => object.id === workspace.id);
-    const text = normalizeFormulaSource(button.dataset.formula || "F = ma");
-    const formulaId = createId();
-    commit(() => {
-      if (workspaceIsNew) objects.push(workspace);
-      objects.push({
-        id: formulaId,
-        kind: "formula",
-        x: finite(workspace.x) + (index % 2) * 80,
-        y: finite(workspace.y) - 120 + (index % 4) * 70,
-        color: "#ffffff",
-        text,
-        parentId: workspace.id,
-      });
-    });
-    selection.replace([formulaId]);
-    setTool("select");
-    render();
-    if (button.hasAttribute("data-formula-custom")) openFormulaEditor(formulaId);
-  });
+fillFormulaPalette(displayedBoardTaskId(workspace?.board.taskId));
+formulaPalette?.addEventListener("click", (event) => {
+  const button = (event.target as HTMLElement | null)?.closest<HTMLButtonElement>("[data-formula]");
+  if (!button || !formulaPalette.contains(button)) return;
+  insertPaletteFormula(button);
 });
+
+function boardTopicIds(taskId: string | null | undefined): string[] {
+  const id = displayedBoardTaskId(taskId ?? null);
+  return id ? boardTaskById.get(id)?.topicIds ?? [] : [];
+}
+
+function fillFormulaPalette(taskId: string | null | undefined) {
+  const list = formulaPalette?.querySelector<HTMLElement>("[data-formula-palette-list]");
+  if (!list) return;
+  list.replaceChildren();
+  for (const section of formulaPaletteSections(boardTopicIds(taskId))) {
+    const group = document.createElement("div");
+    group.className = "formula-palette-group";
+    const title = document.createElement("p");
+    title.className = "physical-palette-group-title";
+    title.textContent = section.title;
+    const formulas = document.createElement("div");
+    formulas.className = "formula-list";
+    for (const formula of section.formulas) {
+      const button = document.createElement("button");
+      button.type = "button";
+      button.dataset.formula = formula.latex;
+      button.title = formula.label;
+      const latex = document.createElement("span");
+      renderFormula(latex, formula.latex);
+      button.append(latex);
+      formulas.append(button);
+    }
+    group.append(title, formulas);
+    list.append(group);
+  }
+}
+
+function insertPaletteFormula(button: HTMLButtonElement) {
+  if (!requireEditable()) return;
+  const host = selectedWorkspace() || objects.find((object) => object.kind === "solution-template" || object.kind === "frame") || createDefaultFrame(boardCenter(), createId());
+  const workspaceIsNew = !objects.some((object) => object.id === host.id);
+  const text = normalizeFormulaSource(button.dataset.formula || "F = ma");
+  const formulaId = createId();
+  const index = [...formulaPalette?.querySelectorAll<HTMLButtonElement>("[data-formula]") ?? []].indexOf(button);
+  commit(() => {
+    if (workspaceIsNew) objects.push(host);
+    objects.push({
+      id: formulaId,
+      kind: "formula",
+      x: finite(host.x) + (index % 2) * 80,
+      y: finite(host.y) - 120 + (index % 4) * 70,
+      color: "#ffffff",
+      text,
+      parentId: host.id,
+    });
+  });
+  selection.replace([formulaId]);
+  setTool("select");
+  render();
+  if (button.hasAttribute("data-formula-custom")) openFormulaEditor(formulaId);
+}
 
 document.querySelectorAll<HTMLButtonElement>("[data-action]").forEach((button) => {
   button.addEventListener("click", () => {
@@ -767,30 +808,52 @@ function handlePointerDown(event: PointerEvent) {
   snapGuides = [];
   if (event.pointerType === "touch" && hasCapability("panZoom")) {
     touchPoints.set(event.pointerId, { x: event.clientX, y: event.clientY });
-    if (touchPoints.size === 2) {
-      const [a, b] = [...touchPoints.values()];
-      pinchDistance = Math.hypot(b.x - a.x, b.y - a.y);
-      pinchCenter = { x: (a.x + b.x) / 2, y: (a.y + b.y) / 2 };
-      pointerStart = null;
-      selectionBox = null;
-      draftObject = null;
-      inkTools.cancel();
-      render();
-      return;
-    }
   }
-  if ((activeTool === "pan" || spacePressed || event.button === 1) && hasCapability("panZoom")) {
+  const hit = renderer.hitAt(event.clientX, event.clientY);
+  const targetId = hit.objectId;
+  const capabilities = new Set([...embedConfig.capabilities].filter((capability) => hasCapability(capability)));
+  const intent = pointerDownIntent({
+    tool: activeTool,
+    button: event.button,
+    pointerType: event.pointerType,
+    touchCount: event.pointerType === "touch" ? touchPoints.size : 0,
+    spacePressed,
+    capabilities,
+    hit: { objectId: hit.objectId, handle: hit.handle || null, frameSimulate: hit.frameSimulate },
+    objectKind: targetId ? scene.get(targetId)?.kind : null,
+    detail: event.detail,
+    editable: hasCapability("edit") && !simulationSceneLocked() && !(workspace && !workspace.editable()),
+    shiftKey: event.shiftKey,
+  });
+
+  if (intent.type === "pinch-start") {
+    const [a, b] = [...touchPoints.values()];
+    pinchDistance = Math.hypot(b.x - a.x, b.y - a.y);
+    pinchCenter = { x: (a.x + b.x) / 2, y: (a.y + b.y) / 2 };
+    pointerStart = null;
+    selectionBox = null;
+    draftObject = null;
+    inkTools.cancel();
+    render();
+    return;
+  }
+  if (intent.type === "pan") {
     cameraDrag = { pointerId: event.pointerId, x: event.clientX, y: event.clientY };
     canvas.setPointerCapture(event.pointerId);
     return;
   }
-  if (isInkTool(activeTool)) {
+  if (intent.type === "ink") {
     if (!requireEditable()) return;
     placementPreview = null;
-    if (inkTools.pointerDown(activeTool, event)) canvas.setPointerCapture(event.pointerId);
+    if (inkTools.pointerDown(activeTool as InkToolName, event)) canvas.setPointerCapture(event.pointerId);
     return;
   }
-  if (event.button !== 0) return;
+  if (intent.type === "ignore") {
+    if (event.button === 0 && (activeTool === "frame" || activeTool === "vector" || activeTool === "rope" || activeTool === "spring" || isPlacementTool(activeTool))) {
+      requireEditable();
+    }
+    return;
+  }
   if (attachmentFeedbackTimer !== undefined) {
     window.clearTimeout(attachmentFeedbackTimer);
     attachmentFeedbackTimer = undefined;
@@ -802,42 +865,32 @@ function handlePointerDown(event: PointerEvent) {
   pointerStart = point;
   canvas.setPointerCapture(event.pointerId);
 
-  const hit = renderer.hitAt(event.clientX, event.clientY);
-  const targetId = hit.objectId;
-  const frameAction = hit.frameSimulate;
-  const handle = hit.handle || undefined;
-
-  if (frameAction) {
-    if (!hasCapability("simulate")) return;
-    selection.replace([frameAction], frameAction);
-    void toggleSimulation(frameAction);
+  if (intent.type === "simulate-frame") {
+    selection.replace([intent.frameId], intent.frameId);
+    void toggleSimulation(intent.frameId);
     pointerStart = null;
     return;
   }
 
-  if (activeTool === "select") {
-    selection.selectHit(targetId, event.shiftKey);
-    if (targetId && event.detail >= 2 && scene.get(targetId)?.kind === "formula") {
-      pointerStart = null;
-      render();
-      openFormulaEditor(targetId);
-      if (canvas.hasPointerCapture(event.pointerId)) canvas.releasePointerCapture(event.pointerId);
-      return;
-    }
-    if (targetId && event.detail >= 2 && scene.get(targetId)?.kind === "solution-template") {
-      pointerStart = null;
-      render();
-      openSolutionConfig(targetId);
-      if (canvas.hasPointerCapture(event.pointerId)) canvas.releasePointerCapture(event.pointerId);
-      return;
-    }
-    selection.beginDrag(targetId, handle || null, objects, simulationSceneLocked() || !hasCapability("edit"));
-    if (!targetId) selectionBox = { start: point, end: point };
+  if (intent.type === "open-formula" || intent.type === "open-solution") {
+    selection.selectHit(intent.objectId, event.shiftKey);
+    pointerStart = null;
+    render();
+    if (intent.type === "open-formula") openFormulaEditor(intent.objectId);
+    else openSolutionConfig(intent.objectId);
+    if (canvas.hasPointerCapture(event.pointerId)) canvas.releasePointerCapture(event.pointerId);
+    return;
+  }
+
+  if (intent.type === "select") {
+    selection.selectHit(intent.objectId, intent.shift);
+    selection.beginDrag(intent.objectId, intent.handle || null, objects, simulationSceneLocked() || !hasCapability("edit"));
+    if (!intent.objectId) selectionBox = { start: point, end: point };
     render();
     return;
   }
 
-  if (activeTool === "pointer") {
+  if (intent.type === "pointer") {
     sharedPointer = point;
     localPointerStroke += 1;
     appendPointerTrail("local", point, localPointerStroke);
@@ -889,14 +942,14 @@ function handlePointerDown(event: PointerEvent) {
 
   const existingWorkspace = workspaceAt(point);
   const autoFrame = existingWorkspace ? null : objects.some((object) => object.kind === "frame") ? null : createDefaultFrame(point, createId());
-  const workspace = existingWorkspace || autoFrame;
-  if (!workspace) {
+  const placementHost = existingWorkspace || autoFrame;
+  if (!placementHost) {
     showToast("Поместите объект внутрь физического фрейма или шаблона решения");
     return;
   }
 
   if (activeTool === "vector" || activeTool === "rope" || activeTool === "spring") {
-    const body = activeTool === "vector" || activeTool === "rope" ? nearestBody(point, workspace.id) : undefined;
+    const body = activeTool === "vector" || activeTool === "rope" ? nearestBody(point, placementHost.id) : undefined;
     if (activeTool === "vector" && !body) {
       pointerStart = null;
       showToast("Сила должна начинаться на теле внутри фрейма");
@@ -919,7 +972,7 @@ function handlePointerDown(event: PointerEvent) {
       y1: start.y,
       x2: point.x,
       y2: point.y,
-      parentId: activeTool === "vector" ? body?.id || workspace.id : workspace.id,
+      parentId: activeTool === "vector" ? body?.id || placementHost.id : placementHost.id,
       sourceId: activeTool === "rope" ? body?.id : undefined,
       sourceAnchor: ropeSourceAnchor,
       force: activeTool === "vector" ? vectorForce(start, point) : undefined,
@@ -933,7 +986,7 @@ function handlePointerDown(event: PointerEvent) {
     const placementTool = activeTool;
     commit(() => {
       if (autoFrame) objects.push(autoFrame);
-      const object = createPlacementObject(placementTool, point, workspace.id, createId());
+      const object = createPlacementObject(placementTool, point, placementHost.id, createId());
       if (object) objects.push(object);
     });
     selection.replace(objects.at(-1)?.id ? [objects.at(-1)!.id] : []);

@@ -141,15 +141,8 @@ const homeUrl = import.meta.env.BASE_URL.replace(/\/?$/, "/");
         <div><p>Формулы</p><span>Добавить на доску</span></div>
         <button type="button" data-close-formula-palette aria-label="Закрыть палитру формул">×</button>
       </div>
+      <div class="formula-palette-body" data-formula-palette-list></div>
       <div class="formula-list">
-        <button type="button" data-formula="F = ma"><i>F</i> = <i>ma</i></button>
-        <button type="button" data-formula="F_{\text{тяж}} = mg"><i>F</i><sub>тяж</sub> = <i>mg</i></button>
-        <button type="button" data-formula="F_{\text{упр}} = k\Delta \ell"><i>F</i><sub>упр</sub> = <i>kΔℓ</i></button>
-        <button type="button" data-formula="F_A = \rho gV"><i>F</i><sub>A</sub> = <i>ρgV</i></button>
-        <button type="button" data-formula="E_k = \frac{mv^2}{2}"><i>E</i><sub>к</sub> = <i>mv²</i>/2</button>
-        <button type="button" data-formula="E_p = mgh"><i>E</i><sub>п</sub> = <i>mgh</i></button>
-        <button type="button" data-formula="p = mv"><i>p</i> = <i>mv</i></button>
-        <button type="button" data-formula="P = UI"><i>P</i> = <i>UI</i></button>
         <button class="formula-custom" type="button" data-formula="x = \frac{-b \pm \sqrt{b^2 - 4ac}}{2a}" data-formula-custom>Своя LaTeX-формула</button>
       </div>
     </aside>

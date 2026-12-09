@@ -2,7 +2,7 @@ import { ApiError } from "./service.mjs";
 import { withTransaction } from "./db.mjs";
 import { randomToken, secretsMatch } from "./tokens.mjs";
 import { groupId as groupIdOf, requireGroupTeacher } from "./groups.mjs";
-import { boardTaskById } from "../../src/data/boardTasks.ts";
+import { boardTaskById, displayedBoardTaskId, parseBoardTaskOpenMode, storedBoardTaskId } from "../../src/data/boardTasks.ts";
 import { createTaskDocument } from "../../src/scripts/physics/task-scenes.ts";
 
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
@@ -25,7 +25,7 @@ export function validateBoardDocument(value) {
 }
 
 function present(row) {
-  return { id: row.id, ownerId: row.owner_id, title: row.title, taskId: row.task_id, groupId: row.group_id ?? null,
+  return { id: row.id, ownerId: row.owner_id, title: row.title, taskId: displayedBoardTaskId(row.task_id), groupId: row.group_id ?? null,
     taskRevision: row.task_revision, revision: row.revision, role: row.role,
     updatedAt: row.updated_at, ...(row.document ? { document: row.document } : {}) };
 }
@@ -67,9 +67,11 @@ export async function listBoards(pool, userId) {
 
 export async function createBoard(pool, userId, input) {
   const taskId = input.taskId || null;
+  const mode = parseBoardTaskOpenMode(input.mode);
   const task = taskId ? boardTaskById.get(taskId) : null;
   if (taskId && !task?.scene) throw new ApiError(400, "Задача недоступна для доски");
-  const title = String(task?.title || input.title || "Новая доска").trim().slice(0, 160);
+  const storedTaskId = storedBoardTaskId(taskId, mode);
+  const title = String(task ? (mode === "seminar" ? `${task.title} · семинар` : task.title) : input.title || "Новая доска").trim().slice(0, 160);
   if (!title) throw new ApiError(400, "Укажите название доски");
   // Доску для группы создаёт только её преподаватель.
   let groupId = null;
@@ -78,12 +80,13 @@ export async function createBoard(pool, userId, input) {
     await requireGroupTeacher(pool, userId, groupId);
   }
   // Повторный переход к задаче продолжает личное решение (или решение для той же группы), включая гонку двух вкладок.
+  // Семинар хранится отдельно: task_id с суффиксом ::seminar, чтобы не затереть guided-доску.
   const { rows } = await pool.query(
     `INSERT INTO boards (owner_id, title, task_id, task_revision, document, group_id) VALUES ($1,$2,$3,$4,$5::jsonb,$6)
      ON CONFLICT (owner_id, task_id, (COALESCE(group_id, '00000000-0000-0000-0000-000000000000'::uuid))) WHERE deleted_at IS NULL
      DO UPDATE SET task_id = boards.task_id
      RETURNING *, 'owner' AS role`,
-    [userId, title, taskId, task?.revision ?? null, JSON.stringify(createTaskDocument(taskId)), groupId]);
+    [userId, title, storedTaskId, task?.revision ?? null, JSON.stringify(createTaskDocument(taskId, { mode })), groupId]);
   return present(rows[0]);
 }
 

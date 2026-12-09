@@ -2,7 +2,7 @@ import type { BoardSummary, SavedBoard } from "../../types/boards.ts";
 import { createTaskDocument } from "../../scripts/physics/task-scenes.ts";
 import { createBoardDocument, readBoardPayload, STORAGE_KEY, type BoardDocument } from "../../scripts/physics/scene-storage.ts";
 import { INK_STORAGE_KEY, parseInk } from "../../scripts/physics/ink/ink-store.ts";
-import { boardTaskById } from "../../data/boardTasks.ts";
+import { boardTaskById, localTaskBoardId, parseBoardTaskOpenMode, type BoardTaskOpenMode } from "../../data/boardTasks.ts";
 
 export interface BoardStorage { getItem(key: string): string | null; setItem(key: string, value: string): void }
 const INDEX = "physics-boards:guest:index:v1";
@@ -24,15 +24,18 @@ export class LocalBoards {
     readBoardPayload(board.document);
     return board;
   }
-  create(input: { taskId?: string; title?: string; legacy?: boolean } = {}): SavedBoard {
-    const taskBoard = input.taskId ? this.list().find((board) => board.taskId === input.taskId) : null;
+  create(input: { taskId?: string; title?: string; legacy?: boolean; mode?: BoardTaskOpenMode } = {}): SavedBoard {
+    const mode = parseBoardTaskOpenMode(input.mode);
+    const taskBoard = input.taskId
+      ? this.list().find((board) => board.id === localTaskBoardId(input.taskId!, mode) || (mode === "guided" && board.taskId === input.taskId && !board.id.endsWith("-seminar")))
+      : null;
     if (taskBoard) return this.read(taskBoard.id);
-    let id = input.taskId ? `local-task-${input.taskId}` : input.legacy ? "local-legacy" : `local-${crypto.randomUUID()}`;
+    let id = input.taskId ? localTaskBoardId(input.taskId, mode) : input.legacy ? "local-legacy" : `local-${crypto.randomUUID()}`;
     const existing = this.storage.getItem(key(id));
     if (existing && !(JSON.parse(existing) as { deletedAt?: string }).deletedAt) return this.read(id);
     if (existing) id = `local-${crypto.randomUUID()}`;
     const task = input.taskId ? boardTaskById.get(input.taskId) : null;
-    let document = createTaskDocument(input.taskId || null);
+    let document = createTaskDocument(input.taskId || null, { mode });
     if (input.legacy) {
       const previous = this.storage.getItem(STORAGE_KEY);
       if (previous) {
@@ -41,7 +44,8 @@ export class LocalBoards {
         document = createBoardDocument(parsed.objects, parsed.ink ?? parseInk(this.storage.getItem(INK_STORAGE_KEY)));
       }
     }
-    const board: SavedBoard = { id, ownerId: null, title: task?.title || input.title?.trim().slice(0, 160) || "Моя доска",
+    const title = task ? (mode === "seminar" ? `${task.title} · семинар` : task.title) : input.title?.trim().slice(0, 160) || "Моя доска";
+    const board: SavedBoard = { id, ownerId: null, title,
       taskId: task?.id || null, taskRevision: task?.revision || null, revision: 0, role: "owner", updatedAt: new Date().toISOString(), document };
     return this.save(board, document);
   }

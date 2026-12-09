@@ -28,3 +28,18 @@ test("objectsForCatalogItem: вопрос без сцены даёт карто�
   assert.equal(objects[0]?.kind, "task-card");
   assert.match(objects[0]?.text ?? "", /ртути/);
 });
+
+test("createTaskDocument: guided содержит шаблон, seminar — карточку и схему без него", () => {
+  const guided = createTaskDocument("friction-spring");
+  assert.ok(guided.objects.some((object) => object.kind === "solution-template"));
+  assert.ok(guided.objects.some((object) => object.kind === "task-card"));
+  assert.ok(guided.objects.some((object) => object.kind === "frame"));
+
+  let n = 0;
+  const seminar = createTaskDocument("friction-spring", { mode: "seminar", idFactory: () => `s${n++}` });
+  assert.ok(seminar.objects.some((object) => object.kind === "task-card"));
+  assert.ok(seminar.objects.some((object) => object.kind === "frame"));
+  assert.ok(!seminar.objects.some((object) => object.kind === "solution-template"));
+  const frame = seminar.objects.find((object) => object.kind === "frame");
+  assert.equal(frame?.parentId, undefined);
+});

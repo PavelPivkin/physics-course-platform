@@ -14,6 +14,7 @@ export async function openBoardWorkspace(params: URLSearchParams, status: (text:
   const local = new LocalBoards(localStorage);
   const id = params.get("board");
   const taskId = params.get("task") || undefined;
+  const mode = params.get("mode") === "seminar" ? "seminar" as const : undefined;
   if (id && taskId) throw new Error("Откройте ссылку на задачу или доску отдельно");
   if (account.getState().status === "offline") throw new Error("Не удалось проверить аккаунт. Подключитесь к серверу и обновите страницу.");
   const legacy = params.get("legacy") === "1";
@@ -24,11 +25,12 @@ export async function openBoardWorkspace(params: URLSearchParams, status: (text:
   const access = new URLSearchParams(location.hash.slice(1)).get("access");
   if (cloud && id && access) await api!.joinBoardLink(id, access);
   let board: SavedBoard = id ? (cloud ? await api!.board(id) : local.read(id))
-    : cloud ? await api!.createBoard({ taskId }) : local.create({ taskId, legacy: !taskId });
+    : cloud ? await api!.createBoard({ taskId, mode }) : local.create({ taskId, legacy: !taskId, mode });
   readBoardPayload(board.document);
   const url = new URL(window.location.href);
   if (cloud && access) url.hash = "";
   url.searchParams.delete("task");
+  url.searchParams.delete("mode");
   url.searchParams.set("board", board.id);
   window.history.replaceState(null, "", url);
 

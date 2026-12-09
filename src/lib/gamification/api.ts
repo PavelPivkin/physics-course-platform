@@ -157,7 +157,7 @@ export function createApiClient({ base, fetchImpl, storage = null, timeoutMs = 1
     setBoardLink: (id: string, input: { role: "viewer" | "editor" | null; regenerate?: boolean }) => request<import("../../types/boards.ts").BoardLink>("PUT", `/api/boards/${encodeURIComponent(id)}/link`, input),
     joinBoardLink: (id: string, token: string) => request<{ ok: boolean }>("POST", `/api/boards/${encodeURIComponent(id)}/join-link`, { token }),
     deleteBoard: (id: string) => request<{ ok: boolean }>("DELETE", `/api/boards/${encodeURIComponent(id)}`),
-    createBoard: (input: { taskId?: string; title?: string; groupId?: string }) => request<SavedBoard>("POST", "/api/boards", input),
+    createBoard: (input: { taskId?: string; title?: string; groupId?: string; mode?: "seminar" | "guided" }) => request<SavedBoard>("POST", "/api/boards", input),
     board: (id: string) => request<SavedBoard>("GET", `/api/boards/${encodeURIComponent(id)}`),
     boardLiveTicket: (id: string) => request<{ ticket: string; iceServers: RTCIceServer[] }>("POST", `/api/boards/${encodeURIComponent(id)}/live-ticket`),
     saveBoard: (id: string, revision: number, document: BoardDocument) => request<SavedBoard>("PUT", `/api/boards/${encodeURIComponent(id)}`, { revision, document }),

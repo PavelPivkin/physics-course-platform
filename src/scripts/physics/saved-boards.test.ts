@@ -58,6 +58,19 @@ test("прежняя сцена и рукопись копируются без 
   assert.equal(store.getItem(STORAGE_KEY), JSON.stringify(original));
 });
 
+test("семинар создаёт отдельную доску без шаблона и не затирает guided", () => {
+  const local = new LocalBoards(storage());
+  const guided = local.create({ taskId: "friction-spring" });
+  const seminar = local.create({ taskId: "friction-spring", mode: "seminar" });
+  assert.notEqual(seminar.id, guided.id);
+  assert.ok(guided.document.objects.some((object) => object.kind === "solution-template"));
+  assert.ok(!seminar.document.objects.some((object) => object.kind === "solution-template"));
+  assert.ok(seminar.document.objects.some((object) => object.kind === "task-card"));
+  assert.ok(seminar.document.objects.some((object) => object.kind === "frame"));
+  assert.equal(local.create({ taskId: "friction-spring", mode: "seminar" }).id, seminar.id);
+  assert.equal(local.create({ taskId: "friction-spring" }).id, guided.id);
+});
+
 test("неизвестная задача и неполная сцена не подменяются демонстрацией", () => {
   assert.throws(() => createTaskDocument("missing"), /недоступна/);
   assert.throws(() => new LocalBoards(storage()).read("local-missing"), /не найдена/);

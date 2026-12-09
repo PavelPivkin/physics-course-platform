@@ -1,20 +1,38 @@
-import { boardTaskById } from "../../data/boardTasks.ts";
+import { boardTaskById, parseBoardTaskOpenMode, type BoardTaskOpenMode } from "../../data/boardTasks.ts";
 import { catalogCardText, catalogItemById } from "../../data/itemCatalog.ts";
 import { visualNeedLabel } from "../../data/catalogTaxonomy.ts";
 import { createGuidedFrictionDemo } from "./task-solution-demo.ts";
 import { createBoardDocument } from "./scene-storage.ts";
 import type { BoardObject, Point } from "./model.ts";
 
-export function createTaskDocument(taskId: string | null, idFactory: () => string = () => crypto.randomUUID()) {
+export type TaskDocumentOptions = { mode?: BoardTaskOpenMode; idFactory?: () => string };
+
+function normalizeTaskDocumentOptions(options: TaskDocumentOptions | (() => string) = {}): Required<TaskDocumentOptions> {
+  if (typeof options === "function") return { mode: "guided", idFactory: options };
+  return { mode: parseBoardTaskOpenMode(options.mode), idFactory: options.idFactory ?? (() => crypto.randomUUID()) };
+}
+
+/** Семинар: карточка и схема без шаблона решения и guided-слотов. */
+export function withoutSolutionTemplate(objects: BoardObject[]): BoardObject[] {
+  const templates = new Set(objects.filter((object) => object.kind === "solution-template").map((object) => object.id));
+  if (!templates.size) return objects;
+  return objects
+    .filter((object) => object.kind !== "solution-template")
+    .map((object) => (object.parentId && templates.has(object.parentId) ? { ...object, parentId: undefined } : object));
+}
+
+export function createTaskDocument(taskId: string | null, options: TaskDocumentOptions | (() => string) = {}) {
+  const { mode, idFactory } = normalizeTaskDocumentOptions(options);
   if (!taskId) return createBoardDocument([], []);
   const task = boardTaskById.get(taskId);
   if (!task?.scene) throw new Error("Задача недоступна для доски");
   const note = visualNeedLabel(task.needsVisual);
-  const objects: BoardObject[] = task.scene === "friction-spring" ? createGuidedFrictionDemo(idFactory) : [{
+  let objects: BoardObject[] = task.scene === "friction-spring" ? createGuidedFrictionDemo(idFactory) : [{
     id: idFactory(), kind: "task-card", label: task.title,
     text: note ? `${task.statement}\n\n${note}` : task.statement,
     color: "#ffffff", x: 600, y: 220, w: 900, h: 240,
   }];
+  if (mode === "seminar") objects = withoutSolutionTemplate(objects);
   return createBoardDocument(objects, []);
 }
 
