@@ -52,7 +52,7 @@ const groupsWithSymbols = new Set(["mechanics", "thermal"]);
                 <div class="catalog-copy">
                   <p>{topic.eyebrow}</p>
                   <h3>{topic.title}</h3>
-                  <span>{topic.summary}</span>
+                  {topic.summary && <span>{topic.summary}</span>}
                 </div>
                 <div class="catalog-tags">
                   {topic.tracks.map((track) => <span>{track}</span>)}

@@ -51,7 +51,7 @@ const config = {
   <div class="question-shell">
     <p class="visually-hidden">{description}</p>
     <div class="question-topline">
-      <a class="trainer-exit" href={exitHref} data-trainer-exit aria-label={exitLabel} title={exitLabel}>←</a>
+      <a class="trainer-exit" href={exitHref} data-trainer-exit data-trainer-back aria-label="Назад" title="Назад">←</a>
       <h1 class="trainer-title">{title}</h1>
       <span class="question-counter" data-question-number>01 / {String(total).padStart(2, "0")}</span>
       <span class="question-timer" data-timer hidden aria-live="off"></span>
@@ -122,6 +122,12 @@ const config = {
         root.querySelectorAll<HTMLAnchorElement>("[data-trainer-exit]").forEach((link) => { link.href = back; });
       }
     }
+    root.querySelector<HTMLAnchorElement>("[data-trainer-back]")?.addEventListener("click", (event) => {
+      const cameFromSite = document.referrer.startsWith(window.location.origin);
+      if (!cameFromSite || window.history.length < 2) return;
+      event.preventDefault();
+      window.history.back();
+    });
     mountRunner(root, config);
   });
 </script>

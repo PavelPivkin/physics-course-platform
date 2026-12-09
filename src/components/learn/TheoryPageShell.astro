@@ -14,11 +14,18 @@ interface Props {
 const { topic, sectionTitles } = Astro.props;
 const base = import.meta.env.BASE_URL.replace(/\/?$/, "/");
 const topicTest = testForTopic(topic.slug);
-const topicTasks = boardTasksForTopic(topic.slug);
+const topicTasks = topic.showBoard === false ? [] : boardTasksForTopic(topic.slug);
 const module = curriculumModules.find((item) => item.theoryHref === `learn/${topic.slug}/`);
+const pathLinks = module
+  ? [
+      { href: `${base}${module.presentationHref}`, label: "Слайды для урока" },
+      ...(topicTasks[0] ? [{ href: `${base}${boardTaskHref(topicTasks[0].id)}`, label: "Решить на доске" }] : []),
+      { href: `${base}${module.trainerHref}`, label: "Тренажёр навыков" },
+    ]
+  : [];
 ---
 
-<BaseLayout title={`${topic.title} — Физика`} description={topic.summary}>
+<BaseLayout title={`${topic.title} — Физика`} description={topic.summary || topic.title}>
   <SiteHeader active="learn" />
   <main class="topic-page">
     <section class="topic-hero page-shell">
@@ -27,36 +34,35 @@ const module = curriculumModules.find((item) => item.theoryHref === `learn/${top
         <div>
           <p class="eyebrow">{topic.eyebrow}</p>
           <h1>{topic.title}</h1>
-          <p class="topic-lead">{topic.summary}</p>
+          {topic.summary && <p class="topic-lead">{topic.summary}</p>}
           <div class="tag-row">{topic.tracks.map((track) => <span>{track}</span>)}</div>
         </div>
-        <div class="topic-hero-symbol" aria-hidden="true">
-          <span>{topic.accent}</span>
-          <svg viewBox="0 0 320 220">
-            <path d="M22 180 C82 175 95 128 148 118 S227 50 296 37"></path>
-            <line x1="20" y1="180" x2="303" y2="180"></line>
-            <line x1="32" y1="194" x2="32" y2="23"></line>
-            <circle cx="148" cy="118" r="6"></circle>
-          </svg>
-        </div>
+        {topic.skills.length > 0 && (
+          <aside class="topic-hero-skills" aria-label="Здесь научимся">
+            <span>Здесь научимся:</span>
+            <ul>
+              {topic.skills.map((skill) => <li>{skill}</li>)}
+            </ul>
+          </aside>
+        )}
       </div>
     </section>
 
     {module && (
       <section class="topic-path page-shell">
-        <div><p class="eyebrow">Практический маршрут</p><h2>Понял → объяснил → решил → проверил</h2></div>
-        <nav aria-label="Материалы темы">
-          <a href={`${base}${module.presentationHref}`}><span>01</span>Слайды для урока</a>
-          {topicTasks[0] && <a href={`${base}${boardTaskHref(topicTasks[0].id)}`}><span>02</span>Решить на доске</a>}
-          <a href={`${base}${module.trainerHref}`}><span>03</span>Тренажёр навыков</a>
+        <p class="eyebrow">Практический маршрут</p>
+        <nav aria-label="Материалы темы" style={`--path-count: ${pathLinks.length}`}>
+          {pathLinks.map((link, index) => <a href={link.href}><span>{String(index + 1).padStart(2, "0")}</span>{link.label}</a>)}
         </nav>
       </section>
     )}
 
     {topicTest && (
       <aside class="topic-test-banner page-shell" aria-label="Входная проверка">
-        <p><strong>Уже знакомы с темой?</strong> Необязательная входная проверка покажет, что стоит читать внимательнее.</p>
-        <a class="secondary-button" href={`${base}practice/test/${topicTest.id}/`}>Пройти тест «{topicTest.title}» <span>→</span></a>
+        <p>Уже знакомы с темой?</p>
+        <div class="topic-test-banner-action">
+          <a class="btn btn-secondary btn-outline" href={`${base}practice/test/${topicTest.id}/`}>Пройти тест «{topicTest.title}» <span>→</span></a>
+        </div>
       </aside>
     )}
 
@@ -70,10 +76,6 @@ const module = curriculumModules.find((item) => item.theoryHref === `learn/${top
         ) : (
           <p class="topic-aside-note">Конспект появится позже.</p>
         )}
-        <div class="skill-box">
-          <span>Навыки</span>
-          {topic.skills.map((skill) => <p>✓ {skill}</p>)}
-        </div>
       </aside>
 
       <article class:list={["theory-content", { "is-placeholder": sectionTitles.length === 0 }]}>
