@@ -23,6 +23,7 @@ const pathLinks = module
       { href: `${base}${module.trainerHref}`, label: "Тренажёр навыков" },
     ]
   : [];
+const continueLinks = entityLinks.filter((entity) => entity.kind !== "board" && entity.kind !== "tiktok" && entity.kind !== "max" && entity.kind !== "simulations");
 ---
 
 <BaseLayout title={`${topic.title} — Физика`} description={topic.summary || topic.title}>
@@ -97,7 +98,7 @@ const pathLinks = module
 
     {topicTasks.length > 0 && <section class="connections-section page-shell" aria-label="Задачи по теме">
       <div class="section-heading"><p class="eyebrow">Применить теорию</p><h2>Решить на доске</h2><p>Каждая задача открывает ваше личное решение. К нему можно вернуться позже.</p></div>
-      <div class="entity-grid">{topicTasks.map((task) => <a class="entity-card entity-board" href={`${base}${boardTaskHref(task.id)}`}>
+      <div class="entity-grid" style={`--entity-count: ${topicTasks.length}`}>{topicTasks.map((task) => <a class="entity-card entity-board" href={`${base}${boardTaskHref(task.id)}`}>
         <h3>{task.title}</h3><p>{task.statement}</p><span class="entity-action">{task.scene === "friction-spring" ? "С подсказками" : "Самостоятельно"} →</span>
       </a>)}</div>
     </section>}
@@ -108,8 +109,8 @@ const pathLinks = module
         <h2>Одна тема — несколько способов разобраться</h2>
         <p>Сейчас карточки показывают будущие связи. Позже наполнение будет подбираться автоматически по теме и навыку.</p>
       </div>
-      <div class="entity-grid">
-        {entityLinks.filter((entity) => entity.kind !== "board").map((entity) => (
+      <div class="entity-grid" style={`--entity-count: ${continueLinks.length}`}>
+        {continueLinks.map((entity) => (
           <a class={`entity-card entity-${entity.kind}`} href={`${base}${entity.href}?topic=${topic.slug}`}>
             <div><span>{entity.icon}</span><i></i></div>
             <h3>{entity.title}</h3>
@@ -117,6 +118,14 @@ const pathLinks = module
             <span class="entity-action">Перейти →</span>
           </a>
         ))}
+        {/* Карточка коротких видео по теме — вернуть, когда появятся ролики.
+        <a class="entity-card entity-tiktok" href={`${base}videos/?topic=${topic.slug}`}>
+          <div><span>04</span><i></i></div>
+          <h3>TikTok</h3>
+          <p>Короткое объяснение и типичная ошибка</p>
+          <span class="entity-action">Перейти →</span>
+        </a>
+        */}
       </div>
     </section>
   </main>

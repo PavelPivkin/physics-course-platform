@@ -1,9 +1,43 @@
 ---
 const base = import.meta.env.BASE_URL.replace(/\/?$/, "/");
+const iconsBase = `${base}icons/messengers`;
+/** Адреса аккаунтов платформы. Пустая строка — пока внутренняя страница. */
+const tiktokUrl = "";
+const maxUrl = "";
+
+const accounts = [
+  { id: "tiktok", label: "TikTok", href: tiktokUrl || `${base}videos/`, external: Boolean(tiktokUrl) },
+  { id: "max", label: "MAX", href: maxUrl || `${base}max/`, external: Boolean(maxUrl) },
+] as const;
 ---
 
-<footer class="app-footer page-shell">
-  <span>Физика с Пивкиным</span>
-  <a href={`${base}tasks/`}>Все вопросы и задачи</a>
-  <span>Прототип структуры платформы · 2026</span>
+<footer class="footer sm:footer-horizontal page-shell py-10 text-[color:var(--muted)]">
+  <aside>
+    <p>Физика с Пивкиным</p>
+    <p>Прототип структуры платформы · 2026</p>
+  </aside>
+  <nav>
+    <a class="link link-hover" href={`${base}tasks/`}>Все вопросы и задачи</a>
+  </nav>
+  <nav>
+    <div class="grid grid-flow-col gap-4">
+      {accounts.map((account) => (
+        <a
+          class="btn btn-ghost btn-circle"
+          href={account.href}
+          aria-label={account.label}
+          {...(account.external ? { target: "_blank", rel: "noreferrer noopener" } : {})}
+        >
+          <img
+            class:list={["size-6", { "invert [[data-theme=physics-light]_&]:invert-0": account.id === "tiktok" }]}
+            src={`${iconsBase}/${account.id}.svg`}
+            alt=""
+            width="24"
+            height="24"
+            draggable={false}
+          />
+        </a>
+      ))}
+    </div>
+  </nav>
 </footer>
