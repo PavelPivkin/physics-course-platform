@@ -778,9 +778,13 @@
 
 .collaboration-card,
 .board-settings-card,
-.formula-card {
+.formula-card,
+.task-hints-card {
   padding: 1.5rem;
 }
+
+.task-hints-dialog { width: min(22rem, calc(100vw - 2rem)); }
+.task-hints-dialog .dialog-actions { margin-top: 1.25rem; }
 
 .formula-source-field { display: grid; gap: .5rem; }
 .formula-source-field > span, .formula-result > span, .formula-templates > span { color: var(--board-muted); font-size: .67rem; text-transform: uppercase; letter-spacing: .08em; }

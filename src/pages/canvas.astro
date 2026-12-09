@@ -362,6 +362,22 @@ const homeUrl = import.meta.env.BASE_URL.replace(/\/?$/, "/");
       </form>
     </dialog>
 
+    <dialog class="board-modal task-hints-dialog" data-task-hints-dialog>
+      <form method="dialog" class="task-hints-card">
+        <div class="dialog-heading">
+          <div>
+            <p data-task-hints-title>Задача на доске</p>
+            <h2>Показать подсказки?</h2>
+          </div>
+          <button class="dialog-close" value="cancel" aria-label="Закрыть">×</button>
+        </div>
+        <div class="dialog-actions">
+          <button class="btn" type="button" data-task-hints="yes">Да</button>
+          <button class="btn btn-ghost" type="button" data-task-hints="no">Нет</button>
+        </div>
+      </form>
+    </dialog>
+
     <dialog class="board-modal formula-dialog" data-formula-dialog>
       <form method="dialog" class="formula-card">
         <div class="dialog-heading">

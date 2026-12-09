@@ -29,6 +29,41 @@ test("objectsForCatalogItem: вопрос без сцены даёт карто�
   assert.match(objects[0]?.text ?? "", /ртути/);
 });
 
+test("objectsForCatalogItem: seminar кладёт карточку и схему без шаблона", () => {
+  let n = 0;
+  const seminar = objectsForCatalogItem("friction-spring", { mode: "seminar", idFactory: () => `s${n++}` });
+  assert.ok(seminar.some((object) => object.kind === "task-card"));
+  assert.ok(seminar.some((object) => object.kind === "frame"));
+  assert.ok(!seminar.some((object) => object.kind === "solution-template"));
+  n = 0;
+  const guided = objectsForCatalogItem("friction-spring", { mode: "guided", idFactory: () => `g${n++}` });
+  assert.ok(guided.some((object) => object.kind === "solution-template"));
+});
+
+test("objectsForCatalogItem: template сцепляет карточку с шаблоном и убирает схему", () => {
+  let n = 0;
+  const objects = objectsForCatalogItem("friction-spring", { mode: "template", idFactory: () => `t${n++}` });
+  const card = objects.find((object) => object.kind === "task-card");
+  const template = objects.find((object) => object.kind === "solution-template");
+  assert.ok(card);
+  assert.ok(template);
+  assert.equal(template?.parentId, card?.id);
+  assert.equal(template?.solution?.mode, "sandbox");
+  assert.deepEqual(template?.solution?.hints, []);
+  assert.ok(!objects.some((object) => object.kind === "frame"));
+  assert.ok(template?.solution?.givenRows.some((row) => row.symbol === "m"));
+});
+
+test("objectsForCatalogItem: template для вопроса без сцены добавляет пустой шаблон", () => {
+  let n = 0;
+  const objects = objectsForCatalogItem("v2-03", { mode: "template", idFactory: () => `q${n++}` });
+  const card = objects.find((object) => object.kind === "task-card");
+  const template = objects.find((object) => object.kind === "solution-template");
+  assert.equal(objects.length, 2);
+  assert.equal(template?.parentId, card?.id);
+  assert.equal(template?.solution?.mode, "sandbox");
+});
+
 test("createTaskDocument: guided содержит шаблон, seminar — карточку и схему без него", () => {
   const guided = createTaskDocument("friction-spring");
   assert.ok(guided.objects.some((object) => object.kind === "solution-template"));

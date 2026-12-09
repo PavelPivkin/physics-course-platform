@@ -37,7 +37,7 @@ import { visualNeedLabel } from "../data/catalogTaxonomy";
 import { boardTaskById, displayedBoardTaskId } from "../data/boardTasks";
 import { formulaPaletteSections, parseFormulaPaletteSection } from "../data/boardFormulas";
 import { bindCatalogFilter, matchesCatalogFilter } from "../lib/catalog/filter";
-import { cloneTaskGroup, objectsForCatalogItem } from "./physics/task-scenes";
+import { cloneTaskGroup, objectsForCatalogItem, type TaskPlacementMode } from "./physics/task-scenes";
 import { pointerDownIntent } from "./physics/pointer-intent";
 
 async function startBoard() {
@@ -96,8 +96,11 @@ const shareResult = document.querySelector<HTMLElement>("[data-share-result]");
 const shareInput = document.querySelector<HTMLInputElement>("[data-share-link]");
 const properties = document.querySelector<HTMLElement>("[data-object-properties]");
 const tasksDialog = document.querySelector<HTMLDialogElement>("[data-tasks-dialog]");
+const taskHintsDialog = document.querySelector<HTMLDialogElement>("[data-task-hints-dialog]");
+const taskHintsTitle = document.querySelector<HTMLElement>("[data-task-hints-title]");
 const taskSearch = document.querySelector<HTMLInputElement>("[data-task-search]");
 const taskResults = document.querySelector<HTMLElement>("[data-task-results]");
+let pendingTaskId = "";
 const forceScale = document.querySelector<HTMLSelectElement>("[data-force-scale]");
 const simulationState = document.querySelector<HTMLElement>("[data-simulation-state]");
 const gravityInput = document.querySelector<HTMLInputElement>("[data-gravity]");
@@ -684,7 +687,26 @@ tasksDialog?.querySelector("form")?.addEventListener("keydown", (event) => {
 });
 taskResults?.addEventListener("click", (event) => {
   const task = (event.target as HTMLElement).closest<HTMLButtonElement>("[data-task-id]");
-  if (task) attachTask(task.dataset.taskId || "");
+  const taskId = task?.dataset.taskId || "";
+  if (!taskId) return;
+  pendingTaskId = taskId;
+  if (taskHintsTitle) {
+    taskHintsTitle.textContent = catalogItems.find((item) => item.id === taskId)?.title
+      || boardTaskById.get(taskId)?.title
+      || "Задача на доске";
+  }
+  taskHintsDialog?.showModal();
+});
+taskHintsDialog?.querySelectorAll<HTMLButtonElement>("[data-task-hints]").forEach((button) => {
+  button.addEventListener("click", () => {
+    const taskId = pendingTaskId;
+    pendingTaskId = "";
+    taskHintsDialog?.close();
+    attachTask(taskId, button.dataset.taskHints === "yes" ? "guided" : "template");
+  });
+});
+taskHintsDialog?.addEventListener("close", () => {
+  pendingTaskId = "";
 });
 
 document.querySelectorAll<HTMLButtonElement>("[data-simulation]").forEach((button) => {
@@ -1727,9 +1749,9 @@ function renderTasks(state = catalogFilter?.getState() ?? { section: "", format:
   }).join("") || "<p class=\"panel-hint\">Ничего не найдено.</p>";
 }
 
-function attachTask(taskId: string) {
-  if (!requireEditable()) return;
-  const prepared = objectsForCatalogItem(taskId, createId);
+function attachTask(taskId: string, mode: TaskPlacementMode) {
+  if (!taskId || !requireEditable()) return;
+  const prepared = objectsForCatalogItem(taskId, { mode, idFactory: createId });
   if (!prepared.length) return;
   const placed = cloneTaskGroup(prepared, boardCenter(), createId);
   const added = commit(() => { objects.push(...placed); });
@@ -1737,7 +1759,7 @@ function attachTask(taskId: string) {
   const cardId = placed.find((object) => object.kind === "task-card")?.id ?? placed[0]?.id;
   if (cardId) selection.replace([cardId], cardId);
   tasksDialog?.close();
-  showToast("Задание добавлено на доску");
+  showToast(mode === "template" ? "Условие и шаблон решения" : "Задание добавлено с подсказками");
   render();
 }
 
