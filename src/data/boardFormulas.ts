@@ -127,7 +127,31 @@ export function formulasGroupedByTopic(formulas: readonly BoardFormula[] = board
 
 const SECTION_ORDER: CatalogSectionId[] = ["mechanics", "thermal", "electro", "quantum", "foundation", "language", "oge"];
 
-export function formulaPaletteSections(topicIds: readonly string[] = [], formulas: readonly BoardFormula[] = boardFormulas): FormulaPaletteSection[] {
+/** Разделы кодификатора в фильтре палитры: короткие подписи, чтобы ряд уместился в шторку. */
+export const formulaPaletteFilterSections: Array<{ id: CatalogSectionId; title: string }> = [
+  { id: "mechanics", title: "Механика" },
+  { id: "thermal", title: "Тепло" },
+  { id: "electro", title: "Электричество" },
+  { id: "quantum", title: "Кванты" },
+];
+
+export function parseFormulaPaletteSection(value: unknown): CatalogSectionId | "" {
+  return formulaPaletteFilterSections.some((section) => section.id === value) ? value as CatalogSectionId : "";
+}
+
+export function formulaPaletteSections(
+  topicIds: readonly string[] = [],
+  formulas: readonly BoardFormula[] = boardFormulas,
+  sectionId: CatalogSectionId | "" = "",
+): FormulaPaletteSection[] {
+  if (sectionId) {
+    const items = formulas.filter((formula) => sectionIdForTopic(formula.topicIds[0] ?? "") === sectionId);
+    if (!items.length) return [];
+    const title = formulaPaletteFilterSections.find((section) => section.id === sectionId)?.title
+      ?? catalogSections.find((section) => section.id === sectionId)?.title
+      ?? sectionTitle(sectionId);
+    return [{ id: sectionId, title, formulas: items }];
+  }
   const matching = formulasMatchingTopics(topicIds, formulas);
   const matched = new Set(matching.map((formula) => formula.id));
   const rest = topicIds.length ? formulas.filter((formula) => !matched.has(formula.id)) : formulas;

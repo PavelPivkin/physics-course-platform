@@ -35,7 +35,7 @@ import { SavedBoardLive } from "../lib/boards/live";
 import { catalogFilterTopics, catalogItems, formatTitle } from "../data/itemCatalog";
 import { visualNeedLabel } from "../data/catalogTaxonomy";
 import { boardTaskById, displayedBoardTaskId } from "../data/boardTasks";
-import { formulaPaletteSections } from "../data/boardFormulas";
+import { formulaPaletteSections, parseFormulaPaletteSection } from "../data/boardFormulas";
 import { bindCatalogFilter, matchesCatalogFilter } from "../lib/catalog/filter";
 import { cloneTaskGroup, objectsForCatalogItem } from "./physics/task-scenes";
 import { pointerDownIntent } from "./physics/pointer-intent";
@@ -469,7 +469,11 @@ document.querySelectorAll<HTMLButtonElement>("[data-force]").forEach((button) =>
   });
 });
 
-fillFormulaPalette(displayedBoardTaskId(workspace?.board.taskId));
+const formulaSectionFilter = formulaPalette?.querySelector<HTMLFormElement>("[data-formula-section-filter]");
+formulaSectionFilter?.addEventListener("submit", (event) => event.preventDefault());
+formulaSectionFilter?.addEventListener("change", () => fillFormulaPalette());
+formulaSectionFilter?.addEventListener("reset", () => fillFormulaPalette(""));
+fillFormulaPalette();
 formulaPalette?.addEventListener("click", (event) => {
   const button = (event.target as HTMLElement | null)?.closest<HTMLButtonElement>("[data-formula]");
   if (!button || !formulaPalette.contains(button)) return;
@@ -481,11 +485,17 @@ function boardTopicIds(taskId: string | null | undefined): string[] {
   return id ? boardTaskById.get(id)?.topicIds ?? [] : [];
 }
 
-function fillFormulaPalette(taskId: string | null | undefined) {
+function selectedFormulaSection() {
+  const checked = formulaSectionFilter?.querySelector<HTMLInputElement>("input[type='radio']:checked");
+  return parseFormulaPaletteSection(checked?.value);
+}
+
+function fillFormulaPalette(sectionId = selectedFormulaSection()) {
   const list = formulaPalette?.querySelector<HTMLElement>("[data-formula-palette-list]");
   if (!list) return;
+  const taskId = displayedBoardTaskId(workspace?.board.taskId);
   list.replaceChildren();
-  for (const section of formulaPaletteSections(boardTopicIds(taskId))) {
+  for (const section of formulaPaletteSections(boardTopicIds(taskId), undefined, sectionId)) {
     const group = document.createElement("div");
     group.className = "formula-palette-group";
     const title = document.createElement("p");

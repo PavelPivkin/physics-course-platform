@@ -2,7 +2,7 @@
 /* DaisyUI грузим не целиком: кнопки/join, вкладки, статистика, подсказки, списки, поля, бейджи, алерты, лоадеры и переключатели. */
 @plugin "daisyui" {
   themes: false;
-  include: properties, button, join, tab, stat, tooltip, list, toggle, input, badge, alert, loading;
+  include: properties, button, join, tab, stat, tooltip, list, toggle, input, badge, alert, loading, filter;
 }
 
 @font-face {

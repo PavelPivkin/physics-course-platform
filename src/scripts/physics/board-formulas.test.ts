@@ -4,8 +4,10 @@ import {
   KOD_CODES_WITH_FORMULAS,
   boardFormulaById,
   boardFormulas,
+  formulaPaletteFilterSections,
   formulaPaletteSections,
   formulasMatchingTopics,
+  parseFormulaPaletteSection,
 } from "../../data/boardFormulas.ts";
 
 test("у каждой формульной строки кодификатора есть запись", () => {
@@ -50,4 +52,14 @@ test("без задачи палитра группируется по разд�
   assert.ok(!sections.some((section) => section.id === "topic"));
   assert.deepEqual(sections.map((section) => section.id), ["mechanics", "thermal", "electro", "quantum"]);
   assert.equal(sections.reduce((sum, section) => sum + section.formulas.length, 0), boardFormulas.length);
+});
+
+test("фильтр по разделу оставляет только его формулы и прячет шпаргалку", () => {
+  assert.deepEqual(formulaPaletteFilterSections.map((section) => section.id), ["mechanics", "thermal", "electro", "quantum"]);
+  assert.equal(parseFormulaPaletteSection("thermal"), "thermal");
+  assert.equal(parseFormulaPaletteSection("topic"), "");
+  const thermal = formulaPaletteSections(["friction"], boardFormulas, "thermal");
+  assert.deepEqual(thermal.map((section) => section.id), ["thermal"]);
+  assert.ok(thermal[0]?.formulas.every((formula) => formula.kod.startsWith("2.")));
+  assert.ok(!thermal.some((section) => section.id === "topic"));
 });
