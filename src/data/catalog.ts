@@ -795,7 +795,7 @@ export const topicGroups: TopicGroup[] = [
   {
     id: "foundation",
     eyebrow: "Верхний уровень",
-    title: "Это база",
+    title: "База",
     summary: "Математические действия, физические термины и единицы измерения, СИ, энергия и материя, масса, сила",
     accent: "00",
     topicSlugs: ["math-foundations", "si-units", "physics-basics"],
