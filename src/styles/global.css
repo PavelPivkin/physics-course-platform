@@ -395,15 +395,15 @@ button:not(.btn):focus-visible { outline: 2px solid var(--orange); outline-offse
 .connections-section { padding-top: 6rem; padding-bottom: 8rem; border-top: 1px solid var(--line); }
 .connections-section .section-heading { max-width: 850px; margin-bottom: 3rem; }
 .connections-section .section-heading > p:last-child { max-width: 650px; color: var(--muted); line-height: 1.6; }
-.entity-grid { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 1px; }
-.entity-card { position: relative; min-height: 245px; padding: 1.6rem; border: 1px solid var(--line); background: var(--navy); }
+.entity-grid { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); padding-top: 1px; padding-left: 1px; }
+.entity-card { position: relative; min-height: 245px; padding: 1.6rem; margin-top: -1px; margin-left: -1px; border: 1px solid var(--line); background: var(--navy); }
 .entity-card > div { display: flex; align-items: center; gap: 0.8rem; margin-bottom: 3.2rem; }
 .entity-card > div span { color: var(--blue-text); font-size: 0.66rem; }
 .entity-card > div i { width: 42px; height: 1px; background: var(--deep-blue); }
 .entity-card h3 { margin-bottom: 0.65rem; text-transform: uppercase; font-size: 1.45rem; }
 .entity-card p { max-width: 16rem; color: var(--muted); font-size: 0.84rem; line-height: 1.5; }
 .entity-action { position: absolute; bottom: 1.5rem; color: var(--orange-text); font-size: 0.76rem; }
-.entity-card:hover { background: var(--panel); }
+.entity-card:hover { z-index: 1; background: var(--panel); }
 
 .trainer-card { position: relative; display: grid; grid-template-columns: 0.85fr 1.2fr auto; align-items: center; gap: 3rem; min-height: 350px; padding: 2.5rem; border: 1px solid var(--line); background: var(--panel-soft); }
 .trainer-visual { position: relative; display: grid; place-items: center; min-height: 250px; border: 1px solid var(--line); background-image: linear-gradient(var(--grid) 1px, transparent 1px), linear-gradient(90deg, var(--grid) 1px, transparent 1px); background-size: 32px 32px; }
@@ -610,9 +610,9 @@ button:not(.btn):focus-visible { outline: 2px solid var(--orange); outline-offse
 
 /* OGE curriculum modules */
 .topic-path { padding-top: 4rem; padding-bottom: 4rem; border-top: 1px solid var(--line); background: var(--panel-soft); }
-.topic-path nav { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 1px; }
-.topic-path nav a { min-height: 130px; padding: 1.3rem; border: 1px solid var(--line); background: var(--navy); color: var(--white); }
-.topic-path nav a:hover { background: var(--panel); }
+.topic-path nav { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); padding-top: 1px; padding-left: 1px; }
+.topic-path nav a { position: relative; min-height: 130px; padding: 1.3rem; margin-top: -1px; margin-left: -1px; border: 1px solid var(--line); background: var(--navy); color: var(--white); }
+.topic-path nav a:hover { z-index: 1; background: var(--panel); }
 .topic-path nav span { display: block; margin-bottom: 2.5rem; color: var(--blue-text); font-size: .66rem; }
 
 .module-grid { display: grid; grid-template-columns: repeat(3, 1fr); gap: 1px; border: 1px solid var(--line); background: var(--line); }
