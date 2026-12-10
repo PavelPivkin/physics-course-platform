@@ -5,7 +5,7 @@ import { topics, type Topic } from "../../data/catalog";
 
 export function getStaticPaths() {
   return topics
-    .filter((topic) => topic.slug !== "friction")
+    .filter((topic) => topic.slug !== "friction" && topic.slug !== "momentum")
     .map((topic) => ({ params: { slug: topic.slug }, props: { topic } }));
 }
 

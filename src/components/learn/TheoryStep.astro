@@ -14,7 +14,7 @@ const renderFormula = (source: string) => katex.renderToString(source, {
   displayMode: true,
   output: "htmlAndMathml",
   throwOnError: true,
-  strict: "warn",
+  strict: (errorCode) => errorCode === "unicodeTextInMathMode" ? "ignore" : "warn",
 });
 ---
 
@@ -23,5 +23,5 @@ const renderFormula = (source: string) => katex.renderToString(source, {
   <h2>{title}</h2>
   <slot />
   {formula && <div class="theory-formula" set:html={renderFormula(formula)} />}
-  {note && <div class="theory-note"><strong>Проверь модель</strong><p>{note}</p></div>}
+  {note && <div class="theory-note"><strong>Обрати внимание</strong><p>{note}</p></div>}
 </section>
