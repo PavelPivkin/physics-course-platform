@@ -22,6 +22,7 @@ export type BoardEmbedActivation = "visible" | "immediate";
 export type BoardEmbedConfig = {
   embedded: boolean;
   sceneUrl: string | null;
+  taskId: string | null;
   frameId: string | null;
   chrome: BoardEmbedChrome;
   capabilities: ReadonlySet<BoardEmbedCapability>;
@@ -48,13 +49,14 @@ export function parseBoardEmbedConfig(params: URLSearchParams, insideFrame = tru
   if (!embedded) {
     const capabilities = new Set<BoardEmbedCapability>(DEFAULT_BOARD_CAPABILITIES);
     if (simulationRequested(params, requested)) capabilities.add("simulate");
-    return { embedded: false, sceneUrl: null, frameId: null, chrome: "full", capabilities };
+    return { embedded: false, sceneUrl: null, taskId: null, frameId: null, chrome: "full", capabilities };
   }
   const rawChrome = params.get("chrome");
   const chrome: BoardEmbedChrome = rawChrome === "full" || rawChrome === "none" ? rawChrome : "compact";
   return {
     embedded: true,
     sceneUrl: params.get("scene"),
+    taskId: params.get("task"),
     frameId: params.get("frame"),
     chrome,
     capabilities: new Set(requested.length ? requested : DEFAULT_EMBED_CAPABILITIES),

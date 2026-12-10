@@ -16,3 +16,15 @@ test("строит ссылку встроенной доски с учётом 
   assert.equal(query.get("frame"), "incline-frame");
   assert.equal(query.get("capabilities"), "panZoom,simulate");
 });
+
+test("строит ссылку на задачу без отдельного JSON-пресета", () => {
+  const url = buildPhysicsBoardEmbedUrl({
+    baseUrl: "/physics-course-platform/",
+    taskId: "momentum-skater-recoil",
+    capabilities: ["panZoom", "select", "edit"],
+  });
+  const query = new URLSearchParams(url.split("?")[1]);
+  assert.equal(query.get("task"), "momentum-skater-recoil");
+  assert.equal(query.has("scene"), false);
+  assert.equal(query.get("capabilities"), "panZoom,select,edit");
+});

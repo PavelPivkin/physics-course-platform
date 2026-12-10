@@ -14,7 +14,7 @@ export interface BoardTaskDefinition {
   source: string;
   answer: string;
   solution: string[];
-  scene: "friction-spring" | "statement" | null;
+  scene: "friction-spring" | "momentum-skater-recoil" | "statement" | null;
   needsVisual?: VisualNeed;
   /** Номер задания бланка ОГЭ, 1–22. Нет поля — задача в экзаменационную сумму не входит. */
   ogeTask?: number;
@@ -30,7 +30,22 @@ export const frictionSpringTask: BoardTaskDefinition = {
   scene: "friction-spring",
 };
 
-export const boardTaskRegistry: BoardTaskDefinition[] = [frictionSpringTask, ...boardTasks.map((task): BoardTaskDefinition => {
+export const momentumSkaterRecoilTask: BoardTaskDefinition = {
+  id: "momentum-skater-recoil", revision: 1,
+  title: "Бросок и откат конькобежца",
+  statement: "Конькобежец массой 48 кг, стоя на льду, бросает горизонтально рюкзак массой 3 кг. После броска конькобежец откатывается на 2,5 м до остановки. Коэффициент трения коньков о лёд равен 0,02. С какой скоростью был брошен рюкзак? Примите g = 10 Н/кг.",
+  topicIds: ["momentum"], skillIds: ["momentum-conservation", "braking-distance", "friction-force"],
+  theoryHref: "learn/momentum/", source: "Авторский аналог механики задания 21 распарсенного варианта 11", answer: "16 м/с",
+  solution: [
+    "По тормозному пути: u = √(2μgs) = 1 м/с.",
+    "За короткое время броска внешним действием по горизонтали пренебрегаем: 0 = mv − Mu.",
+    "v = Mu/m = 16 м/с.",
+  ],
+  scene: "momentum-skater-recoil",
+  ogeTask: 21,
+};
+
+export const boardTaskRegistry: BoardTaskDefinition[] = [frictionSpringTask, momentumSkaterRecoilTask, ...boardTasks.map((task): BoardTaskDefinition => {
   const module = curriculumModules.find((item) => item.id === task.module)!;
   return {
     id: task.id, revision: 1, title: `${module.title} · ${task.skill}`,

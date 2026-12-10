@@ -78,3 +78,14 @@ test("createTaskDocument: guided содержит шаблон, seminar — ка
   const frame = seminar.objects.find((object) => object.kind === "frame");
   assert.equal(frame?.parentId, undefined);
 });
+
+test("задача на импульс содержит подсказки и полную цепочку решения", () => {
+  let n = 0;
+  const document = createTaskDocument("momentum-skater-recoil", { mode: "guided", idFactory: () => `m${n++}` });
+  const template = document.objects.find((object) => object.kind === "solution-template");
+  assert.ok(template?.solution);
+  assert.equal(template.solution.hints.length, 5);
+  assert.deepEqual(template.solution.expected.answer, { value: "16", unit: "м/с" });
+  assert.ok(template.solution.expected.solutionBlockIds.includes("momentum-projection"));
+  assert.ok(document.objects.some((object) => object.kind === "frame"));
+});

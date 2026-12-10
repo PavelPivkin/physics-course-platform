@@ -37,7 +37,7 @@ import { visualNeedLabel } from "../data/catalogTaxonomy";
 import { boardTaskById, displayedBoardTaskId } from "../data/boardTasks";
 import { formulaPaletteSections, parseFormulaPaletteSection } from "../data/boardFormulas";
 import { bindCatalogFilter, matchesCatalogFilter } from "../lib/catalog/filter";
-import { cloneTaskGroup, objectsForCatalogItem, type TaskPlacementMode } from "./physics/task-scenes";
+import { cloneTaskGroup, createTaskDocument, objectsForCatalogItem, type TaskPlacementMode } from "./physics/task-scenes";
 import { pointerDownIntent } from "./physics/pointer-intent";
 
 async function startBoard() {
@@ -2067,16 +2067,21 @@ function applyEmbedConfiguration() {
 }
 
 async function loadEmbeddedScene() {
-  if (!embedConfig.sceneUrl) {
-    showToast("Для встроенной доски не указан JSON-файл сцены");
+  if (!embedConfig.sceneUrl && !embedConfig.taskId) {
+    showToast("Для встроенной доски не указана сцена или задача");
     return;
   }
   try {
-    const url = new URL(embedConfig.sceneUrl, window.location.href);
-    if (url.origin !== window.location.origin) throw new Error("JSON встроенной доски должен находиться на том же сайте");
-    const response = await fetch(url, { credentials: "same-origin" });
-    if (!response.ok) throw new Error(`Не удалось загрузить сцену: HTTP ${response.status}`);
-    const scenePayload = await response.json() as unknown;
+    let scenePayload: unknown;
+    if (embedConfig.taskId) {
+      scenePayload = createTaskDocument(embedConfig.taskId, { mode: "guided" });
+    } else {
+      const url = new URL(embedConfig.sceneUrl!, window.location.href);
+      if (url.origin !== window.location.origin) throw new Error("JSON встроенной доски должен находиться на том же сайте");
+      const response = await fetch(url, { credentials: "same-origin" });
+      if (!response.ok) throw new Error(`Не удалось загрузить сцену: HTTP ${response.status}`);
+      scenePayload = await response.json() as unknown;
+    }
     const loaded = normalizeObjects(readBoardPayload(scenePayload));
     objects = embedConfig.frameId ? selectFrameObjects(loaded, embedConfig.frameId) : loaded;
     if (embedConfig.frameId && !objects.some((object) => object.id === embedConfig.frameId && object.kind === "frame")) {
@@ -2090,8 +2095,18 @@ async function loadEmbeddedScene() {
       if (embeddedInk) inkStore.replaceAll(embeddedInk);
     }
     render();
-    const frame = embedConfig.frameId ? scene.get(embedConfig.frameId) : objects.find((object) => object.kind === "frame");
-    if (frame?.kind === "frame") renderer.fitBounds(scene.entity(frame).bounds(), 36);
+    const frame = embedConfig.frameId ? scene.get(embedConfig.frameId) : undefined;
+    if (frame?.kind === "frame") {
+      renderer.fitBounds(scene.entity(frame).bounds(), 36);
+    } else if (objects.length) {
+      const bounds = objects.map((object) => scene.entity(object).bounds());
+      renderer.fitBounds({
+        left: Math.min(...bounds.map((bound) => bound.left)),
+        top: Math.min(...bounds.map((bound) => bound.top)),
+        right: Math.max(...bounds.map((bound) => bound.right)),
+        bottom: Math.max(...bounds.map((bound) => bound.bottom)),
+      }, 48);
+    }
     updateZoom();
   } catch (error) {
     showToast(error instanceof Error ? error.message : "Не удалось загрузить встроенную доску");

@@ -2,6 +2,7 @@ import { boardTaskById, type BoardTaskOpenMode } from "../../data/boardTasks.ts"
 import { catalogCardText, catalogItemById } from "../../data/itemCatalog.ts";
 import { visualNeedLabel } from "../../data/catalogTaxonomy.ts";
 import { createGuidedFrictionDemo } from "./task-solution-demo.ts";
+import { createGuidedMomentumSkaterTask } from "./momentum-task-solution-demo.ts";
 import { createBoardDocument } from "./scene-storage.ts";
 import { alignAttachedTaskCard } from "./task-card-layout.ts";
 import { createTaskSolutionData, defaultTaskSolutionLayout, normalizeTaskSolutionData } from "./task-solution-model.ts";
@@ -95,7 +96,11 @@ export function createTaskDocument(taskId: string | null, options: TaskDocumentO
   const task = boardTaskById.get(taskId);
   if (!task?.scene) throw new Error("Задача недоступна для доски");
   const note = visualNeedLabel(task.needsVisual);
-  let objects: BoardObject[] = task.scene === "friction-spring" ? createGuidedFrictionDemo(idFactory) : [{
+  let objects: BoardObject[] = task.scene === "friction-spring"
+    ? createGuidedFrictionDemo(idFactory)
+    : task.scene === "momentum-skater-recoil"
+      ? createGuidedMomentumSkaterTask(idFactory)
+      : [{
     id: idFactory(), kind: "task-card", label: task.title,
     text: note ? `${task.statement}\n\n${note}` : task.statement,
     color: "#ffffff", x: 600, y: 220, w: 900, h: 240,

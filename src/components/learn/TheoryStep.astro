@@ -1,6 +1,5 @@
 ---
-import katex from "katex";
-import "katex/dist/katex.min.css";
+import { renderLatexToString } from "../../lib/latex";
 
 interface Props {
   number: number;
@@ -10,11 +9,9 @@ interface Props {
 }
 
 const { number, title, formula, note } = Astro.props;
-const renderFormula = (source: string) => katex.renderToString(source, {
+const renderFormula = (source: string) => renderLatexToString(source, {
   displayMode: true,
-  output: "htmlAndMathml",
   throwOnError: true,
-  strict: (errorCode) => errorCode === "unicodeTextInMathMode" ? "ignore" : "warn",
 });
 ---
 

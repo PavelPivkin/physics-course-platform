@@ -1,4 +1,4 @@
-import katex from "katex";
+import { renderLatexInto } from "../../lib/latex";
 import { forceLabelPoint } from "./diagram-geometry.ts";
 import { normalizeFormulaSource } from "./formula-model";
 import type { BoardObject, BodyTelemetry, ComputedForceVector, Point } from "./model";
@@ -6,18 +6,10 @@ import { vectorValueLatex } from "./vector-label-format.ts";
 
 export type CameraTransform = { x: number; y: number; scale: number };
 
-const KATEX_OPTIONS = {
-  throwOnError: false,
-  strict: false as const,
-  trust: false,
-  errorColor: "#ff765c",
-  output: "htmlAndMathml" as const,
-};
-
 export function renderFormula(element: HTMLElement, source: unknown, displayMode = false) {
   const normalized = normalizeFormulaSource(source);
   if (element.dataset.formulaSource === normalized && element.dataset.displayMode === String(displayMode)) return;
-  katex.render(normalized, element, { ...KATEX_OPTIONS, displayMode });
+  renderLatexInto(element, normalized, { displayMode, throwOnError: false, strict: false, errorColor: "#ff765c" });
   element.dataset.formulaSource = normalized;
   element.dataset.displayMode = String(displayMode);
   element.setAttribute("aria-label", normalized);

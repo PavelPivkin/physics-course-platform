@@ -24,10 +24,11 @@ test("embed-параметр не скрывает интерфейс при п�
 });
 
 test("встроенная доска принимает только известные возможности", () => {
-  const config = parseBoardEmbedConfig(new URLSearchParams("embed=1&chrome=none&capabilities=panZoom,simulate,unknown&frame=demo"));
+  const config = parseBoardEmbedConfig(new URLSearchParams("embed=1&chrome=none&capabilities=panZoom,simulate,unknown&frame=demo&task=momentum-skater-recoil"));
   assert.equal(config.chrome, "none");
   assert.deepEqual([...config.capabilities], ["panZoom", "simulate"]);
   assert.equal(config.frameId, "demo");
+  assert.equal(config.taskId, "momentum-skater-recoil");
 });
 
 test("сопоставляет инструменты с возможностями embed-режима", () => {

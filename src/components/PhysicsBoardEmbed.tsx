@@ -6,8 +6,11 @@ import type {
 } from "../scripts/physics/embed-config";
 import { buildPhysicsBoardEmbedUrl } from "../scripts/physics/embed-url";
 
-export type PhysicsBoardEmbedProps = {
-  scene: string;
+type PhysicsBoardEmbedSource =
+  | { scene: string; taskId?: never }
+  | { scene?: never; taskId: string };
+
+export type PhysicsBoardEmbedProps = PhysicsBoardEmbedSource & {
   frameId?: string;
   capabilities?: BoardEmbedCapability[];
   chrome?: BoardEmbedChrome;
@@ -20,6 +23,7 @@ export type PhysicsBoardEmbedProps = {
 
 export default function PhysicsBoardEmbed({
   scene,
+  taskId,
   frameId,
   capabilities = ["panZoom", "select"],
   chrome = "compact",
@@ -29,7 +33,7 @@ export default function PhysicsBoardEmbed({
   activation = "visible",
   className = "",
 }: PhysicsBoardEmbedProps) {
-  const src = buildPhysicsBoardEmbedUrl({ baseUrl: import.meta.env.BASE_URL, scene, frameId, capabilities, chrome });
+  const src = buildPhysicsBoardEmbedUrl({ baseUrl: import.meta.env.BASE_URL, scene, taskId, frameId, capabilities, chrome });
   const containerRef = useRef<HTMLDivElement>(null);
   const [isActive, setIsActive] = useState(activation === "immediate");
 

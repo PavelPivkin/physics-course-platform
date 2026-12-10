@@ -581,10 +581,9 @@ import PhysicsBoardEmbed from "../components/PhysicsBoardEmbed.astro";
 import PhysicsBoardEmbed from "../PhysicsBoardEmbed";
 
 <PhysicsBoardEmbed
-  scene="boards/incline-demo.json"
-  frameId="incline-frame"
-  chrome="none"
-  capabilities={["panZoom", "simulate"]}
+  taskId="momentum-skater-recoil"
+  chrome="compact"
+  capabilities={["panZoom", "select", "edit", "tasks", "formulas"]}
   activation="visible"
   height="70vh"
 />
@@ -603,7 +602,11 @@ import PhysicsBoardEmbed from "../PhysicsBoardEmbed";
 поэтому сохранённый или скопированный embed-URL не может случайно скрыть весь
 интерфейс страницы.
 
-`scene` указывает на версионированный `BoardDocument` в `public/boards`. Canvas
+Компонент принимает ровно один источник. `scene` указывает на версионированный
+`BoardDocument` в `public/boards`, а `taskId` собирает сцену из того же реестра
+задач, который используется полной доской. Второй вариант нужен лекциям: embed
+и ссылка на `/canvas/?task=...` не расходятся и не требуют дублирующего JSON.
+Canvas
 разрешает загружать embed-пресеты только с того же origin. Если `frameId` не
 задан, загружается вся сцена; если задан — выбранный фрейм, его прямые дочерние
 объекты и вложенные связи. Камера автоматически вписывает фрейм в доступную

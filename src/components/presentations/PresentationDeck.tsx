@@ -1,13 +1,15 @@
-import ReactKatex from "react-katex";
 import type { PresentationDeck as Deck, PresentationSlide, SlideDiagram } from "../../data/presentations";
 import { questionById } from "../../data/questionBank";
 import { testById } from "../../data/tests";
+import { renderLatexToString } from "../../lib/latex";
 import type { ClozeQuestion } from "../../types/assessment";
+import PhysicsBoardEmbed from "../PhysicsBoardEmbed";
 import "reveal.js/dist/reveal.css";
-import "katex/dist/katex.min.css";
 import "./presentation.css";
 
-const { BlockMath } = ReactKatex;
+function BlockMath({ math }: { math: string }) {
+  return <span dangerouslySetInnerHTML={{ __html: renderLatexToString(math, { displayMode: true, throwOnError: false, errorColor: "#ff765c" }) }} />;
+}
 
 function Diagram({ kind }: { kind: SlideDiagram }) {
   if (kind === "vectors") return <svg className="slide-diagram" viewBox="0 0 700 260" aria-label="Сложение противоположных векторов"><defs><marker id="slide-arrow" markerWidth="10" markerHeight="10" refX="8" refY="3" orient="auto"><path d="M0,0 L0,6 L9,3 z" /></marker></defs><line className="accent" x1="350" y1="85" x2="610" y2="85" markerEnd="url(#slide-arrow)"/><line className="blue" x1="350" y1="170" x2="80" y2="170" markerEnd="url(#slide-arrow)"/><text x="455" y="60">+7 Н</text><text x="165" y="215">−3 Н</text></svg>;
@@ -25,6 +27,12 @@ function Diagram({ kind }: { kind: SlideDiagram }) {
   if (kind === "boiling") return <svg className="slide-diagram" viewBox="0 0 700 380" role="img" aria-label="Пузырьки пара образуются во всём объёме жидкости"><path d="M160 55 V315 Q160 340 185 340 H515 Q540 340 540 315 V55"/><path className="liquid-fill" d="M162 145 H538 V315 Q538 338 515 338 H185 Q162 338 162 315 Z"/><line className="blue" x1="162" y1="145" x2="538" y2="145"/><g className="boiling-bubbles">{[[230,280,20],[315,235,28],[430,275,18],[490,205,25],[255,180,16],[380,155,22]].map(([x,y,r],i)=><circle key={i} cx={x} cy={y} r={r}/>)}</g><path className="accent" d="M200 360 H500"/><path className="heat-wave" d="M230 375 q20 -28 40 0 M330 375 q20 -28 40 0 M430 375 q20 -28 40 0"/><text x="245" y="105">пузырьки пара</text></svg>;
   if (kind === "boiling-graph") return <svg className="slide-diagram" viewBox="0 0 700 360" role="img" aria-label="График температуры при нагревании и кипении"><line x1="85" y1="300" x2="640" y2="300"/><line x1="85" y1="300" x2="85" y2="40"/><polyline className="accent" points="100,270 350,105 610,105"/><line className="capacity-line" x1="85" y1="105" x2="630" y2="105"/><text x="40" y="55">T</text><text x="625" y="335">t</text><text x="385" y="82">кипение</text><text x="105" y="255">нагревание</text></svg>;
   if (kind === "pressure-boiling") return <svg className="slide-diagram" viewBox="0 0 700 360" role="img" aria-label="Внешнее давление действует на поверхность жидкости"><defs><marker id="pressure-arrow" markerWidth="10" markerHeight="10" refX="8" refY="3" orient="auto"><path d="M0,0 L0,6 L9,3 z" /></marker></defs><path d="M145 85 V300 H555 V85"/><path className="liquid-fill" d="M147 180 H553 V298 H147 Z"/><line className="blue" x1="147" y1="180" x2="553" y2="180"/><path className="accent" d="M230 45 V145" markerEnd="url(#pressure-arrow)"/><path className="accent" d="M350 45 V145" markerEnd="url(#pressure-arrow)"/><path className="accent" d="M470 45 V145" markerEnd="url(#pressure-arrow)"/><circle className="boiling-bubble" cx="350" cy="245" r="42"/><path className="blue" d="M350 245 V185" markerEnd="url(#pressure-arrow)"/><text x="225" y="28">внешнее давление</text><text x="305" y="255">пар</text></svg>;
+  if (kind === "momentum-compare") return <svg className="slide-diagram" viewBox="0 0 700 340" role="img" aria-label="Лёгкое быстрое и тяжёлое медленное тела"><defs><marker id="momentum-compare-arrow" markerWidth="10" markerHeight="10" refX="8" refY="3" orient="auto"><path d="M0,0 L0,6 L9,3 z" /></marker></defs><line x1="55" y1="285" x2="650" y2="285"/><circle className="blue-fill" cx="155" cy="245" r="38"/><path className="accent" d="M205 245 H515" markerEnd="url(#momentum-compare-arrow)"/><text x="95" y="170">лёгкое</text><text x="315" y="220">быстро</text><rect className="blue-fill" x="105" y="45" width="155" height="100" rx="8"/><path className="blue" d="M280 95 H450" markerEnd="url(#momentum-compare-arrow)"/><text x="105" y="30">тяжёлое</text><text x="315" y="75">медленно</text></svg>;
+  if (kind === "momentum-system") return <svg className="slide-diagram" viewBox="0 0 700 340" role="img" aria-label="Два тела внутри выбранной системы движутся в противоположные стороны"><defs><marker id="momentum-system-arrow" markerWidth="10" markerHeight="10" refX="8" refY="3" orient="auto"><path d="M0,0 L0,6 L9,3 z" /></marker></defs><rect className="system-boundary" x="55" y="45" width="590" height="245" rx="24"/><rect className="blue-fill" x="270" y="130" width="70" height="70" rx="8"/><rect className="blue-fill" x="360" y="130" width="70" height="70" rx="8"/><path className="accent" d="M275 230 H95" markerEnd="url(#momentum-system-arrow)"/><path className="accent" d="M425 230 H605" markerEnd="url(#momentum-system-arrow)"/><text x="70" y="80">выбранная система</text><text x="92" y="270">влево</text><text x="535" y="270">вправо</text></svg>;
+  if (kind === "momentum-change") return <svg className="slide-diagram" viewBox="0 0 700 340" role="img" aria-label="Одинаковая сила действует в течение разного времени"><defs><marker id="momentum-change-arrow" markerWidth="10" markerHeight="10" refX="8" refY="3" orient="auto"><path d="M0,0 L0,6 L9,3 z" /></marker></defs><rect className="blue-fill" x="80" y="80" width="95" height="70" rx="8"/><path className="accent" d="M190 115 H330" markerEnd="url(#momentum-change-arrow)"/><text x="78" y="55">коротко</text><rect className="blue-fill" x="80" y="225" width="95" height="70" rx="8"/><path className="accent" d="M190 260 H575" markerEnd="url(#momentum-change-arrow)"/><text x="78" y="200">дольше</text><text x="360" y="315">изменение импульса больше</text></svg>;
+  if (kind === "momentum-graph") return <svg className="slide-diagram" viewBox="0 0 700 380" role="img" aria-label="График скорости велосипедиста от времени"><line x1="90" y1="315" x2="640" y2="315"/><line x1="90" y1="315" x2="90" y2="45"/><polyline className="blue" points="90,265 225,215 360,165 495,115 630,65"/><line className="capacity-line" x1="495" y1="315" x2="495" y2="115"/><circle className="accent-fill" cx="495" cy="115" r="10"/><text x="475" y="350">3</text><text x="55" y="125">5</text><text x="520" y="100">считываем точку</text><text x="490" y="375">время, с</text><text x="95" y="35">скорость, м/с</text></svg>;
+  if (kind === "momentum-collision") return <svg className="slide-diagram" viewBox="0 0 700 340" role="img" aria-label="До удара одно тело движется, после удара тела движутся вместе"><defs><marker id="momentum-collision-arrow" markerWidth="10" markerHeight="10" refX="8" refY="3" orient="auto"><path d="M0,0 L0,6 L9,3 z" /></marker></defs><text x="75" y="45">до удара</text><rect className="blue-fill" x="95" y="85" width="105" height="75" rx="8"/><path className="accent" d="M215 122 H375" markerEnd="url(#momentum-collision-arrow)"/><rect x="475" y="85" width="70" height="75" rx="8"/><line x1="55" y1="180" x2="630" y2="180"/><text x="75" y="235">после удара</text><rect className="blue-fill" x="285" y="255" width="175" height="75" rx="8"/><path className="accent" d="M475 292 H615" markerEnd="url(#momentum-collision-arrow)"/></svg>;
+  if (kind === "momentum-reactive") return <svg className="slide-diagram" viewBox="0 0 700 360" role="img" aria-label="Ракета и выбрасываемые газы получают противоположные импульсы"><defs><marker id="momentum-reactive-arrow" markerWidth="10" markerHeight="10" refX="8" refY="3" orient="auto"><path d="M0,0 L0,6 L9,3 z" /></marker></defs><path className="rocket" d="M390 70 C510 120 545 180 515 245 L410 245 L355 195 L355 105 Z"/><path className="accent-fill" d="M355 130 L270 160 L355 190 Z"/><path className="blue" d="M445 55 H625" markerEnd="url(#momentum-reactive-arrow)"/><path className="accent" d="M300 250 H85" markerEnd="url(#momentum-reactive-arrow)"/><text x="475" y="35">ракета</text><text x="90" y="285">газы</text><text x="245" y="335">направления противоположны</text></svg>;
   return <svg className="slide-diagram" viewBox="0 0 700 300"><defs><marker id="forces-arrow" markerWidth="10" markerHeight="10" refX="8" refY="3" orient="auto"><path d="M0,0 L0,6 L9,3 z" /></marker></defs><line x1="65" y1="245" x2="640" y2="245"/><rect x="275" y="145" width="150" height="100"/><line className="blue" x1="350" y1="145" x2="350" y2="55" markerEnd="url(#forces-arrow)"/><line className="accent" x1="350" y1="245" x2="350" y2="295" markerEnd="url(#forces-arrow)"/><line className="blue" x1="275" y1="190" x2="120" y2="190" markerEnd="url(#forces-arrow)"/><line className="accent" x1="425" y1="175" x2="595" y2="110" markerEnd="url(#forces-arrow)"/><text x="370" y="65">N</text><text x="365" y="288">mg</text><text x="125" y="175">Fтр</text></svg>;
 }
 
@@ -116,28 +124,42 @@ export default function PresentationDeck({ deck }: { deck: Deck }) {
           <div className="reveal physics-reveal">
             <div className="slides">
               {slides.map((slide, index) => (
-                <section key={`${deck.slug}-${index}`} data-auto-animate>
-                  <div className="slide-index">{String(index + 1).padStart(2, "0")} / {String(slides.length).padStart(2, "0")}</div>
-                  {slide.kicker && <p className="slide-kicker">{slide.kicker}</p>}
-                  <h2>{slide.title}</h2>
-                  {slide.clozeQuestionId && (() => {
-                    const question = questionById.get(slide.clozeQuestionId);
-                    return question?.kind === "cloze" ? <ClozeSlide question={question} slug={deck.slug} /> : null;
-                  })()}
-                  {slide.testHref && (
-                    <div className="slide-test-link">
-                      <a className="primary-button" href={slide.testHref}>Пройти тест <span>→</span></a>
-                    </div>
+                <section className={slide.boardTaskId ? "slide-board-section" : undefined} key={`${deck.slug}-${index}`} data-auto-animate>
+                  {slide.boardTaskId ? (
+                    <PhysicsBoardEmbed
+                      taskId={slide.boardTaskId}
+                      capabilities={["panZoom", "select", "edit", "tasks", "formulas"]}
+                      title={`Задача «${slide.title}» на физической доске`}
+                      height="100%"
+                      activation="immediate"
+                      className="slide-board-embed"
+                    />
+                  ) : (
+                    <>
+                      <div className="slide-index">{String(index + 1).padStart(2, "0")} / {String(slides.length).padStart(2, "0")}</div>
+                      {slide.kicker && <p className="slide-kicker">{slide.kicker}</p>}
+                      <h2>{slide.title}</h2>
+                      {slide.clozeQuestionId && (() => {
+                        const question = questionById.get(slide.clozeQuestionId);
+                        return question?.kind === "cloze" ? <ClozeSlide question={question} slug={deck.slug} /> : null;
+                      })()}
+                      {slide.testHref && (
+                        <div className="slide-test-link">
+                          <a className="primary-button" href={slide.testHref}>Пройти тест <span>→</span></a>
+                        </div>
+                      )}
+                      <div className={slide.diagram ? `slide-grid${slide.formulaWide ? " has-wide-formula" : ""}` : "slide-single"}>
+                        <div className="slide-copy">
+                          {slide.body && <p className="slide-body">{slide.body}</p>}
+                          {slide.bullets && <ul>{slide.bullets.map((bullet) => <li className="fragment" key={bullet}>{bullet}</li>)}</ul>}
+                          {slide.formula && !slide.formulaWide && <div className="slide-formula"><BlockMath math={slide.formula} /></div>}
+                          {slide.answer && <div className="slide-answer fragment"><span>Ответ / вывод</span><strong>{slide.answer}</strong></div>}
+                        </div>
+                        {slide.diagram && <Diagram kind={slide.diagram} />}
+                        {slide.formula && slide.formulaWide && <div className="slide-formula slide-formula-wide"><BlockMath math={slide.formula} /></div>}
+                      </div>
+                    </>
                   )}
-                  <div className={slide.diagram ? "slide-grid" : "slide-single"}>
-                    <div>
-                      {slide.body && <p className="slide-body">{slide.body}</p>}
-                      {slide.bullets && <ul>{slide.bullets.map((bullet) => <li className="fragment" key={bullet}>{bullet}</li>)}</ul>}
-                      {slide.formula && <div className="slide-formula"><BlockMath math={slide.formula} /></div>}
-                      {slide.answer && <div className="slide-answer fragment"><span>Ответ / вывод</span><strong>{slide.answer}</strong></div>}
-                    </div>
-                    {slide.diagram && <Diagram kind={slide.diagram} />}
-                  </div>
                   {slide.teacherNote && <aside className="notes">{slide.teacherNote}</aside>}
                 </section>
               ))}
