@@ -71,6 +71,39 @@ const cleanPoint = (x: number, y: number): Point => ({ x: cleanNumber(x), y: cle
 const clampNumber = (value: number, min: number, max: number) => cleanNumber(Math.min(max, Math.max(min, value)));
 const assertNever = (value: never): never => { throw new Error(`Unsupported board object: ${value}`); };
 
+export const SURFACE_SNAP_DISTANCE = 84;
+export const SURFACE_SIT_DISTANCE = 12;
+
+export type SurfaceSupport = Point & { angle: number; distance: number; surfaceId: string };
+
+export function hasAncestor(objects: BoardObject[], object: BoardObject, ancestorId: string) {
+  const byId = new Map(objects.map((item) => [item.id, item]));
+  let parentId = object.parentId;
+  const seen = new Set<string>();
+  while (parentId && !seen.has(parentId)) {
+    if (parentId === ancestorId) return true;
+    seen.add(parentId);
+    parentId = byId.get(parentId)?.parentId;
+  }
+  return false;
+}
+
+export function supportOnSurface(body: BoardObject, surface: BoardObject, point: Point): SurfaceSupport | null {
+  if (surface.kind !== "surface") return null;
+  const support = body.kind === "ball" ? number(body.r, 58) : number(body.h, 105) / 2;
+  const angle = number(surface.angle);
+  const radians = angle * Math.PI / 180;
+  const tangent = { x: Math.cos(radians), y: Math.sin(radians) };
+  const normal = { x: -Math.sin(radians), y: Math.cos(radians) };
+  const dx = point.x - number(surface.x), dy = point.y - number(surface.y);
+  const along = dx * tangent.x + dy * tangent.y;
+  if (Math.abs(along) > number(surface.w, 330) / 2) return null;
+  const lineX = number(surface.x) + tangent.x * along, lineY = number(surface.y) + tangent.y * along;
+  const x = lineX - normal.x * (support + 3);
+  const y = lineY - normal.y * (support + 3);
+  return { x, y, angle, distance: Math.hypot(x - point.x, y - point.y), surfaceId: surface.id };
+}
+
 export type InspectorField = {
   label: string;
   property: InspectorProperty;
@@ -564,14 +597,7 @@ export class PhysicsScene {
   isBody(object: BoardObject | undefined): object is BoardObject { return Boolean(object && ["block", "ball"].includes(object.kind)); }
 
   belongsToFrame(object: BoardObject, frameId: string) {
-    let parentId = object.parentId;
-    const seen = new Set<string>();
-    while (parentId && !seen.has(parentId)) {
-      if (parentId === frameId) return true;
-      seen.add(parentId);
-      parentId = this.get(parentId)?.parentId;
-    }
-    return false;
+    return hasAncestor(this.objects, object, frameId);
   }
 
   frameOf(object: BoardObject | undefined) {
@@ -596,13 +622,58 @@ export class PhysicsScene {
   remove(ids: Set<string>) {
     const expanded = new Set(ids);
     for (const object of this.objects) {
-      if ([...ids].some((id) => object.parentId === id || this.belongsToFrame(object, id))) expanded.add(object.id);
-      if (object.kind === "spring" && object.targetId && ids.has(object.targetId)) expanded.add(object.id);
-      if (object.kind === "rope" && ((object.sourceId && ids.has(object.sourceId)) || (object.targetId && ids.has(object.targetId)))) expanded.add(object.id);
-      if (object.kind === "rope" && object.pulleyId && ids.has(object.pulleyId)) object.pulleyId = undefined;
+      if ([...expanded].some((id) => object.parentId === id || this.belongsToFrame(object, id))) expanded.add(object.id);
+    }
+    for (const object of this.objects) {
+      if (object.kind === "spring" && object.targetId && expanded.has(object.targetId)) expanded.add(object.id);
+      if (object.kind === "rope" && ((object.sourceId && expanded.has(object.sourceId)) || (object.targetId && expanded.has(object.targetId)))) expanded.add(object.id);
+      if (object.kind === "rope" && object.pulleyId && expanded.has(object.pulleyId)) object.pulleyId = undefined;
     }
     this.objects = this.objects.filter((object) => !expanded.has(object.id));
     return this.objects;
+  }
+
+  surfacesFor(body: BoardObject) {
+    const frame = this.frameOf(body);
+    return this.objects.filter((item) => {
+      if (item.kind !== "surface") return false;
+      if (frame) return this.belongsToFrame(item, frame.id);
+      return item.id === body.parentId || item.parentId === body.parentId;
+    });
+  }
+
+  nearestSurfaceSupport(body: BoardObject, point: Point, maxDistance = SURFACE_SNAP_DISTANCE) {
+    let nearest: SurfaceSupport | null = null;
+    for (const surface of this.surfacesFor(body)) {
+      const support = supportOnSurface(body, surface, point);
+      if (!support || support.distance > maxDistance) continue;
+      if (!nearest || support.distance < nearest.distance) nearest = support;
+    }
+    return nearest;
+  }
+
+  attachBodyToSurface(body: BoardObject, point: Point, maxDistance = SURFACE_SNAP_DISTANCE) {
+    const support = this.nearestSurfaceSupport(body, point, maxDistance);
+    if (support) {
+      body.parentId = support.surfaceId;
+      return support;
+    }
+    const parent = this.get(body.parentId);
+    if (parent?.kind === "surface") body.parentId = parent.parentId;
+    return { x: point.x, y: point.y, angle: 0 };
+  }
+
+  adoptBodiesSittingOn(surface: BoardObject) {
+    const frame = this.frameOf(surface);
+    for (const body of this.objects) {
+      if (!this.isBody(body) || body.parentId === surface.id) continue;
+      if (this.get(body.parentId)?.kind === "surface") continue;
+      const sameHost = frame ? this.belongsToFrame(body, frame.id) : body.parentId === surface.parentId;
+      if (!sameHost) continue;
+      const point = { x: number(body.x), y: number(body.y) };
+      const support = supportOnSurface(body, surface, point);
+      if (support && support.distance <= SURFACE_SIT_DISTANCE) body.parentId = surface.id;
+    }
   }
 
   translate(ids: Iterable<string>, dx: number, dy: number) {
@@ -615,22 +686,34 @@ export class PhysicsScene {
       else entity.translate(dx, dy);
       if (object.kind === "frame" || object.kind === "task-card" || object.kind === "solution-template") {
         for (const child of this.descendants(object.id)) this.entity(child).translate(dx, dy);
-      } else if (["block", "ball"].includes(object.kind)) {
-        for (const force of this.forcesFor(object.id)) this.entity(force).translate(dx, dy);
-        for (const spring of this.springsFor(object.id)) (this.entity(spring) as SegmentEntity).translateEnd(dx, dy);
-        for (const rope of this.ropesFor(object.id)) {
-          const ropeEntity = this.entity(rope) as SegmentEntity;
-          if (rope.sourceId === object.id) {
-            rope.x1 = number(rope.x1) + dx;
-            rope.y1 = number(rope.y1) + dy;
-          }
-          if (rope.targetId === object.id) ropeEntity.translateEnd(dx, dy);
+      } else if (object.kind === "surface") {
+        this.adoptBodiesSittingOn(object);
+        for (const body of this.objects) {
+          if (!this.isBody(body) || body.parentId !== object.id || selected.has(body.id)) continue;
+          this.entity(body).translate(dx, dy);
+          this.translateBodyAttachments(body, dx, dy);
+          for (const layer of this.objects) if (layer.kind === "ink-group" && layer.parentId === body.id) this.entity(layer).translate(dx, dy);
         }
+      } else if (["block", "ball"].includes(object.kind)) {
+        this.translateBodyAttachments(object, dx, dy);
       }
       // Слои рукописи, прикреплённые к объекту, двигаются вместе с ним (у контейнеров это уже учтено выше).
       if (!["frame", "task-card", "solution-template", "ink-group"].includes(object.kind)) {
         for (const layer of this.objects) if (layer.kind === "ink-group" && layer.parentId === object.id) this.entity(layer).translate(dx, dy);
       }
+    }
+  }
+
+  private translateBodyAttachments(body: BoardObject, dx: number, dy: number) {
+    for (const force of this.forcesFor(body.id)) this.entity(force).translate(dx, dy);
+    for (const spring of this.springsFor(body.id)) (this.entity(spring) as SegmentEntity).translateEnd(dx, dy);
+    for (const rope of this.ropesFor(body.id)) {
+      const ropeEntity = this.entity(rope) as SegmentEntity;
+      if (rope.sourceId === body.id) {
+        rope.x1 = number(rope.x1) + dx;
+        rope.y1 = number(rope.y1) + dy;
+      }
+      if (rope.targetId === body.id) ropeEntity.translateEnd(dx, dy);
     }
   }
 

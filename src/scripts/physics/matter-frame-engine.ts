@@ -1,5 +1,5 @@
 import Matter from "matter-js";
-import type { BoardObject, BodyTelemetry, ComputedForceVector, Point } from "./model";
+import { hasAncestor, type BoardObject, type BodyTelemetry, type ComputedForceVector, type Point } from "./model.ts";
 
 const value = (input: number | undefined, fallback = 0) => Number.isFinite(input) ? input as number : fallback;
 const coefficient = (input: number | undefined, fallback = 0) => Math.min(3, Math.max(0, value(input, fallback)));
@@ -91,7 +91,7 @@ export class MatterFrameEngine {
 
   private buildWorld() {
     const frameX = value(this.frame.x), frameY = value(this.frame.y), width = value(this.frame.w, 720), height = value(this.frame.h, 460);
-    const surfaces = this.objects.filter((object) => object.kind === "surface" && object.parentId === this.frame.id);
+    const surfaces = this.objects.filter((object) => object.kind === "surface" && this.inFrame(object));
     const dynamicFrictionCeiling = Math.max(0.25, ...surfaces.map((surface) => coefficient(surface.friction)));
     const walls = [
       Matter.Bodies.rectangle(frameX, frameY - height / 2, width, 20, { isStatic: true }),
@@ -102,7 +102,7 @@ export class MatterFrameEngine {
     Matter.Composite.add(this.engine.world, walls);
 
     for (const object of this.objects) {
-      if (object.parentId !== this.frame.id) continue;
+      if (!this.inFrame(object)) continue;
       if (object.kind === "block" || object.kind === "ball" || (object.kind === "pulley" && object.movable)) {
         const options = {
           label: `board:${object.id}`,
@@ -139,7 +139,7 @@ export class MatterFrameEngine {
       }
     }
 
-    for (const spring of this.objects.filter((object) => object.kind === "spring" && object.parentId === this.frame.id)) {
+    for (const spring of this.objects.filter((object) => object.kind === "spring" && this.inFrame(object))) {
       const end = { x: value(spring.x2), y: value(spring.y2) };
       const target = (spring.targetId && this.bodies.get(spring.targetId)) || [...this.bodies.values()].sort((a, b) => Matter.Vector.magnitude(Matter.Vector.sub(a.position, end)) - Matter.Vector.magnitude(Matter.Vector.sub(b.position, end)))[0];
       if (!target || Matter.Vector.magnitude(Matter.Vector.sub(target.position, end)) > 100) continue;
@@ -155,14 +155,14 @@ export class MatterFrameEngine {
       });
     }
 
-    for (const rope of this.objects.filter((object) => object.kind === "rope" && object.parentId === this.frame.id)) {
+    for (const rope of this.objects.filter((object) => object.kind === "rope" && this.inFrame(object))) {
       const source = rope.sourceId ? this.bodies.get(rope.sourceId) : undefined;
       const target = rope.targetId ? this.bodies.get(rope.targetId) : undefined;
       const sourcePoint = { x: value(rope.x1), y: value(rope.y1) };
       const targetPoint = { x: value(rope.x2), y: value(rope.y2) };
       const sourceOffset = source ? Matter.Vector.rotate(Matter.Vector.sub(sourcePoint, source.position), -source.angle) : { x: 0, y: 0 };
       const targetOffset = target ? Matter.Vector.rotate(Matter.Vector.sub(targetPoint, target.position), -target.angle) : { x: 0, y: 0 };
-      const pulley = rope.pulleyId ? this.objects.find((object) => object.id === rope.pulleyId && object.kind === "pulley" && object.parentId === this.frame.id) : undefined;
+      const pulley = rope.pulleyId ? this.objects.find((object) => object.id === rope.pulleyId && object.kind === "pulley" && this.inFrame(object)) : undefined;
       const pulleyBody = pulley?.movable ? this.bodies.get(pulley.id) : undefined;
       if (pulley) {
         if (!source && !target && !pulleyBody) continue;
@@ -356,6 +356,10 @@ export class MatterFrameEngine {
 
   private bodyForObject(objectId: string) {
     return Matter.Composite.allBodies(this.engine.world).find((candidate) => candidate.label === `board:${objectId}`);
+  }
+
+  private inFrame(object: BoardObject) {
+    return hasAncestor(this.objects, object, this.frame.id);
   }
 
   private objectForBody(body: Matter.Body) {

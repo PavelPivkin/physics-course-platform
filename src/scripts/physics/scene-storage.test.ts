@@ -26,12 +26,13 @@ test("отклоняет массив без envelope и несовместим�
 test("выбирает фрейм вместе со всеми вложенными объектами", () => {
   const scene: BoardObject[] = [
     { id: "frame-a", kind: "frame", color: "#fff" },
-    { id: "body-a", kind: "block", color: "#fff", parentId: "frame-a" },
+    { id: "surface-a", kind: "surface", color: "#fff", parentId: "frame-a" },
+    { id: "body-a", kind: "block", color: "#fff", parentId: "surface-a" },
     { id: "force-a", kind: "vector", color: "#fff", parentId: "body-a" },
     { id: "frame-b", kind: "frame", color: "#fff" },
     { id: "body-b", kind: "ball", color: "#fff", parentId: "frame-b" },
   ];
-  assert.deepEqual(selectFrameObjects(scene, "frame-a").map((object) => object.id), ["frame-a", "body-a", "force-a"]);
+  assert.deepEqual(selectFrameObjects(scene, "frame-a").map((object) => object.id), ["frame-a", "surface-a", "body-a", "force-a"]);
 });
 
 test("документ может содержать рукопись, а файл без неё остаётся валидным", () => {

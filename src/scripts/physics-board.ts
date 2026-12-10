@@ -1378,17 +1378,15 @@ function constrainSelectedEntities() {
     if (bounds.bottom > frameBounds.bottom) dy = frameBounds.bottom - bounds.bottom;
     if (dx || dy) {
       adjusted = true;
-      entity.translate(dx, dy);
-      if (["block", "ball"].includes(object.kind)) for (const force of scene.forcesFor(object.id)) scene.entity(force).translate(dx, dy);
+      scene.translate([object.id], dx, dy);
     }
     if (["block", "ball"].includes(object.kind)) {
       const before = { x: finite(object.x), y: finite(object.y) };
-      const next = snapBodyToSurface(object, before);
+      const next = scene.attachBodyToSurface(object, before);
       const snapDx = next.x - before.x, snapDy = next.y - before.y;
       adjusted ||= Boolean(snapDx || snapDy);
-      object.x = next.x; object.y = next.y;
+      scene.translate([object.id], snapDx, snapDy);
       if (object.kind === "block") object.angle = next.angle;
-      for (const force of scene.forcesFor(object.id)) scene.entity(force).translate(snapDx, snapDy);
     }
   }
   return adjusted;
@@ -1653,23 +1651,6 @@ function boardCenter(): Point {
   return renderer.toWorldPoint(bounds.left + bounds.width / 2, bounds.top + bounds.height / 2);
 }
 
-function snapBodyToSurface(body: BoardObject, point: Point) {
-  const support = body.kind === "ball" ? finite(body.r, 58) : finite(body.h, 105) / 2;
-  let nearest: { x: number; y: number; angle: number; distance: number } | null = null;
-  for (const surface of objects.filter((item) => item.kind === "surface" && item.parentId === body.parentId)) {
-    const angle = finite(surface.angle) * Math.PI / 180;
-    const tangent = { x: Math.cos(angle), y: Math.sin(angle) };
-    const normal = { x: -Math.sin(angle), y: Math.cos(angle) };
-    const dx = point.x - finite(surface.x), dy = point.y - finite(surface.y);
-    const along = dx * tangent.x + dy * tangent.y;
-    if (Math.abs(along) > finite(surface.w, 330) / 2) continue;
-    const linePoint = { x: finite(surface.x) + tangent.x * along, y: finite(surface.y) + tangent.y * along };
-    const candidate = { x: linePoint.x - normal.x * (support + 3), y: linePoint.y - normal.y * (support + 3) };
-    const distance = Math.hypot(candidate.x - point.x, candidate.y - point.y);
-    if (distance <= 84 && (!nearest || distance < nearest.distance)) nearest = { ...candidate, angle: finite(surface.angle), distance };
-  }
-  return nearest || { ...point, angle: 0 };
-}
 
 function snap(value: number) { return Math.round(value / 12) * 12; }
 function vectorForce(start: Point, end: Point) { return Math.round((Math.hypot(end.x - start.x, end.y - start.y) / 32) * forceUnit * 10) / 10; }
@@ -1770,7 +1751,7 @@ function toBoardPoint(event: PointerEvent | WheelEvent): Point {
 function nearestBody(point: Point, frameId: string, maxDistance = 95) {
   let best: BoardObject | undefined; let distance = maxDistance;
   for (const object of objects) {
-    if (!["block", "ball"].includes(object.kind) || object.parentId !== frameId) continue;
+    if (!scene.isBody(object) || !scene.belongsToFrame(object, frameId)) continue;
     const bounds = scene.entity(object).bounds();
     const dx = Math.max(bounds.left - point.x, 0, point.x - bounds.right);
     const dy = Math.max(bounds.top - point.y, 0, point.y - bounds.bottom);

@@ -49,3 +49,17 @@ test("оставляет в групповом перемещении тольк
 
   assert.deepEqual(selection.topLevel(scene), ["frame"]);
 });
+
+test("брусок на плоскости не перемещается отдельно, если выделена плоскость", () => {
+  const selection = new SelectionController();
+  const scene = new PhysicsScene([
+    { id: "frame", kind: "frame", color: "#fff" },
+    { id: "surface", kind: "surface", color: "#fff", parentId: "frame" },
+    { id: "body", kind: "block", color: "#fff", parentId: "surface" },
+    { id: "force", kind: "vector", color: "#fff", parentId: "body" },
+  ]);
+
+  selection.replace(["surface", "body", "force"]);
+
+  assert.deepEqual(selection.topLevel(scene), ["surface"]);
+});

@@ -72,7 +72,10 @@ export class SelectionController {
       if (!object?.parentId) return true;
       if (object.kind === "rope" && ((object.sourceId && this.selected.has(object.sourceId)) || (object.targetId && this.selected.has(object.targetId)))) return false;
       if (object.kind === "spring" && object.targetId && this.selected.has(object.targetId)) return false;
-      return !this.selected.has(object.parentId) && ![...this.selected].some((selectedId) => scene.get(selectedId)?.kind === "frame" && scene.belongsToFrame(object, selectedId));
+      return !this.selected.has(object.parentId) && ![...this.selected].some((selectedId) => {
+        const kind = scene.get(selectedId)?.kind;
+        return (kind === "frame" || kind === "surface" || kind === "task-card" || kind === "solution-template") && scene.belongsToFrame(object, selectedId);
+      });
     });
   }
 }

@@ -418,9 +418,7 @@ export class KonvaBoardRenderer {
       surface.add(new Konva.Line({ points: [-w / 2, 0, w / 2, 0], stroke: color, strokeWidth: 5, lineCap: "round", hitStrokeWidth: 20 }));
       if (rough) for (let i = 0; i < 14; i++) { const sx = -w / 2 + i * (w / 13); surface.add(new Konva.Line({ points: [sx, 0, sx - 10, 12], stroke: PALETTE.muted, strokeWidth: 2, listening: false })); }
       if (selected) surface.add(this.selectionRect(-w / 2 - 10, -24, w + 20, 48, 5));
-      const kinetic = finite(object.friction), staticCoefficient = finite(object.staticFriction, kinetic * 1.25);
       group.add(surface);
-      if (object.label !== "") group.add(this.centeredText(x, y - 28, `μₛ = ${staticCoefficient.toFixed(2)} · μₖ = ${kinetic.toFixed(2)}`, 16, PALETTE.white));
       return group;
     }
     if (object.kind === "spring") {

@@ -182,6 +182,73 @@ test("удаление тела удаляет связанную с ним ни
   assert.equal(scene.get("rope"), undefined);
 });
 
+test("перемещение плоскости переносит сидящий брусок и его силу один раз", () => {
+  const objects: BoardObject[] = [
+    { id: "frame", kind: "frame", color: "#fff", x: 300, y: 200, w: 600, h: 400 },
+    { id: "surface", kind: "surface", color: "#fff", x: 300, y: 250, w: 300, parentId: "frame" },
+    { id: "body", kind: "block", color: "#fff", x: 300, y: 222, w: 80, h: 50, parentId: "frame" },
+    { id: "force", kind: "vector", color: "#fff", x1: 300, y1: 222, x2: 300, y2: 280, parentId: "body" },
+  ];
+  const scene = new PhysicsScene(objects);
+
+  scene.translate(["surface"], 40, -10);
+
+  assert.equal(scene.get("body")?.parentId, "surface");
+  assert.deepEqual({ x: scene.get("surface")?.x, y: scene.get("surface")?.y }, { x: 340, y: 240 });
+  assert.deepEqual({ x: scene.get("body")?.x, y: scene.get("body")?.y }, { x: 340, y: 212 });
+  assert.deepEqual({ x1: scene.get("force")?.x1, y1: scene.get("force")?.y1, x2: scene.get("force")?.x2, y2: scene.get("force")?.y2 }, { x1: 340, y1: 212, x2: 340, y2: 270 });
+
+  scene.translate(["frame"], 15, 5);
+  assert.deepEqual({ x: scene.get("surface")?.x, y: scene.get("surface")?.y }, { x: 355, y: 245 });
+  assert.deepEqual({ x: scene.get("body")?.x, y: scene.get("body")?.y }, { x: 355, y: 217 });
+  assert.deepEqual({ x1: scene.get("force")?.x1, y1: scene.get("force")?.y1, x2: scene.get("force")?.x2, y2: scene.get("force")?.y2 }, { x1: 355, y1: 217, x2: 355, y2: 275 });
+});
+
+test("плоскость не усыновляет тело, которое лишь попало в широкую зону прилипания", () => {
+  const objects: BoardObject[] = [
+    { id: "frame", kind: "frame", color: "#fff", x: 300, y: 200, w: 600, h: 400 },
+    { id: "surface", kind: "surface", color: "#fff", x: 300, y: 250, w: 300, parentId: "frame" },
+    { id: "body", kind: "block", color: "#fff", x: 300, y: 180, w: 80, h: 50, parentId: "frame" },
+  ];
+  const scene = new PhysicsScene(objects);
+
+  scene.translate(["surface"], 10, 0);
+
+  assert.equal(scene.get("body")?.parentId, "frame");
+  assert.equal(scene.get("body")?.x, 300);
+});
+
+test("удаление плоскости удаляет сидящий брусок и закреплённую пружину", () => {
+  const objects: BoardObject[] = [
+    { id: "frame", kind: "frame", color: "#fff", x: 300, y: 200, w: 600, h: 400 },
+    { id: "surface", kind: "surface", color: "#fff", x: 300, y: 250, w: 300, parentId: "frame" },
+    { id: "body", kind: "block", color: "#fff", x: 300, y: 222, w: 80, h: 50, parentId: "surface" },
+    { id: "spring", kind: "spring", color: "#fff", x1: 200, y1: 222, x2: 300, y2: 222, parentId: "frame", targetId: "body" },
+  ];
+  const scene = new PhysicsScene(objects);
+
+  scene.remove(new Set(["surface"]));
+
+  assert.deepEqual(scene.objects.map((object) => object.id), ["frame"]);
+});
+
+test("прилипание к плоскости делает её родителем, сход возвращает фрейм", () => {
+  const objects: BoardObject[] = [
+    { id: "frame", kind: "frame", color: "#fff", x: 300, y: 200, w: 600, h: 400 },
+    { id: "surface", kind: "surface", color: "#fff", x: 300, y: 250, w: 300, parentId: "frame" },
+    { id: "body", kind: "block", color: "#fff", x: 300, y: 200, w: 80, h: 50, parentId: "frame" },
+  ];
+  const scene = new PhysicsScene(objects);
+  const attached = scene.attachBodyToSurface(objects[2], { x: 300, y: 200 });
+
+  assert.equal(objects[2].parentId, "surface");
+  assert.equal(attached.y, 222);
+
+  const detached = scene.attachBodyToSurface(objects[2], { x: 300, y: 40 });
+  assert.equal(objects[2].parentId, "frame");
+  assert.deepEqual({ x: detached.x, y: detached.y, angle: detached.angle }, { x: 300, y: 40, angle: 0 });
+});
+
 test("удаление блока снимает с нити маршрут, но сохраняет её", () => {
   const objects: BoardObject[] = [
     { id: "frame", kind: "frame", color: "#fff", x: 200, y: 200 },

@@ -42,3 +42,15 @@ test("не использует далёкий объект как направ�
 
   assert.equal(result.guides.find((guide) => guide.axis === "x")?.source, "grid");
 });
+
+test("плоскость не привязывается направляющими к сидящему на ней бруску", () => {
+  const objects: BoardObject[] = [
+    { id: "frame", kind: "frame", color: "#fff", x: 1000, y: 1000, w: 200, h: 200 },
+    { id: "surface", kind: "surface", color: "#fff", x: 300, y: 250, w: 300, parentId: "frame" },
+    { id: "body", kind: "block", color: "#fff", x: 308, y: 222, w: 80, h: 50, parentId: "surface" },
+  ];
+  const result = new SnapController(12).snapTranslation(new PhysicsScene(objects), ["surface"], 7, 0, 8);
+
+  assert.equal(result.guides.find((guide) => guide.axis === "x")?.source, "grid");
+  assert.equal(result.dx, 12);
+});

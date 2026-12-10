@@ -117,7 +117,16 @@ export class SnapController {
     for (const id of movingIds) {
       const object = scene.get(id);
       if (!object) continue;
-      if (object.kind === "frame") for (const child of scene.descendants(id)) affected.add(child.id);
+      if (object.kind === "frame" || object.kind === "surface") {
+        for (const child of scene.descendants(id)) affected.add(child.id);
+        if (object.kind === "surface") {
+          for (const child of scene.descendants(id)) {
+            if (!scene.isBody(child)) continue;
+            for (const spring of scene.springsFor(child.id)) affected.add(spring.id);
+            for (const rope of scene.ropesFor(child.id)) affected.add(rope.id);
+          }
+        }
+      }
       if (["block", "ball"].includes(object.kind)) {
         for (const force of scene.forcesFor(id)) affected.add(force.id);
         for (const spring of scene.springsFor(id)) affected.add(spring.id);
