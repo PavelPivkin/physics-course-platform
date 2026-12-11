@@ -1,7 +1,7 @@
 ---
 import BaseLayout from "../../../layouts/BaseLayout.astro";
 import QuestionTrainer from "../../../components/QuestionTrainer.astro";
-import { questionBank, questionById } from "../../../data/questionBank";
+import { questionBank, questionById } from "../../../lib/bank/published";
 
 export function getStaticPaths() {
   return questionBank.map((question) => ({ params: { questionId: question.id }, props: { question } }));

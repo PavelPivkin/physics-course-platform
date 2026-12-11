@@ -1,5 +1,5 @@
 import { graphNodeById } from "../../src/data/intensiveGraph.ts";
-import { questionById } from "../../src/data/questionBank.ts";
+import { getQuestion } from "./bank-cache.mjs";
 import {
   BASE_INSTANCE,
   GRADER_VERSION,
@@ -70,7 +70,7 @@ export function applyGameEvent(state, event, now, options) {
     case "answer": {
       const questionId = text(payload.questionId);
       if (!questionId) return reject(state, "Нет questionId");
-      const question = questionById.get(questionId);
+      const question = getQuestion(questionId);
       const instanceId = text(payload.instanceId, 40) || BASE_INSTANCE;
       if (question && !instanceIds(question).includes(instanceId)) return reject(state, "Неизвестный вариант вопроса");
       const timedOut = payload.timedOut === true;
@@ -136,7 +136,7 @@ export function applyGameEvent(state, event, now, options) {
     }
     case "five-start": {
       const ids = Array.isArray(payload.questionIds) ? payload.questionIds.map((id) => text(id)) : [];
-      const valid = ids.length === 5 && new Set(ids).size === 5 && ids.every((id) => questionById.has(id));
+      const valid = ids.length === 5 && new Set(ids).size === 5 && ids.every((id) => Boolean(getQuestion(id)));
       if (!valid) return reject(state, "Пятиминутка должна состоять из пяти разных вопросов банка");
       const result = startFiveMinute(state, ids, now);
       return { state: result.state, events: result.events, attempts: [], nodes: [] };

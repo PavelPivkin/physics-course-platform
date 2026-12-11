@@ -79,6 +79,24 @@ test("createTaskDocument: guided содержит шаблон, seminar — ка
   assert.equal(frame?.parentId, undefined);
 });
 
+test("режимы сцены считаются из одного сохранённого документа", () => {
+  let n = 0;
+  const saved = createTaskDocument("friction-spring", { preserveIds: true, idFactory: () => `keep-${n++}` });
+  n = 0;
+  const guided = createTaskDocument("friction-spring", { mode: "guided", scene: saved, idFactory: () => `g${n++}` });
+  n = 0;
+  const template = createTaskDocument("friction-spring", { mode: "template", scene: saved, idFactory: () => `t${n++}` });
+  n = 0;
+  const seminar = createTaskDocument("friction-spring", { mode: "seminar", scene: saved, idFactory: () => `s${n++}` });
+  assert.ok(guided.objects.some((object) => object.kind === "solution-template"));
+  assert.ok(guided.objects.some((object) => object.kind === "frame"));
+  assert.ok(template.objects.some((object) => object.kind === "solution-template"));
+  assert.ok(!template.objects.some((object) => object.kind === "frame"));
+  assert.ok(seminar.objects.some((object) => object.kind === "task-card"));
+  assert.ok(seminar.objects.some((object) => object.kind === "frame"));
+  assert.ok(!seminar.objects.some((object) => object.kind === "solution-template"));
+});
+
 test("задача на импульс содержит подсказки и полную цепочку решения", () => {
   let n = 0;
   const document = createTaskDocument("momentum-skater-recoil", { mode: "guided", idFactory: () => `m${n++}` });

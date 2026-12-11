@@ -6,6 +6,8 @@ import { questionBank, questionById } from "../../src/data/questionBank.ts";
 import { buildApp } from "./app.mjs";
 import { loadConfig } from "./config.mjs";
 import { createPool, migrate } from "./db.mjs";
+import { seedBank } from "./seed-bank.mjs";
+import { refreshBankCache } from "./bank-cache.mjs";
 import { sendHomeworkDueReminders } from "./assignments.mjs";
 import { sendStreakReminders, settleLeagues } from "./scheduler.mjs";
 
@@ -411,6 +413,7 @@ async function createHarness(t, extraEnv = {}) {
   const pool = createPool(url);
   await pool.query("DROP SCHEMA public CASCADE; CREATE SCHEMA public;");
   await migrate(pool, { info() {} });
+  await refreshBankCache(pool);
 
   const sent = [];
   const send = async (_config, channel, target, text) => {
@@ -873,5 +876,88 @@ test("домашние работы: черновик, публикация, ч�
   assert.equal(await sendHomeworkDueReminders(pool, config, now, flaky), 0, "неуспешная отправка снимает лог");
   assert.equal(await sendHomeworkDueReminders(pool, config, now, flaky), 1, "следующий тик повторяет");
 });
+
+test("банк задач: публичное чтение, права creator, 409, архив и идемпотентный seed", { skip }, async (t) => {
+  const { call, login, app, pool } = await createHarness(t);
+  const student = await login("telegram", 8801, "Ученик");
+  const teacher = await login("telegram", 8802, "Учитель");
+  const author = await login("telegram", 8803, "Автор");
+  const teacherId = (await call(teacher, "GET", "/api/me")).body.id;
+  const authorId = (await call(author, "GET", "/api/me")).body.id;
+  await pool.query("UPDATE users SET role='teacher' WHERE id=$1", [teacherId]);
+  await pool.query("UPDATE users SET role='creator' WHERE id=$1", [authorId]);
+
+  assert.equal((await app.inject({ method: "GET", url: "/api/bank/items" })).statusCode, 200);
+  const seeded = await seedBank(pool, { log() {} });
+  await refreshBankCache(pool);
+  assert.ok(seeded.inserted > 0);
+  const list = (await app.inject({ method: "GET", url: "/api/bank/items" })).json();
+  assert.ok(list.items.length > 0);
+  assert.equal("payload" in list.items[0], false, "список без ответов");
+
+  const created = {
+    id: "it-bank-demo",
+    kind: "single",
+    title: "Демо",
+    statement: "Что измеряют динамометром?",
+    explanation: "Силу.",
+    sectionId: "mechanics",
+    payload: { options: ["Массу", "Силу"], answer: 1 },
+  };
+  assert.equal((await call(student, "POST", "/api/bank/items", created)).status, 403);
+  assert.equal((await call(teacher, "POST", "/api/bank/items", created)).status, 403);
+  assert.equal((await call(student, "GET", `/api/bank/items/${created.id}/analytics`)).status, 403);
+  const saved = await call(author, "POST", "/api/bank/items", created);
+  assert.equal(saved.status, 200);
+  assert.equal(saved.body.item.payload.answer, 1);
+
+  const stale = await call(author, "PATCH", `/api/bank/items/${created.id}`, { baseRevision: 0, statement: "устарело" });
+  assert.equal(stale.status, 409);
+  const updated = await call(author, "PATCH", `/api/bank/items/${created.id}`, {
+    baseRevision: saved.body.item.revision,
+    statement: "Что измеряют пружинным динамометром?",
+  });
+  assert.equal(updated.status, 200);
+  assert.equal(updated.body.item.revision, saved.body.item.revision + 1);
+
+  const again = await seedBank(pool, { log() {} });
+  assert.equal(again.inserted, 0);
+  const afterSeed = (await call(author, "GET", `/api/bank/items/${created.id}`)).body.item;
+  assert.equal(afterSeed.statement, "Что измеряют пружинным динамометром?", "seed не затирает правку автора");
+
+  assert.equal((await call(author, "DELETE", `/api/bank/items/${created.id}`)).status, 200);
+  assert.equal((await app.inject({ method: "GET", url: `/api/bank/items/${created.id}` })).statusCode, 404);
+  const restored = await call(author, "POST", `/api/bank/items/${created.id}/restore`);
+  assert.equal(restored.status, 200);
+  assert.equal(restored.body.item.status, "draft");
+
+  // Сцена: сохранение с ревизией, конфликт, откат к ревизии со сценой
+  const sceneA = { format: "physics-canvas", version: 1, objects: [{ id: "card", kind: "task-card" }] };
+  const sceneB = { format: "physics-canvas", version: 1, objects: [{ id: "card", kind: "task-card" }, { id: "b1", kind: "block" }] };
+  const revBefore = (await call(author, "GET", `/api/bank/items/${created.id}`)).body.item.revision;
+  assert.equal((await call(student, "PUT", `/api/bank/items/${created.id}/scene`, { document: sceneA, baseRevision: revBefore })).status, 403);
+  const putA = await call(author, "PUT", `/api/bank/items/${created.id}/scene`, { document: sceneA, baseRevision: revBefore });
+  assert.equal(putA.status, 200);
+  assert.equal(putA.body.item.revision, revBefore + 1);
+  assert.equal((await call(author, "PUT", `/api/bank/items/${created.id}/scene`, { document: sceneB, baseRevision: revBefore })).status, 409);
+  const putB = await call(author, "PUT", `/api/bank/items/${created.id}/scene`, { document: sceneB, baseRevision: putA.body.item.revision });
+  assert.equal(putB.status, 200);
+  const back = await call(author, "POST", `/api/bank/items/${created.id}/revisions/${putA.body.item.revision}/restore`);
+  assert.equal(back.status, 200);
+  assert.equal(back.body.item.revision, putB.body.item.revision + 1, "восстановление — новая ревизия");
+  const sceneNow = (await call(author, "GET", `/api/bank/items/${created.id}/scene`)).body;
+  assert.equal(sceneNow.scene.objects.length, 1, "вернулась сцена из выбранной ревизии");
+
+  // Постраничная выдача не дублирует страницы; фасеты считаются без собственного фильтра
+  const page1 = (await app.inject({ method: "GET", url: "/api/bank/items?limit=5" })).json();
+  assert.ok(page1.nextCursor);
+  const page2 = (await app.inject({ method: "GET", url: `/api/bank/items?limit=5&cursor=${page1.nextCursor}` })).json();
+  const ids1 = new Set(page1.items.map((item) => item.id));
+  assert.ok(page2.items.every((item) => !ids1.has(item.id)));
+  const allFacets = (await app.inject({ method: "GET", url: "/api/bank/facets" })).json();
+  const kindFacets = (await app.inject({ method: "GET", url: "/api/bank/facets?kind=number" })).json();
+  assert.deepEqual(kindFacets.kinds, allFacets.kinds);
+});
+
 
 

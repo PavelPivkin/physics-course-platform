@@ -8,6 +8,8 @@ export interface Me {
   id: string;
   displayName: string;
   role: UserRole;
+  /** Настоящая роль на сервере, если интерфейс смотрит предпросмотр `?mode=`. */
+  realRole?: UserRole;
   friendCode: string;
   leagueTier: number;
   notifyChannel: MessengerChannel | null;

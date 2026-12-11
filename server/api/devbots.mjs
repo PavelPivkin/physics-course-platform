@@ -1,5 +1,5 @@
 import { avatarItems, defaultAvatar } from "../../src/data/avatarCatalog.ts";
-import { questionById as bankQuestionById, singleById as questionById } from "../../src/data/questionBank.ts";
+import { getBankCache, getQuestion } from "./bank-cache.mjs";
 import { instantiateQuestion, optionIdOf } from "../../src/lib/assessment/grading.ts";
 import { dateKey, isoWeekKey } from "../../src/lib/gamification/dates.ts";
 import { createInitialState, normalizeState } from "../../src/lib/gamification/economy.ts";
@@ -119,7 +119,7 @@ export async function isDevBot(pool, userId) {
 /** Ответы бота: верный ответ с заданной вероятностью, время 3–12 секунд на вопрос. */
 export function botAnswers(questionIds, accuracy, random = Math.random) {
   return questionIds.map((id) => {
-    const question = questionById.get(id);
+    const question = getBankCache().singleById.get(id);
     const options = question?.options?.length ?? 4;
     const correct = random() < accuracy;
     let answerIndex = question?.answer ?? 0;
@@ -232,7 +232,7 @@ export async function runBotMoves(pool, botId, battleId, { notify = null, log = 
         for (const item of pack.questions) {
           if (pack.progress[item.index]?.status === "done") continue;
           await openQuestion(pool, botId, battleId, roundNo, item.index, { notify });
-          const question = bankQuestionById.get(item.id);
+          const question = getQuestion(item.id);
           const source = question ? instantiateQuestion(question, item.instanceId) : null;
           await answerQuestion(pool, botId, battleId, roundNo, item.index, source ? botBattleResponse(source, accuracy) : "", { notify });
         }

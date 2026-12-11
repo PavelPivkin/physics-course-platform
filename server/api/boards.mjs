@@ -2,8 +2,11 @@ import { ApiError } from "./service.mjs";
 import { withTransaction } from "./db.mjs";
 import { randomToken, secretsMatch } from "./tokens.mjs";
 import { groupId as groupIdOf, requireGroupTeacher } from "./groups.mjs";
-import { boardTaskById, displayedBoardTaskId, parseBoardTaskOpenMode, storedBoardTaskId } from "../../src/data/boardTasks.ts";
+import { displayedBoardTaskId, parseBoardTaskOpenMode, storedBoardTaskId } from "../../src/data/boardTasks.ts";
+import { getBoardTask, sceneOf } from "./bank-cache.mjs";
+import { bankItemToBoardTask } from "../../src/lib/bank/convert.ts";
 import { createTaskDocument } from "../../src/scripts/physics/task-scenes.ts";
+import { getBankTaskMeta } from "./bank.mjs";
 
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 function boardId(id) { if (!UUID.test(String(id))) throw new ApiError(400, "Некорректная доска"); }
@@ -68,10 +71,14 @@ export async function listBoards(pool, userId) {
 export async function createBoard(pool, userId, input) {
   const taskId = input.taskId || null;
   const mode = parseBoardTaskOpenMode(input.mode);
-  const task = taskId ? boardTaskById.get(taskId) : null;
-  if (taskId && !task?.scene) throw new ApiError(400, "Задача недоступна для доски");
+  const meta = taskId ? await getBankTaskMeta(pool, taskId) : null;
+  const task = meta?.item ? bankItemToBoardTask(meta.item) : (taskId ? getBoardTask(taskId) : null);
+  const savedScene = meta?.scene ?? (taskId ? sceneOf(taskId) : null);
+  if (taskId && !savedScene && !task?.scene) throw new ApiError(400, "Задача недоступна для доски");
   const storedTaskId = storedBoardTaskId(taskId, mode);
-  const title = String(task ? (mode === "seminar" ? `${task.title} · семинар` : task.title) : input.title || "Новая доска").trim().slice(0, 160);
+  const title = String(task
+    ? mode === "seminar" ? `${task.title} · семинар` : mode === "template" ? `${task.title} · без подсказок` : task.title
+    : input.title || "Новая доска").trim().slice(0, 160);
   if (!title) throw new ApiError(400, "Укажите название доски");
   // Доску для группы создаёт только её преподаватель.
   let groupId = null;
@@ -86,7 +93,9 @@ export async function createBoard(pool, userId, input) {
      ON CONFLICT (owner_id, task_id, (COALESCE(group_id, '00000000-0000-0000-0000-000000000000'::uuid))) WHERE deleted_at IS NULL
      DO UPDATE SET task_id = boards.task_id
      RETURNING *, 'owner' AS role`,
-    [userId, title, storedTaskId, task?.revision ?? null, JSON.stringify(createTaskDocument(taskId, { mode })), groupId]);
+    [userId, title, storedTaskId, task?.revision ?? null, JSON.stringify(createTaskDocument(taskId, {
+      mode, scene: savedScene, statement: task?.statement, title: task?.title, sceneKind: task?.scene,
+    })), groupId]);
   return present(rows[0]);
 }
 

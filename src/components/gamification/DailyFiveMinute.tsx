@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useState } from "react";
 import { graphNodeById, graphNodes } from "../../data/intensiveGraph.ts";
-import { singleById, singleQuestions } from "../../data/questionBank.ts";
+import { singleById, singleQuestions } from "../../lib/bank/published.ts";
 import { generateFiveMinute } from "../../lib/gamification/dailyGenerator.ts";
 import { dailyQuests, ECONOMY, streakStatus } from "../../lib/gamification/economy.ts";
 import { hasFeatureAccess, resolveEntitlementConfig } from "../../lib/gamification/entitlements.ts";

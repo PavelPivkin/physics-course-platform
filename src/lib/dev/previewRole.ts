@@ -62,8 +62,9 @@ export function modeFromSearch(search: string): PreviewRole | "off" | null {
 }
 
 export function applyPreviewMe(me: Me, role: PreviewRole | null): Me {
-  if (!role || me.role === role) return me;
-  return { ...me, role };
+  const realRole = me.realRole ?? me.role;
+  if (!role || me.role === role) return me.realRole ? me : { ...me, realRole };
+  return { ...me, role, realRole };
 }
 
 export function applyPreviewGroup(group: Group, role: PreviewRole | null): Group {

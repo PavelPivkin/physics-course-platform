@@ -1,5 +1,5 @@
 import type { PresentationDeck as Deck, PresentationSlide, SlideDiagram } from "../../data/presentations";
-import { questionById } from "../../data/questionBank";
+import { questionById } from "../../lib/bank/published";
 import { testById } from "../../data/tests";
 import { renderLatexToString } from "../../lib/latex";
 import type { ClozeQuestion } from "../../types/assessment";

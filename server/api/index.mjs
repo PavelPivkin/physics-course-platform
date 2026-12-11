@@ -4,6 +4,7 @@ import { loadConfig } from "./config.mjs";
 import { befriendAllRealUsers, ensureDevBots } from "./devbots.mjs";
 import { createPool, migrate } from "./db.mjs";
 import { promoteCreators } from "./service.mjs";
+import { refreshBankCache } from "./bank-cache.mjs";
 import { startBotPolling } from "./polling.mjs";
 import { startScheduler } from "./scheduler.mjs";
 
@@ -12,6 +13,7 @@ const pool = createPool(config.databaseUrl);
 const app = buildApp({ pool, config });
 
 await migrate(pool, app.log);
+await refreshBankCache(pool);
 const promotedCreators = await promoteCreators(pool, config);
 if (promotedCreators) app.log.info(`Роль creator выдана ${promotedCreators} аккаунт(ам)`);
 if (config.devBots) {

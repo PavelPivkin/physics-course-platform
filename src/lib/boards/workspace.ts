@@ -14,7 +14,7 @@ export async function openBoardWorkspace(params: URLSearchParams, status: (text:
   const local = new LocalBoards(localStorage);
   const id = params.get("board");
   const taskId = params.get("task") || undefined;
-  const mode = params.get("mode") === "seminar" ? "seminar" as const : undefined;
+  const mode = params.get("mode") === "seminar" || params.get("mode") === "template" ? params.get("mode") as "seminar" | "template" : undefined;
   if (id && taskId) throw new Error("Откройте ссылку на задачу или доску отдельно");
   if (account.getState().status === "offline") throw new Error("Не удалось проверить аккаунт. Подключитесь к серверу и обновите страницу.");
   const legacy = params.get("legacy") === "1";

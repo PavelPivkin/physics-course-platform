@@ -1,7 +1,7 @@
 import { topicGroups, topics } from "../../data/catalog.ts";
 import { graphNodeById, graphNodes, type GraphLaneId } from "../../data/intensiveGraph.ts";
 import { boardTasks } from "../../data/ogeModules.ts";
-import { questionBank } from "../../data/questionBank.ts";
+import { questionBank } from "../bank/published.ts";
 
 /** Разделы отчёта родителю — те же, что на карте тем; «Это база» сокращаем до «База». */
 export const PARENT_SECTIONS = topicGroups.map((group) => ({

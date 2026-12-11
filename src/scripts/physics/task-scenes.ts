@@ -10,15 +10,35 @@ import type { BoardObject, Point } from "./model.ts";
 
 /** Как положить задачу на уже открытую доску. `seminar` остаётся для ссылки `?mode=seminar`. */
 export type TaskPlacementMode = BoardTaskOpenMode | "template";
-export type TaskDocumentOptions = { mode?: TaskPlacementMode; idFactory?: () => string };
+export type TaskDocumentOptions = {
+  mode?: TaskPlacementMode;
+  idFactory?: () => string;
+  /** Сохранённая сцена банка. Если нет — берётся фабрика. */
+  scene?: { objects?: BoardObject[]; ink?: import("./ink/ink-model.ts").InkStroke[] } | null;
+  /** Не переназначать id: режим правки эталона. */
+  preserveIds?: boolean;
+  statement?: string;
+  title?: string;
+  sceneKind?: "friction-spring" | "momentum-skater-recoil" | "statement" | null;
+};
 
 export function parseTaskPlacementMode(value: unknown): TaskPlacementMode {
   return value === "seminar" || value === "template" ? value : "guided";
 }
 
-function normalizeTaskDocumentOptions(options: TaskDocumentOptions | (() => string) = {}): Required<TaskDocumentOptions> {
-  if (typeof options === "function") return { mode: "guided", idFactory: options };
-  return { mode: parseTaskPlacementMode(options.mode), idFactory: options.idFactory ?? (() => crypto.randomUUID()) };
+function normalizeTaskDocumentOptions(options: TaskDocumentOptions | (() => string) = {}): Required<Omit<TaskDocumentOptions, "scene" | "statement" | "title" | "sceneKind">> & Pick<TaskDocumentOptions, "scene" | "statement" | "title" | "sceneKind"> {
+  if (typeof options === "function") {
+    return { mode: "guided", idFactory: options, preserveIds: false, scene: null, statement: undefined, title: undefined, sceneKind: undefined };
+  }
+  return {
+    mode: parseTaskPlacementMode(options.mode),
+    idFactory: options.idFactory ?? (() => crypto.randomUUID()),
+    preserveIds: options.preserveIds === true,
+    scene: options.scene ?? null,
+    statement: options.statement,
+    title: options.title,
+    sceneKind: options.sceneKind,
+  };
 }
 
 /** Семинар: карточка и схема без шаблона решения и guided-слотов. */
@@ -90,30 +110,56 @@ export function asLinkedTemplate(objects: BoardObject[], idFactory: () => string
   return stripped;
 }
 
+function applyStatement(objects: BoardObject[], title?: string, statement?: string): BoardObject[] {
+  if (!title && !statement) return objects;
+  return objects.map((object) => {
+    if (object.kind !== "task-card") return object;
+    return {
+      ...object,
+      ...(title ? { label: title } : {}),
+      ...(statement ? { text: statement } : {}),
+    };
+  });
+}
+
 export function createTaskDocument(taskId: string | null, options: TaskDocumentOptions | (() => string) = {}) {
-  const { mode, idFactory } = normalizeTaskDocumentOptions(options);
+  const { mode, idFactory, preserveIds, scene, statement, title, sceneKind } = normalizeTaskDocumentOptions(options);
   if (!taskId) return createBoardDocument([], []);
   const task = boardTaskById.get(taskId);
-  if (!task?.scene) throw new Error("Задача недоступна для доски");
-  const note = visualNeedLabel(task.needsVisual);
-  let objects: BoardObject[] = task.scene === "friction-spring"
-    ? createGuidedFrictionDemo(idFactory)
-    : task.scene === "momentum-skater-recoil"
-      ? createGuidedMomentumSkaterTask(idFactory)
-      : [{
-    id: idFactory(), kind: "task-card", label: task.title,
-    text: note ? `${task.statement}\n\n${note}` : task.statement,
-    color: "#ffffff", x: 600, y: 220, w: 900, h: 240,
-  }];
+  const saved = Array.isArray(scene?.objects) ? scene!.objects : null;
+  const kind = sceneKind ?? task?.scene ?? null;
+  if (!saved?.length && !kind && !statement && !task) throw new Error("Задача недоступна для доски");
+  const note = visualNeedLabel(task?.needsVisual);
+  const cardText = statement ?? (note ? `${task?.statement}\n\n${note}` : task?.statement ?? "");
+  const cardTitle = title ?? task?.title ?? "Задача";
+  let objects: BoardObject[];
+  let ink = scene?.ink;
+  if (saved?.length) {
+    objects = preserveIds ? saved.map((object) => structuredClone(object)) : cloneTaskGroup(saved, {
+      x: saved.find((object) => object.kind === "task-card")?.x ?? 600,
+      y: saved.find((object) => object.kind === "task-card")?.y ?? 220,
+    }, idFactory);
+  } else {
+    objects = kind === "friction-spring"
+      ? createGuidedFrictionDemo(idFactory)
+      : kind === "momentum-skater-recoil"
+        ? createGuidedMomentumSkaterTask(idFactory)
+        : [{
+          id: idFactory(), kind: "task-card", label: cardTitle,
+          text: cardText,
+          color: "#ffffff", x: 600, y: 220, w: 900, h: 240,
+        }];
+  }
+  objects = applyStatement(objects, cardTitle, cardText);
   if (mode === "seminar") objects = withoutSolutionTemplate(objects);
   if (mode === "template") objects = asLinkedTemplate(objects, idFactory);
-  return createBoardDocument(objects, []);
+  return createBoardDocument(objects, ink);
 }
 
 export function objectsForCatalogItem(itemId: string, options: TaskDocumentOptions | (() => string) = {}): BoardObject[] {
-  const { mode, idFactory } = normalizeTaskDocumentOptions(options);
+  const { mode, idFactory, scene, statement, title, sceneKind } = normalizeTaskDocumentOptions(options);
   const task = boardTaskById.get(itemId);
-  if (task?.scene) return createTaskDocument(itemId, { mode, idFactory }).objects;
+  if (task?.scene || scene?.objects?.length) return createTaskDocument(itemId, { mode, idFactory, scene, statement, title, sceneKind }).objects;
   const item = catalogItemById.get(itemId);
   if (!item) return [];
   const card: BoardObject = {

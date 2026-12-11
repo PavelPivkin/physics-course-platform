@@ -27,6 +27,8 @@ import type {
 } from "../../types/social.ts";
 import type { AnswerResult, BattleList, BattleState, OpenedQuestion, RoundPackage } from "../../types/battle.ts";
 import type { ServerEvent } from "./store.ts";
+import type { BankFacets, BankItem, BankItemAnalytics, BankListPage, BankQuery, BankRevisionSummary, BankSnapshot } from "../bank/types.ts";
+import { bankQueryToSearch } from "../bank/query.ts";
 
 /** Тонкий клиент API сервера (Этап 2). Токен сессии лежит в `localStorage`, запросы идут с `Authorization: Bearer`. */
 
@@ -157,7 +159,7 @@ export function createApiClient({ base, fetchImpl, storage = null, timeoutMs = 1
     setBoardLink: (id: string, input: { role: "viewer" | "editor" | null; regenerate?: boolean }) => request<import("../../types/boards.ts").BoardLink>("PUT", `/api/boards/${encodeURIComponent(id)}/link`, input),
     joinBoardLink: (id: string, token: string) => request<{ ok: boolean }>("POST", `/api/boards/${encodeURIComponent(id)}/join-link`, { token }),
     deleteBoard: (id: string) => request<{ ok: boolean }>("DELETE", `/api/boards/${encodeURIComponent(id)}`),
-    createBoard: (input: { taskId?: string; title?: string; groupId?: string; mode?: "seminar" | "guided" }) => request<SavedBoard>("POST", "/api/boards", input),
+    createBoard: (input: { taskId?: string; title?: string; groupId?: string; mode?: "seminar" | "guided" | "template" }) => request<SavedBoard>("POST", "/api/boards", input),
     board: (id: string) => request<SavedBoard>("GET", `/api/boards/${encodeURIComponent(id)}`),
     boardLiveTicket: (id: string) => request<{ ticket: string; iceServers: RTCIceServer[] }>("POST", `/api/boards/${encodeURIComponent(id)}/live-ticket`),
     saveBoard: (id: string, revision: number, document: BoardDocument) => request<SavedBoard>("PUT", `/api/boards/${encodeURIComponent(id)}`, { revision, document }),
@@ -208,6 +210,27 @@ export function createApiClient({ base, fetchImpl, storage = null, timeoutMs = 1
     answerBattleQuestion: (id: string, round: number, index: number, response: string) =>
       request<AnswerResult>("POST", `/api/battles/${encodeURIComponent(id)}/rounds/${round}/questions/${index}/answer`, { response }),
     battleSeen: (id: string) => request<{ ok: boolean }>("POST", `/api/battles/${encodeURIComponent(id)}/seen`),
+
+    bankItems: (query: BankQuery = {}) => request<BankListPage>("GET", `/api/bank/items?${bankQueryToSearch(query, undefined, { paging: true })}`),
+    bankFacets: (query: BankQuery = {}) => request<BankFacets>("GET", `/api/bank/facets?${bankQueryToSearch(query)}`),
+    bankSnapshot: () => request<BankSnapshot>("GET", "/api/bank/snapshot", undefined, false),
+    bankItem: (id: string) => request<{ item: BankItem; hasScene: boolean }>("GET", `/api/bank/items/${encodeURIComponent(id)}`),
+    bankBatch: (ids: string[]) => request<{ items: BankItem[] }>("POST", "/api/bank/batch", { ids }),
+    bankScene: (id: string) => request<{ scene: BoardDocument | null; revision: number }>("GET", `/api/bank/items/${encodeURIComponent(id)}/scene`),
+    createBankItem: (item: Partial<BankItem>) => request<{ item: BankItem }>("POST", "/api/bank/items", item),
+    updateBankItem: (id: string, patch: Partial<BankItem> & { baseRevision: number; comment?: string }) =>
+      request<{ item: BankItem }>("PATCH", `/api/bank/items/${encodeURIComponent(id)}`, patch),
+    deleteBankItem: (id: string) => request<{ ok: boolean }>("DELETE", `/api/bank/items/${encodeURIComponent(id)}`),
+    restoreBankItem: (id: string) => request<{ item: BankItem }>("POST", `/api/bank/items/${encodeURIComponent(id)}/restore`),
+    duplicateBankItem: (id: string) => request<{ item: BankItem }>("POST", `/api/bank/items/${encodeURIComponent(id)}/duplicate`),
+    saveBankScene: (id: string, document: BoardDocument, baseRevision: number) =>
+      request<{ item: BankItem; scene: BoardDocument }>("PUT", `/api/bank/items/${encodeURIComponent(id)}/scene`, { document, baseRevision }),
+    deleteBankScene: (id: string) => request<{ ok: boolean }>("DELETE", `/api/bank/items/${encodeURIComponent(id)}/scene`),
+    bankRevisions: (id: string) => request<{ revisions: BankRevisionSummary[] }>("GET", `/api/bank/items/${encodeURIComponent(id)}/revisions`),
+    restoreBankRevision: (id: string, revision: number) =>
+      request<{ item: BankItem }>("POST", `/api/bank/items/${encodeURIComponent(id)}/revisions/${revision}/restore`),
+    bankBulk: (items: BankItem[], dryRun = false) => request<{ ok: boolean; count: number; errors: Array<{ index: number; id?: string; error: string }> }>("POST", "/api/bank/bulk", { items, dryRun }),
+    bankAnalytics: (id: string) => request<BankItemAnalytics>("GET", `/api/bank/items/${encodeURIComponent(id)}/analytics`),
 
     devChallenge: () => request<{ id: string }>("POST", "/api/dev/challenge"),
     devGroup: () => request<{ id: string; students: number }>("POST", "/api/dev/group"),

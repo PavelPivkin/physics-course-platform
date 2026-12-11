@@ -1,7 +1,7 @@
 import { achievementById } from "../../src/data/achievements.ts";
 import { avatarItemById } from "../../src/data/avatarCatalog.ts";
 import { graphNodeById } from "../../src/data/intensiveGraph.ts";
-import { questionBank, questionById } from "../../src/data/questionBank.ts";
+import { getQuestion, publishedQuestions } from "./bank-cache.mjs";
 import { earnedAfterBattle } from "../../src/lib/achievements/rules.ts";
 import { GRADER_VERSION, gradeQuestion, instantiateQuestion } from "../../src/lib/assessment/grading.ts";
 import { correctText, publicQuestion } from "../../src/lib/battle/answers.ts";
@@ -103,7 +103,7 @@ function usedInRounds(rounds) {
 /** Создаёт следующий раунд. Возвращает `false`, если банк не позволяет составить раунд. */
 async function createRound(client, ctx, roundNo, kind) {
   const used = usedInRounds(ctx.rounds);
-  const pools = availableTopics(questionBank, used.questionIds, used.nodes);
+  const pools = availableTopics(publishedQuestions(), used.questionIds, used.nodes);
   if (!pools.length) return false;
   let row;
   if (kind === "extra") {
@@ -338,7 +338,7 @@ function summarize(ctx, userId, people) {
 }
 
 function questionOf(item) {
-  const question = questionById.get(item.questionId);
+  const question = getQuestion(item.questionId);
   return question ? instantiateQuestion(question, item.instanceId) : null;
 }
 
@@ -478,7 +478,7 @@ export async function createBattle(pool, userId, friendId, { now = new Date() } 
       [userId, friendId],
     );
     if (open.rowCount) throw new ApiError(409, "С этим другом уже идёт матч: доиграйте его");
-    const pools = availableTopics(questionBank);
+    const pools = availableTopics(publishedQuestions());
     if (pools.length < TOPIC_CHOICES) throw new ApiError(409, "В банке пока мало тем для Борьбы умов");
     const inserted = await client.query(
       "INSERT INTO battles (challenger_id, opponent_id, turn_deadline_at) VALUES ($1, $2, $3) RETURNING id",
@@ -516,7 +516,7 @@ export async function pickTopic(pool, userId, battleId, roundNo, node, { now = n
     const { current } = requireTurn(ctx, userId, roundNo, "pick");
     if (!current.choices.includes(node)) throw new ApiError(400, "Такой темы нет среди предложенных");
     const used = usedInRounds(ctx.rounds);
-    const pool_ = availableTopics(questionBank, used.questionIds, used.nodes).find((item) => item.node === node);
+    const pool_ = availableTopics(publishedQuestions(), used.questionIds, used.nodes).find((item) => item.node === node);
     if (!pool_) throw new ApiError(409, "Тема больше недоступна");
     await client.query("UPDATE battle_rounds SET topic = $3, questions = $4 WHERE battle_id = $1 AND round_no = $2", [
       battleId,
@@ -539,7 +539,7 @@ export async function getRoundPackage(pool, userId, battleId, roundNo, { now = n
     const questions = [];
     const progress = [];
     current.questions.forEach((item, index) => {
-      const source = questionById.get(item.questionId);
+      const source = getQuestion(item.questionId);
       const publicItem = source ? publicQuestion(source, index, item.instanceId) : null;
       if (!publicItem) throw new ApiError(500, "Вопрос раунда недоступен");
       questions.push(publicItem);
@@ -586,7 +586,7 @@ export async function openQuestion(pool, userId, battleId, roundNo, index, { now
       return { deadlineAt: new Date(new Date(existing.opened_at).getTime() + existing.limit_sec * 1000).toISOString(), serverNow: now.toISOString() };
     }
     const item = current.questions[q];
-    const source = questionById.get(item.questionId);
+    const source = getQuestion(item.questionId);
     const limit = (source ? publicQuestion(source, q, item.instanceId) : null)?.limitSec ?? 30;
     await client.query(
       "INSERT INTO battle_answers (battle_id, round_no, user_id, q_index, limit_sec, opened_at) VALUES ($1, $2, $3, $4, $5, $6)",
@@ -614,7 +614,7 @@ export async function answerQuestion(pool, userId, battleId, roundNo, index, res
     }
 
     const given = typeof response === "string" || typeof response === "number" ? String(response).slice(0, 40) : "";
-    const graded = given ? gradeQuestion(questionById.get(item.questionId), given, item.instanceId) : null;
+    const graded = given ? gradeQuestion(getQuestion(item.questionId), given, item.instanceId) : null;
     const correct = Boolean(graded?.correct);
     // Пустой ответ в конце времени — это «время вышло», а не осознанный пропуск.
     const elapsedMs = now.getTime() - new Date(row.opened_at).getTime();
@@ -624,7 +624,7 @@ export async function answerQuestion(pool, userId, battleId, roundNo, index, res
         WHERE battle_id = $1 AND round_no = $2 AND user_id = $3 AND q_index = $4`,
       [battleId, current.round_no, userId, q, now, JSON.stringify(given), correct, timedOut],
     );
-    const source = questionById.get(item.questionId);
+    const source = getQuestion(item.questionId);
     await client.query(
       `INSERT INTO skill_attempts (
          user_id, question_id, skill, source, correct, verified,

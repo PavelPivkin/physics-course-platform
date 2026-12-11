@@ -58,27 +58,40 @@ export const boardTaskRegistry: BoardTaskDefinition[] = [frictionSpringTask, mom
 }), ...variant02BoardTasks];
 export const boardTaskById = new Map(boardTaskRegistry.map((task) => [task.id, task]));
 export const boardTasksForTopic = (slug: string) => boardTaskRegistry.filter((task) => task.scene && task.topicIds.includes(slug));
-export const boardTaskHref = (id: string, mode?: BoardTaskOpenMode) =>
-  mode === "seminar" ? `canvas/?task=${encodeURIComponent(id)}&mode=seminar` : `canvas/?task=${encodeURIComponent(id)}`;
 
-export type BoardTaskOpenMode = "guided" | "seminar";
+export type BoardTaskOpenMode = "guided" | "seminar" | "template";
 const SEMINAR_TASK_SUFFIX = "::seminar";
+const TEMPLATE_TASK_SUFFIX = "::template";
 
 export function parseBoardTaskOpenMode(value: unknown): BoardTaskOpenMode {
-  return value === "seminar" ? "seminar" : "guided";
+  if (value === "seminar") return "seminar";
+  if (value === "template") return "template";
+  return "guided";
 }
 
-/** Как task_id лежит в базе: семинар отделён суффиксом, чтобы не пересечься с guided-доской. */
+/** Как task_id лежит в базе: семинар и «без подсказок» отделены суффиксом, чтобы не пересечься с guided-доской. */
 export function storedBoardTaskId(taskId: string | null, mode: BoardTaskOpenMode = "guided"): string | null {
   if (!taskId) return null;
-  return mode === "seminar" ? `${taskId}${SEMINAR_TASK_SUFFIX}` : taskId;
+  if (mode === "seminar") return `${taskId}${SEMINAR_TASK_SUFFIX}`;
+  if (mode === "template") return `${taskId}${TEMPLATE_TASK_SUFFIX}`;
+  return taskId;
 }
 
 export function displayedBoardTaskId(stored: string | null | undefined): string | null {
   if (!stored) return null;
-  return stored.endsWith(SEMINAR_TASK_SUFFIX) ? stored.slice(0, -SEMINAR_TASK_SUFFIX.length) : stored;
+  if (stored.endsWith(SEMINAR_TASK_SUFFIX)) return stored.slice(0, -SEMINAR_TASK_SUFFIX.length);
+  if (stored.endsWith(TEMPLATE_TASK_SUFFIX)) return stored.slice(0, -TEMPLATE_TASK_SUFFIX.length);
+  return stored;
 }
 
 export function localTaskBoardId(taskId: string, mode: BoardTaskOpenMode = "guided"): string {
-  return mode === "seminar" ? `local-task-${taskId}-seminar` : `local-task-${taskId}`;
+  if (mode === "seminar") return `local-task-${taskId}-seminar`;
+  if (mode === "template") return `local-task-${taskId}-template`;
+  return `local-task-${taskId}`;
+}
+
+export function boardTaskHref(id: string, mode?: BoardTaskOpenMode) {
+  if (mode === "seminar") return `canvas/?task=${encodeURIComponent(id)}&mode=seminar`;
+  if (mode === "template") return `canvas/?task=${encodeURIComponent(id)}&mode=template`;
+  return `canvas/?task=${encodeURIComponent(id)}`;
 }

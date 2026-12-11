@@ -2,7 +2,22 @@
 /* DaisyUI грузим не целиком: кнопки/join, вкладки, статистика, подсказки, списки, поля, бейджи, алерты, лоадеры, переключатели, футер и ссылки. */
 @plugin "daisyui" {
   themes: false;
-  include: properties, button, join, tab, stat, tooltip, list, toggle, input, badge, alert, loading, filter, footer, link;
+  include: properties, button, join, tab, stat, tooltip, list, toggle, input, badge, alert, loading, filter, footer, link, modal, dropdown, menu, select, textarea, checkbox, fieldset, label, collapse, skeleton, progress, radio, table;
+}
+
+/* Rubik Light / 300 — единственный текстовый шрифт по STYLE_GUIDE.md */
+@plugin "daisyui/theme" {
+  name: "physics-dark";
+  default: true;
+  color-scheme: dark;
+  themecontroller: false;
+  font-family: "Rubik", system-ui, sans-serif;
+}
+@plugin "daisyui/theme" {
+  name: "physics-light";
+  color-scheme: light;
+  themecontroller: false;
+  font-family: "Rubik", system-ui, sans-serif;
 }
 
 @font-face {
@@ -11,6 +26,19 @@
   font-style: normal;
   font-weight: 300 900;
   font-display: swap;
+}
+
+@theme {
+  --font-sans: "Rubik", system-ui, sans-serif;
+  --font-weight-thin: 300;
+  --font-weight-extralight: 300;
+  --font-weight-light: 300;
+  --font-weight-normal: 300;
+  --font-weight-medium: 300;
+  --font-weight-semibold: 300;
+  --font-weight-bold: 300;
+  --font-weight-extrabold: 300;
+  --font-weight-black: 300;
 }
 
 :root {
@@ -47,6 +75,10 @@
   --color-success-content: var(--accent-content);
   --color-error: var(--danger);
   --color-error-content: #ffffff;
+  --color-warning: var(--orange-text);
+  --color-warning-content: var(--accent-content);
+  --color-info: var(--blue-text);
+  --color-info-content: var(--accent-content);
   --radius-box: 0.25rem;
   --radius-field: 0.25rem;
   /* Переключатели и чекбоксы DaisyUI: пилюля/круг. Кнопки и поля остаются на --radius-field. */
@@ -83,6 +115,8 @@ html {
   height: 100%;
   scroll-behavior: smooth;
   background: var(--navy);
+  font-family: "Rubik", system-ui, sans-serif;
+  font-weight: 300;
 }
 
 body {
@@ -94,8 +128,8 @@ body {
   min-height: 100dvh;
   background: var(--navy);
   color: var(--white);
-  font-family: "Rubik", system-ui, sans-serif;
-  font-weight: 300;
+  font-family: inherit;
+  font-weight: inherit;
   -webkit-font-smoothing: antialiased;
 }
 
@@ -105,7 +139,18 @@ body > main {
 }
 
 h1, h2, h3, p { margin-top: 0; }
-h1, h2, h3, strong { font-weight: 300; }
+h1, h2, h3, h4, h5, h6, b, strong { font-weight: 300; }
+
+/* DaisyUI задаёт вес 600/800 жёстко, не через Tailwind-токены. */
+.btn,
+.menu-title,
+.fieldset-legend,
+.footer-title,
+.card-title,
+.stat-value,
+:where(.table) :where(th) {
+  font-weight: 300;
+}
 
 .page-shell {
   width: min(100%, 1480px);
@@ -736,84 +781,35 @@ body.game-screen > .game-screen-main { display: flex; flex: 1 1 auto; flex-direc
 .trainer-finish > div.trainer-finish-actions { display: flex; justify-content: center; flex-wrap: wrap; gap: .75rem; border-top: 0; }
 .trainer-finish-actions .secondary-button, .trainer-finish-actions .primary-button { display: inline-flex; align-items: center; }
 
-/* Task bank */
-.source-notice { display: grid; grid-template-columns: 1.1fr 1fr auto; align-items: center; gap: 2rem; margin-bottom: 2.5rem; padding: 1.4rem; border: 1px solid var(--line); background: var(--panel-soft); }
-.source-notice div { display: flex; flex-direction: column; gap: .4rem; }
-.source-notice span { color: var(--success); text-transform: uppercase; letter-spacing: .1em; font-size: .66rem; }
-.source-notice strong { font-size: .85rem; line-height: 1.4; }
-.source-notice p { margin: 0; color: var(--muted); font-size: .78rem; line-height: 1.5; }
-.source-notice a { color: var(--blue-text); font-size: .75rem; white-space: nowrap; }
-.task-toolbar { display: flex; flex-wrap: wrap; gap: .4rem; margin-bottom: 1.5rem; }
-.task-toolbar button { min-height: 42px; padding: .65rem .85rem; border: 1px solid var(--line); background: transparent; color: var(--muted); cursor: pointer; }
-.task-toolbar button.is-active { border-color: var(--orange); background: var(--orange); color: #0b1e33; }
-.task-bank { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 1px; border: 1px solid var(--line); background: var(--line); }
-.board-task { min-width: 0; padding: clamp(1.3rem, 3vw, 2.4rem); background: var(--navy); }
-.task-bank .board-task { cursor: pointer; transition: background 160ms ease; }
-.task-bank .board-task:hover, .task-bank .board-task:focus-visible { background: var(--panel-soft); outline: none; }
-.board-task header { display: flex; align-items: flex-start; justify-content: space-between; gap: 1rem; margin-bottom: 2rem; }
-.board-task header > span { color: var(--blue-text); font-size: .7rem; }
-.board-task header div { display: flex; flex-wrap: wrap; justify-content: flex-end; gap: .35rem; }
-.board-task header i { padding: .3rem .45rem; border: 1px solid var(--line); color: var(--muted); font-size: .62rem; font-style: normal; }
-.board-task h2 { margin-bottom: 1.8rem; font-size: clamp(1.2rem, 2vw, 1.65rem); line-height: 1.45; }
+/* Банк задач (/tasks/) */
+.task-bank-page .catalog-intro { margin-bottom: 1.5rem; }
+.task-list { overflow: clip; }
+.task-row { position: relative; cursor: pointer; transition: background-color 160ms ease, box-shadow 160ms ease; }
+.task-row:hover, .task-row:focus-within { background: color-mix(in srgb, var(--light-blue) 14%, transparent); box-shadow: inset 3px 0 0 var(--orange); }
+.task-row-title { display: block; padding: 0; border: 0; background: none; color: inherit; font: inherit; text-align: left; cursor: pointer; overflow-wrap: anywhere; }
+.task-row-title::after { content: ""; position: absolute; inset: 0; }
+.task-row-title:focus-visible { outline: none; }
+.task-row:hover .task-row-title, .task-row:focus-within .task-row-title { color: var(--blue-text); }
+.task-row-menu { position: relative; z-index: 2; }
+.task-row:has(.dropdown-content:focus-within), .task-row:has(.task-row-menu:focus-within) { z-index: 3; }
+
+/* Окно задачи: общий тренажёр без верхней строки и повтора названия */
+.bank-task-player { min-height: 0; }
+.bank-task-player .trainer-progress, .bank-task-player .question-skill, .bank-task-player .question-counter { display: none; }
+.bank-task-player .question-topline { justify-content: flex-end; min-height: 0; }
+.bank-task-player .question-topline:not(:has(.question-timer:not([hidden]))) { display: none; }
+.bank-task-player .question-shell { width: 100%; padding: 0; }
+.bank-task-player .question-bar { display: flex; flex-wrap: wrap; justify-content: space-between; gap: .75rem; }
+.bank-task-player .question-bar-right { margin-left: auto; }
+.bank-task-player .question-stage { margin: 0; }
+.bank-task-player .question-shell h2 { text-align: left; font-size: clamp(1.05rem, .9rem + .8vw, 1.35rem); }
+.bank-task-player .trainer-finish { padding-inline: 0; }
+
 .task-id { display: inline-flex; align-items: baseline; gap: .4rem; margin: 0 0 1.1rem; color: var(--blue-text); font-size: .82rem; letter-spacing: .04em; cursor: copy; }
 .task-id:hover { color: var(--orange-text); }
 .task-id:focus, .task-id:focus-visible { outline: 2px solid transparent; border-color: transparent; box-shadow: none; }
 .task-id.is-copied { color: var(--success); }
 .task-id.is-copied::after { content: "скопировано"; color: var(--success); font-size: .68rem; letter-spacing: .08em; text-transform: uppercase; }
-.task-note { padding: 1rem; border-left: 2px solid var(--orange); background: var(--panel-soft); color: var(--muted); font-size: .8rem; line-height: 1.5; }
-.board-task details { border-top: 1px solid var(--line); }
-.board-task summary { padding: 1rem 0; color: var(--blue-text); cursor: pointer; font-size: .78rem; }
-.board-task ol { margin: .5rem 0 1.2rem; padding-left: 1.4rem; color: var(--muted); }
-.board-task li { margin-bottom: .55rem; line-height: 1.5; }
-.board-task details > p { display: flex; justify-content: space-between; margin: 0; padding: 1rem; background: var(--panel); color: var(--orange-text); }
-.board-task details > p span { color: var(--muted); text-transform: uppercase; letter-spacing: .1em; font-size: .65rem; }
-.task-visual { display: block; width: min(100%, 480px); max-height: 250px; margin: 0 auto 2rem; fill: none; stroke: var(--deep-blue); stroke-width: 2; }
-.task-visual rect { fill: var(--light-blue); stroke: none; }
-.task-visual rect:last-child { fill: var(--orange); }
-.task-visual polyline { stroke: var(--orange); stroke-width: 4; }
-.task-visual circle { fill: var(--orange); stroke: none; }
-.task-visual text { fill: var(--white); stroke: none; font-family: "Rubik", sans-serif; font-size: 16px; }
-
-.app-dialog {
-  position: fixed;
-  inset: 50% auto auto 50%;
-  margin: 0;
-  transform: translate(-50%, -50%);
-}
-.app-dialog:focus, .app-dialog:focus-visible { outline: 2px solid transparent; }
-.app-dialog::backdrop { background: rgb(5 14 25 / 72%); }
-.task-editor-dialog { width: min(40rem, calc(100vw - 1rem)); max-height: min(90dvh, 48rem); padding: 0; border: 1px solid var(--line); background: var(--panel-soft); color: var(--white); box-shadow: var(--shadow); overflow: auto; }
-.task-editor-head .task-id { margin: 0; font-size: clamp(1.15rem, 3vw, 1.55rem); color: var(--white); }
-.task-editor-card { display: grid; gap: 1rem; padding: 1.25rem 1.3rem 1.2rem; }
-.task-editor-head { display: flex; align-items: flex-start; justify-content: space-between; gap: 1rem; }
-.task-editor-head .eyebrow { margin-bottom: .45rem; }
-.task-editor-close { width: 2.4rem; height: 2.4rem; border: 1px solid var(--line); background: transparent; color: var(--white); font-size: 1.4rem; line-height: 1; cursor: pointer; }
-.task-editor-close:hover { border-color: var(--blue-text); }
-.task-editor-tabs { display: flex; flex-wrap: wrap; gap: .5rem; }
-.task-editor-panel { display: grid; gap: .85rem; min-width: 0; }
-.task-editor-error { margin: 0; color: var(--orange-text); font-size: .86rem; }
-.task-editor-field { display: grid; gap: .35rem; min-width: 0; color: var(--muted); font-size: .74rem; }
-.task-editor-field input, .task-editor-field select, .task-editor-field textarea {
-  width: 100%; min-height: 2.6rem; padding: .55rem .7rem; border: 1px solid var(--line); background: var(--navy); color: var(--white); font: inherit; font-size: .92rem;
-}
-.task-editor-field textarea { min-height: 8rem; resize: vertical; line-height: 1.5; }
-.task-editor-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: .85rem; }
-.task-editor-hint, .task-editor-analytics-empty span, .task-editor-errors p { margin: 0; color: var(--muted); font-size: .8rem; line-height: 1.5; }
-.task-editor-analytics-empty { display: grid; gap: .45rem; padding: 1rem; border: 1px solid var(--line); background: var(--navy); }
-.task-editor-analytics-empty p { margin: 0; color: var(--white); }
-.task-editor-stats { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 1px; background: var(--line); border: 1px solid var(--line); }
-.task-editor-stats p { display: grid; gap: .35rem; margin: 0; padding: .85rem .9rem; background: var(--navy); }
-.task-editor-stats span { color: var(--muted); text-transform: uppercase; letter-spacing: .08em; font-size: .62rem; }
-.task-editor-stats strong { color: var(--white); font-size: 1.15rem; font-weight: 400; }
-.task-editor-errors { display: grid; gap: .4rem; }
-.task-editor-errors span { color: var(--blue-text); font-size: .72rem; text-transform: uppercase; letter-spacing: .1em; }
-.task-editor-confirm { display: grid; gap: .8rem; padding: .9rem; border: 1px solid var(--orange); }
-.task-editor-confirm p { margin: 0; color: var(--white); font-size: .88rem; line-height: 1.45; }
-.task-editor-confirm div, .task-editor-actions { display: flex; flex-wrap: wrap; gap: .6rem; }
-.task-editor-actions { justify-content: space-between; padding-top: .2rem; }
-.task-editor-card:has([data-editor-confirm]:not([hidden])) .task-editor-actions { display: none; }
-.task-editor-actions .primary-button, .task-editor-actions .secondary-button,
-.task-editor-confirm .primary-button, .task-editor-confirm .secondary-button { min-height: 2.8rem; padding: .55rem 1rem; }
 
 /* Presentation shell */
 .presentation-page { padding-bottom: 5rem; }
@@ -851,7 +847,6 @@ body.game-screen > .game-screen-main { display: flex; flex: 1 1 auto; flex-direc
   .module-grid { grid-template-columns: 1fr 1fr; }
   .intensive-module { grid-template-columns: 55px 1fr; }
   .intensive-module nav { grid-column: 2; }
-  .source-notice { grid-template-columns: 1fr; }
   .presentation-heading { grid-template-columns: 1fr; }
 }
 
@@ -924,12 +919,9 @@ body.game-screen > .game-screen-main { display: flex; flex: 1 1 auto; flex-direc
   .intensive-sequence { align-items: stretch; flex-direction: column; gap: .7rem; }
   .intensive-module { grid-template-columns: 34px 1fr; gap: 1rem; }
   .intensive-module nav { grid-template-columns: 1fr 1fr; }
-  .question-options, .task-bank { grid-template-columns: 1fr; }
+  .question-options { grid-template-columns: 1fr; }
   .question-options button { min-height: 48px; padding-block: .55rem; }
   .question-dialog { width: 100%; max-width: 100%; margin: auto 0 0; border-right: 0; border-bottom: 0; border-left: 0; }
-  .task-editor-dialog { width: min(40rem, calc(100vw - 1rem)); }
-  .task-editor-grid, .task-editor-stats { grid-template-columns: 1fr; }
-  .source-notice a { white-space: normal; }
 }
 
 @media (max-width: 474px) {
@@ -953,12 +945,11 @@ body.game-screen > .game-screen-main { display: flex; flex: 1 1 auto; flex-direc
   .presentation-page.page-shell { padding-inline: 0; }
   .trainer-page > .breadcrumbs,
   .task-bank-page > .catalog-intro,
-  .task-bank-page > .source-notice,
+  .task-bank-page .task-bank-app,
   .task-bank-page > .catalog-filter,
   .presentation-page > .breadcrumbs,
   .presentation-heading { margin-right: 1rem; margin-left: 1rem; }
   .question-shell { padding-inline: .75rem; }
-  .board-task { border-right: 0; border-left: 0; }
   .question-topline { gap: .6rem; letter-spacing: .08em; }
   .question-bar .secondary-button, .question-bar .primary-button { padding-inline: .8rem; }
   .question-bar .primary-button span { margin-left: .4rem; }
@@ -969,7 +960,6 @@ body.game-screen > .game-screen-main { display: flex; flex: 1 1 auto; flex-direc
   .match-row { grid-template-columns: 1fr; }
   .topic-suggestions { max-width: 100%; }
   .intensive-module nav { grid-template-columns: 1fr; }
-  .task-editor-card { padding-inline: .85rem; }
 }
 
 @media (prefers-reduced-motion: reduce) {

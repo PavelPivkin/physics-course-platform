@@ -21,6 +21,9 @@
 .saved-board-bar p { margin-block: .7rem; }
 .saved-board-bar nav { display: flex; flex-wrap: wrap; gap: .6rem; }
 .saved-board-bar a, .saved-board-bar button { padding: .4rem; border: 1px solid var(--board-line); border-radius: .3rem; cursor: pointer; color: inherit; background: transparent; font: inherit; }
+.bank-edit-bar { position: absolute; z-index: 15; top: .5rem; left: .5rem; right: .5rem; max-width: 42rem; max-height: calc(100% - 1rem); overflow: auto; border: 1px solid var(--board-line); border-radius: .5rem; padding: .75rem; background: var(--board-panel); color: var(--white); font-size: .85rem; overflow-wrap: anywhere; }
+.bank-edit-bar summary { cursor: pointer; }
+.bank-edit-bar summary small { display: block; margin-top: .25rem; color: var(--board-muted); }
 
 [data-theme="physics-light"] .board-app {
   --board-panel: #f7f9fd;

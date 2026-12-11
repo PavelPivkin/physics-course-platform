@@ -1,5 +1,4 @@
-import { questionById } from "../../data/questionBank.ts";
-import { boardTaskById } from "../../data/boardTasks.ts";
+import { publishedBoardTaskById, questionById } from "../bank/published.ts";
 import { catalogItemById, formatIdOfQuestion, type CatalogFormatId } from "../../data/itemCatalog.ts";
 import type { QuestionKind } from "../../types/assessment.ts";
 
@@ -52,7 +51,7 @@ export function describeHomeworkSource(item: { sourceKind: HomeworkSourceKind; s
     return { sourceKind: "offline", title: item.sourceId, statement: item.sourceId, formatId: "offline", questionKind: null, mode: "offline" };
   }
   if (item.sourceKind === "board_task") {
-    const task = boardTaskById.get(item.sourceId);
+    const task = publishedBoardTaskById.get(item.sourceId);
     const catalog = catalogItemById.get(item.sourceId);
     return {
       sourceKind: "board_task",

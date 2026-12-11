@@ -1,4 +1,4 @@
-import { singleQuestions } from "../src/data/questionBank.ts";
+import { singleQuestions } from "../src/lib/bank/published.ts";
 
 /**
  * Хаб синхронных квиз-комнат. Чистая state-machine: сеть и таймеры передаются снаружи,

@@ -17,7 +17,7 @@ import { createDefaultFrame, createPlacementObject, isPlacementTool } from "./ph
 import { SceneHistory } from "./physics/scene-history";
 import { SelectionController } from "./physics/selection-controller";
 import { SnapController, type SnapGuide } from "./physics/snap-controller";
-import { createBoardDocument, readBoardInk, readBoardPayload, SCENE_SCHEMA_VERSION, selectFrameObjects, serializeBoardDocument, STORAGE_KEY } from "./physics/scene-storage";
+import { createBoardDocument, readBoardInk, readBoardPayload, SCENE_SCHEMA_VERSION, selectFrameObjects, serializeBoardDocument, STORAGE_KEY, type BoardDocument } from "./physics/scene-storage";
 import { TaskSolutionOverlay } from "./physics/task-solution-overlay";
 import { InkCanvasLayer } from "./physics/ink/ink-canvas-layer";
 import { InkSelectionPanel } from "./physics/ink/ink-selection-panel";
@@ -27,10 +27,13 @@ import { INK_LIMITS, normalizeInkStrokes } from "./physics/ink/ink-model";
 import { attachTargetName, createInkGroup, findAttachTarget, INK_GROUP_LIMIT, inkGroupStrokesInWorld } from "./physics/ink/ink-group";
 import { UndoLog, type UndoKind } from "./physics/ink/undo-log";
 import { coupleEmbeddedFrameResize, coupleSolutionTemplateResize, syncAllSolutionFrameLayouts, syncSolutionFrameLayout } from "./physics/task-solution-frame-layout";
-import { normalizeTaskSolutionData, normalizeTaskSolutionLayout, validateTaskSolution, type SolutionBlock } from "./physics/task-solution-model";
+import { normalizeTaskSolutionData, normalizeTaskSolutionLayout, validateTaskSolution, type SolutionBlock, type TaskSolutionData } from "./physics/task-solution-model";
 import { createGuidedFrictionDemo, GUIDED_FRICTION_DEMO_KEY, upgradeGuidedFrictionDemo } from "./physics/task-solution-demo";
 import { alignAttachedTaskCard, attachTaskCardNear, detachSolutionFromTask } from "./physics/task-card-layout";
 import { openBoardWorkspace } from "../lib/boards/workspace";
+import { openBankEdit, saveBankEditDraft, type BankEditSession } from "../lib/boards/bank-edit";
+import { getAccount } from "../lib/gamification/account";
+import { createBankRepository } from "../lib/bank/repository";
 import { SavedBoardLive } from "../lib/boards/live";
 import { catalogFilterTopics, catalogItems, formatTitle } from "../data/itemCatalog";
 import { visualNeedLabel } from "../data/catalogTaxonomy";
@@ -133,11 +136,25 @@ const COLORS = new Set(["#ff401c", "#639bf2", "#0b1e33", "#ffffff"]);
 const params = new URLSearchParams(window.location.search);
 const embedConfig = parseBoardEmbedConfig(params, window.self !== window.top);
 const liveMode = !embedConfig.embedded && (params.has("room") || params.get("live") === "1");
-if (liveMode && (params.has("board") || params.has("task"))) throw new Error("Общая доска и временная комната открываются по отдельным ссылкам");
+const editId = params.get("edit")?.trim() || "";
+if (liveMode && (params.has("board") || params.has("task") || editId)) throw new Error("Общая доска и временная комната открываются по отдельным ссылкам");
+if (editId && (params.has("board") || params.has("task"))) throw new Error("Правка банка открывается отдельно от доски ученика");
 const sceneStorageKey = liveMode ? `physics-live-scene:${params.get("room") || "host"}` : STORAGE_KEY;
 const inkStorageKey = liveMode ? `physics-live-ink:${params.get("room") || "host"}` : INK_STORAGE_KEY;
 const savedStatus = document.querySelector<HTMLElement>("[data-saved-board-status]");
-const workspace = !embedConfig.embedded && !liveMode ? await openBoardWorkspace(params, (text) => {
+let bankEdit: BankEditSession | null = null;
+if (editId && !embedConfig.embedded && !liveMode) {
+  try {
+    bankEdit = await openBankEdit(editId, (text) => {
+      window.dispatchEvent(new CustomEvent("physics:bank-edit-status", { detail: text }));
+    });
+  } catch (error) {
+    const message = document.querySelector<HTMLElement>("[data-board-loading-message]");
+    if (message) message.textContent = error instanceof Error ? error.message : "Не удалось открыть правку банка";
+    return;
+  }
+}
+const workspace = !bankEdit && !embedConfig.embedded && !liveMode ? await openBoardWorkspace(params, (text) => {
   if (savedStatus) savedStatus.textContent = text;
 }) : null;
 document.querySelector<HTMLElement>("[data-board-loading]")!.hidden = true;
@@ -151,9 +168,14 @@ if (workspace) {
   access.href = `${base}board/?manage=${encodeURIComponent(workspace.board.id)}`;
   document.querySelector<HTMLElement>("[data-open-collaboration]")!.hidden = true;
 }
+if (bankEdit) document.querySelector<HTMLElement>("[data-open-collaboration]")!.hidden = true;
+let bankPreviewing = false;
+let bankWorkingDoc: BoardDocument | null = bankEdit?.scene ?? null;
 type TimedPointerPoint = Point & { createdAt: number; strokeId: number };
 
-let objects: BoardObject[] = workspace ? normalizeObjects(readBoardPayload(workspace.board.document)) : embedConfig.embedded ? [] : loadBoard();
+let objects: BoardObject[] = bankEdit
+  ? normalizeObjects(readBoardPayload(bankEdit.scene))
+  : workspace ? normalizeObjects(readBoardPayload(workspace.board.document)) : embedConfig.embedded ? [] : loadBoard();
 syncAllSolutionFrameLayouts(objects);
 let scene = new PhysicsScene(objects);
 const selection = new SelectionController();
@@ -336,12 +358,93 @@ render();
 setTool(hasCapability("select") ? "select" : hasCapability("panZoom") ? "pan" : "none");
 updateZoom();
 if (embedConfig.embedded) void loadEmbeddedScene();
-if (workspace && objects.length) requestAnimationFrame(() => {
+if ((workspace || bankEdit) && objects.length) requestAnimationFrame(() => {
   const bounds = objects.map((object) => scene.entity(object).bounds());
   renderer.fitBounds({ left: Math.min(...bounds.map((b) => b.left)), top: Math.min(...bounds.map((b) => b.top)), right: Math.max(...bounds.map((b) => b.right)), bottom: Math.max(...bounds.map((b) => b.bottom)) }, 48);
   updateZoom(); render();
 });
 document.querySelector("[data-retry-board-save]")?.addEventListener("click", () => void workspace?.flush());
+
+function lockBankTaskCard(list: BoardObject[]) {
+  if (!bankEdit) return list;
+  return list.map((object) => object.kind === "task-card"
+    ? { ...object, label: bankEdit!.item.title, text: bankEdit!.item.statement }
+    : object);
+}
+
+function loadBankDocument(document: BoardDocument) {
+  objects = lockBankTaskCard(normalizeObjects(readBoardPayload(document)));
+  scene = new PhysicsScene(objects);
+  selection.clear();
+  const ink = readBoardInk(document);
+  if (ink) inkStore.replaceAll(ink);
+  render();
+  emitBankEditReady();
+}
+
+function emitBankEditReady() {
+  if (!bankEdit) return;
+  const template = objects.find((object) => object.kind === "solution-template");
+  window.dispatchEvent(new CustomEvent("physics:bank-edit-ready", {
+    detail: { title: bankEdit.item.title, status: "Редактируете эталонную сцену", solution: template?.solution },
+  }));
+}
+
+if (bankEdit) {
+  objects = lockBankTaskCard(objects);
+  const bankInk = readBoardInk(bankEdit.scene);
+  if (bankInk) inkStore.replaceAll(bankInk);
+  emitBankEditReady();
+  window.addEventListener("physics:bank-edit-hello", emitBankEditReady);
+  window.addEventListener("physics:bank-edit-save", () => {
+    const document = (!bankPreviewing || !bankWorkingDoc) ? createBoardDocument(objects, inkStore.all()) : bankWorkingDoc;
+    void bankEdit?.save(document).catch((error) => {
+      showToast(error instanceof Error ? error.message : "Не удалось сохранить сцену");
+    });
+  });
+  window.addEventListener("physics:bank-edit-reset", () => {
+    bankPreviewing = false;
+    void bankEdit?.reset().then((document) => {
+      bankWorkingDoc = document;
+      loadBankDocument(document);
+    }).catch((error) => {
+      showToast(error instanceof Error ? error.message : "Не удалось вернуть автогенерацию");
+    });
+  });
+  window.addEventListener("physics:bank-edit-preview", (event) => {
+    const mode = (event as CustomEvent<"guided" | "template" | "seminar">).detail;
+    if (!bankEdit) return;
+    if (!bankPreviewing) bankWorkingDoc = createBoardDocument(objects, inkStore.all());
+    bankPreviewing = mode !== "guided";
+    const source = bankWorkingDoc ?? createBoardDocument(objects, inkStore.all());
+    loadBankDocument(createTaskDocument(bankEdit.item.id, {
+      mode, scene: source, preserveIds: mode === "guided", statement: bankEdit.item.statement, title: bankEdit.item.title, sceneKind: bankEdit.item.sceneKind,
+    }));
+  });
+  window.addEventListener("physics:bank-edit-history", () => {
+    void bankEdit?.api.bankRevisions(bankEdit.item.id).then((result) => {
+      window.dispatchEvent(new CustomEvent("physics:bank-edit-revisions", { detail: result.revisions }));
+    }).catch((error) => showToast(error instanceof Error ? error.message : "Не удалось загрузить историю"));
+  });
+  window.addEventListener("physics:bank-edit-restore", (event) => {
+    const revision = (event as CustomEvent<number>).detail;
+    if (!bankEdit || !revision) return;
+    void bankEdit.api.restoreBankRevision(bankEdit.item.id, revision).then(async (restored) => {
+      bankEdit!.item.revision = restored.item.revision;
+      const next = await bankEdit!.api.bankScene(bankEdit!.item.id);
+      bankPreviewing = false;
+      bankWorkingDoc = next.scene;
+      if (next.scene) { loadBankDocument(next.scene); saveBankEditDraft(bankEdit!.item.id, next.scene, bankEdit!.item.revision); }
+      showToast(`Восстановлена ревизия ${revision}`);
+    }).catch((error) => showToast(error instanceof Error ? error.message : "Не удалось восстановить ревизию"));
+  });
+  window.addEventListener("physics:bank-edit-solution-update", (event) => {
+    const data = normalizeTaskSolutionData((event as CustomEvent<TaskSolutionData>).detail);
+    const template = objects.find((object) => object.kind === "solution-template");
+    if (!template) return;
+    commit(() => { template.solution = data; });
+  });
+}
 document.querySelector("[data-latest-board]")?.addEventListener("click", () => {
   if (workspace) {
     try { downloadWorkingCopy(); workspace.useLatest(); }
@@ -572,6 +675,12 @@ labelInput?.addEventListener("change", () => {
   commit(() => {
     const object = objects.find((item) => item.id === selection.primaryId);
     if (!object) return;
+    if (bankEdit && object.kind === "task-card") {
+      object.label = bankEdit.item.title;
+      object.text = bankEdit.item.statement;
+      showToast("Текст условия правится в карточке задачи, не на доске");
+      return;
+    }
     if (object.kind === "formula") object.text = normalizeFormulaSource(labelInput.value);
     else if (object.kind === "text") object.text = labelInput.value.slice(0, 80);
     else {
@@ -1732,16 +1841,30 @@ function renderTasks(state = catalogFilter?.getState() ?? { section: "", format:
 
 function attachTask(taskId: string, mode: TaskPlacementMode) {
   if (!taskId || !requireEditable()) return;
-  const prepared = objectsForCatalogItem(taskId, { mode, idFactory: createId });
-  if (!prepared.length) return;
-  const placed = cloneTaskGroup(prepared, boardCenter(), createId);
-  const added = commit(() => { objects.push(...placed); });
-  if (!added) return;
-  const cardId = placed.find((object) => object.kind === "task-card")?.id ?? placed[0]?.id;
-  if (cardId) selection.replace([cardId], cardId);
-  tasksDialog?.close();
-  showToast(mode === "template" ? "Условие и шаблон решения" : "Задание добавлено с подсказками");
-  render();
+  void (async () => {
+    let scene: BoardDocument | null = null;
+    let statement: string | undefined;
+    let title: string | undefined;
+    try {
+      const account = getAccount();
+      await account.init();
+      const repo = createBankRepository(account.client, import.meta.env.BASE_URL);
+      const item = await repo.get(taskId);
+      scene = await repo.scene(taskId);
+      statement = item?.statement;
+      title = item?.title;
+    } catch { /* snapshot or catalog fallback */ }
+    const prepared = objectsForCatalogItem(taskId, { mode, idFactory: createId, scene, statement, title });
+    if (!prepared.length) return;
+    const placed = cloneTaskGroup(prepared, boardCenter(), createId);
+    const added = commit(() => { objects.push(...placed); });
+    if (!added) return;
+    const cardId = placed.find((object) => object.kind === "task-card")?.id ?? placed[0]?.id;
+    if (cardId) selection.replace([cardId], cardId);
+    tasksDialog?.close();
+    showToast(mode === "template" ? "Условие и шаблон решения" : "Задание добавлено с подсказками");
+    render();
+  })();
 }
 
 function toBoardPoint(event: PointerEvent | WheelEvent): Point {
@@ -2195,6 +2318,10 @@ function scheduleInkSave() {
 function saveInkNow() {
   window.clearTimeout(inkSaveTimer);
   if (embedConfig.embedded) return;
+  if (bankEdit) {
+    if (inkDirty) { inkDirty = false; saveBankEditDraft(bankEdit.item.id, createBoardDocument(objects, inkStore.all()), bankEdit.item.revision); }
+    return;
+  }
   if (workspace) {
     if (inkDirty && workspace.editable()) { inkDirty = false; workspace.queue(createBoardDocument(objects, inkStore.all())); }
     return;
@@ -2416,6 +2543,15 @@ function insertFormulaSnippet(input: HTMLTextAreaElement, snippet: string, place
 }
 
 function saveAndSync() {
+  if (bankEdit) {
+    if (bankPreviewing) return;
+    const document = createBoardDocument(objects, inkStore.all());
+    bankWorkingDoc = document;
+    saveBankEditDraft(bankEdit.item.id, document, bankEdit.item.revision);
+    const template = objects.find((object) => object.kind === "solution-template");
+    window.dispatchEvent(new CustomEvent("physics:bank-edit-solution", { detail: template?.solution }));
+    return;
+  }
   if (workspace) { if (workspace.editable()) workspace.queue(createBoardDocument(objects, inkStore.all())); return; }
   if (!embedConfig.embedded) {
     try { localStorage.setItem(sceneStorageKey, JSON.stringify(createBoardDocument(objects))); } catch {}

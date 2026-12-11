@@ -1,5 +1,4 @@
-import { boardTaskById } from "../../src/data/boardTasks.ts";
-import { questionById } from "../../src/data/questionBank.ts";
+import { getBoardTask, getQuestion } from "./bank-cache.mjs";
 import { dateKey } from "../../src/lib/gamification/dates.ts";
 import {
   defaultModeForSource,
@@ -173,11 +172,11 @@ async function notifyStudents(pool, config, assignment, kind, text, send, now = 
 
 function validateSource(kind, sourceId) {
   if (kind === "question") {
-    if (!questionById.has(sourceId)) throw new ApiError(400, "Такого вопроса в банке нет");
+    if (!getQuestion(sourceId)) throw new ApiError(400, "Такого вопроса в банке нет");
     return;
   }
   if (kind === "board_task") {
-    if (!boardTaskById.has(sourceId)) throw new ApiError(400, "Такой задачи на доске нет");
+    if (!getBoardTask(sourceId)) throw new ApiError(400, "Такой задачи на доске нет");
     return;
   }
   if (!sourceId.trim()) throw new ApiError(400, "Опишите офлайн-пункт");
@@ -205,8 +204,8 @@ function normalizeItems(raw) {
 }
 
 function describeRevision(kind, sourceId) {
-  if (kind === "question") return questionById.get(sourceId)?.revision ?? 1;
-  if (kind === "board_task") return boardTaskById.get(sourceId)?.revision ?? 1;
+  if (kind === "question") return getQuestion(sourceId)?.revision ?? 1;
+  if (kind === "board_task") return getBoardTask(sourceId)?.revision ?? 1;
   return 1;
 }
 

@@ -43,6 +43,7 @@ import {
   submitAssignmentItem,
   updateAssignment,
 } from "./assignments.mjs";
+import { registerBankRoutes } from "./bank.mjs";
 
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
@@ -78,6 +79,7 @@ export function buildApp({ pool, config, send = sendBotMessage, logger = true })
   }
   const authed = { preHandler: requireUser };
   registerBoardLive(app, pool, config, authed);
+  registerBankRoutes(app, pool, authed);
 
   /* ----- Служебное ----- */
   app.get("/api/health", async () => {

@@ -1,4 +1,5 @@
-import { boardTaskHref, boardTaskRegistry } from "./boardTasks.ts";
+import { boardTaskHref } from "./boardTasks.ts";
+import { publishedBoardTasks, questionBank } from "../lib/bank/published.ts";
 import {
   catalogSections,
   sectionIdForNode,
@@ -9,7 +10,6 @@ import {
   type CatalogSectionId,
   type VisualNeed,
 } from "./catalogTaxonomy.ts";
-import { questionBank } from "./questionBank.ts";
 import { tests } from "./tests.ts";
 import type { QuestionKind, QuestionLevel } from "../types/assessment.ts";
 import { parseOgeTaskNumber, type OgeTaskNumber } from "./ogeExam.ts";
@@ -94,7 +94,7 @@ const questionItems: CatalogItem[] = questionBank.map((question) => {
   };
 });
 
-const boardItems: CatalogItem[] = boardTaskRegistry.map((task) => ({
+const boardItems: CatalogItem[] = publishedBoardTasks.map((task) => ({
   id: task.id,
   title: task.title,
   statement: task.statement,

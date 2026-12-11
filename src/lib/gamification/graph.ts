@@ -1,5 +1,6 @@
 import { graphNodes, REFRESH_AFTER_DAYS, type GraphNode } from "../../data/intensiveGraph.ts";
-import { questionBank, questionsForNodeIds, type QuestionItem } from "../../data/questionBank.ts";
+import type { QuestionItem } from "../../types/assessment.ts";
+import { questionBank, questionsForNodeIds } from "../bank/published.ts";
 import type { GraphNodeStatus, ProgressState } from "../../types/gamification.ts";
 import { dateKey, daysBetween } from "./dates.ts";
 

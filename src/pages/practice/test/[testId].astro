@@ -2,7 +2,7 @@
 import BaseLayout from "../../../layouts/BaseLayout.astro";
 import QuestionTrainer from "../../../components/QuestionTrainer.astro";
 import { tests } from "../../../data/tests";
-import { questionBank } from "../../../data/questionBank";
+import { questionBank } from "../../../lib/bank/published";
 
 export function getStaticPaths() {
   return tests.map((test) => ({ params: { testId: test.id }, props: { test } }));

@@ -1,5 +1,5 @@
 import { matchesCreatorMessenger } from "../../src/lib/account/roles.ts";
-import { singleById, singleQuestions } from "../../src/data/questionBank.ts";
+import { duelQuestionPool, getBankCache } from "./bank-cache.mjs";
 import { addDays, dateKey, isoWeekKey } from "../../src/lib/gamification/dates.ts";
 import { createInitialState, grantLumens, mergeGuestIntoAccount, normalizeState } from "../../src/lib/gamification/economy.ts";
 import { withTransaction } from "./db.mjs";
@@ -54,7 +54,7 @@ export async function promoteCreators(pool, config) {
 function assertChannel(channel) {
   if (!Object.hasOwn(PROVIDER_COLUMN, channel)) throw new ApiError(400, "Неизвестный мессенджер");
 }
-const DUEL_POOL = singleQuestions.filter((question) => !question.visual);
+const duelSingles = () => getBankCache().singleById;
 
 export class ApiError extends Error {
   constructor(status, message) {
@@ -553,7 +553,7 @@ export async function listFriends(pool, userId, now = new Date()) {
 
 function publicQuestions(ids) {
   return ids.map((id) => {
-    const question = singleById.get(id);
+    const question = duelSingles().get(id);
     return question ? { id, skill: question.skill, prompt: question.prompt, formula: question.formula ?? null, options: question.options } : { id };
   });
 }
@@ -578,7 +578,7 @@ export async function createDuel(pool, userId, friendId, now = new Date()) {
       [userId, friendId],
     );
     if (open.rowCount) throw new ApiError(409, "Между вами уже есть незавершённая дуэль");
-    const ids = shufflePick(DUEL_POOL, DUEL_QUESTIONS).map((question) => question.id);
+    const ids = shufflePick(duelQuestionPool(), DUEL_QUESTIONS).map((question) => question.id);
     const expires = new Date(now.getTime() + DUEL_TTL_HOURS * 3_600_000);
     const created = await client.query(
       "INSERT INTO duels (challenger_id, opponent_id, question_ids, expires_at) VALUES ($1, $2, $3, $4) RETURNING id",
@@ -628,7 +628,7 @@ export async function submitDuel(pool, userId, duelId, answers, now = new Date()
     if (duel.status !== "open" || new Date(duel.expires_at) < now) throw new ApiError(409, "Дуэль завершена или просрочена");
     if (duel[`${side}_correct`] != null) throw new ApiError(409, "Ответы уже отправлены");
 
-    const score = scoreDuelAnswers(duel.question_ids, answers, singleById);
+    const score = scoreDuelAnswers(duel.question_ids, answers, duelSingles());
     await client.query(`UPDATE duels SET ${side}_correct = $2, ${side}_ms = $3 WHERE id = $1`, [duelId, score.correct, score.ms]);
 
     const fresh = { ...duel, [`${side}Correct`]: score.correct, [`${side}Ms`]: score.ms };

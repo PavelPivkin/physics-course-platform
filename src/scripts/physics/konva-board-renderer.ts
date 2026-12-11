@@ -313,7 +313,7 @@ export class KonvaBoardRenderer {
       group.add(
         new Konva.Rect({ x: left, y: top, width: w, height: h, cornerRadius: corners, fill: light ? "rgba(255,255,255,.72)" : "rgba(16,40,67,.72)", shadowColor: light ? "#214485" : "#000000", shadowBlur: attached ? 0 : 12, shadowOpacity: .08, shadowOffsetY: 3, listening: false }),
         new Konva.Rect({ x: left, y: top, width: w, height: h, cornerRadius: corners, stroke: selected ? PALETTE.orange : PALETTE.white, strokeWidth: selected ? 2 : 1, opacity: selected ? 1 : .42 }),
-        new Konva.Text({ x: left + 28, y: top + 24, width: w - 56, text: object.label || "Задача", fill: PALETTE.white, fontFamily: "Rubik", fontSize: 19, fontStyle: "bold", listening: false }),
+        new Konva.Text({ x: left + 28, y: top + 24, width: w - 56, text: object.label || "Задача", fill: PALETTE.white, fontFamily: "Rubik", fontSize: 19, fontStyle: "300", listening: false }),
         new Konva.Text({ x: left + 28, y: top + 62, width: w - 56, height: h - 80, text: object.text || "", fill: PALETTE.white, opacity: .86, fontFamily: "Rubik", fontSize: 17, lineHeight: 1.42, wrap: "word", listening: false }),
       );
       return group;
