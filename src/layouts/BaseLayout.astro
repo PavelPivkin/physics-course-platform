@@ -54,7 +54,7 @@ const appleTouchIconPath = `${publicBase}/icons/apple-touch-icon.png`;
           }
           const raw = localStorage.getItem("physics-player:v1");
           const role = raw ? JSON.parse(raw)?.profile?.role : "";
-          document.documentElement.dataset.profileAudience = role === "teacher" || role === "admin" ? "teacher" : "student";
+          document.documentElement.dataset.profileAudience = role === "teacher" || role === "admin" || role === "creator" ? "teacher" : "student";
         } catch {
           document.documentElement.dataset.profileAudience = "student";
         }

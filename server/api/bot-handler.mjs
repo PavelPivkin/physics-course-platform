@@ -12,7 +12,7 @@ export function createBotHandler({ pool, config, send = sendBotMessage, onNewUse
     if (!parsed) return;
     const reply = (text) => send(config, parsed.channel, parsed.providerUserId, text).catch(() => false);
     if (parsed.start?.kind === "login") {
-      const result = await completeBotLogin(pool, parsed);
+      const result = await completeBotLogin(pool, parsed, config);
       if (result.ok && result.isNew && onNewUser) await onNewUser(result.userId);
       await reply(
         result.ok
@@ -22,7 +22,7 @@ export function createBotHandler({ pool, config, send = sendBotMessage, onNewUse
       return;
     }
     if (parsed.start?.kind === "link") {
-      const result = await completeBotLink(pool, parsed);
+      const result = await completeBotLink(pool, parsed, config);
       if (!result.ok) {
         await reply(result.reason);
       } else if (result.notifyChannel === parsed.channel) {

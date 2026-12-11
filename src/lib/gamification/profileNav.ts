@@ -1,3 +1,4 @@
+import { isTeachingRole } from "../account/roles.ts";
 import { PREVIEW_ROLE_STORAGE_KEY, readPreviewRole, type PreviewRoleStorage } from "../dev/previewRole.ts";
 import { STORAGE_KEY } from "./store.ts";
 
@@ -24,7 +25,7 @@ export const PROFILE_TABS: readonly ProfileTab[] = [
 ];
 
 export function audienceFromRole(role: string | null | undefined): ProfileAudience {
-  return role === "teacher" || role === "admin" ? "teacher" : "student";
+  return isTeachingRole(role) ? "teacher" : "student";
 }
 
 export function tabsForAudience(audience: ProfileAudience): ProfileTab[] {

@@ -20,6 +20,7 @@ import type {
   UserProfile,
 } from "../../types/gamification.ts";
 import { achievementById } from "../../data/achievements.ts";
+import { isTeachingRole, isUserRole } from "../account/roles.ts";
 import { currencyText } from "./currency.ts";
 import { addDays, dateKey, daysBetween, isoWeekKey } from "./dates.ts";
 
@@ -129,7 +130,7 @@ export function normalizeState(raw: unknown, now: Date = new Date()): PlayerStat
   for (const key of optionalProfileKeys) {
     if (typeof rawProfile[key] === "string") profile[key] = rawProfile[key] as string;
   }
-  if (!["student", "teacher", "admin"].includes(profile.role)) profile.role = "student";
+  if (!isUserRole(profile.role)) profile.role = "student";
   if (!["free", "intensive_paid"].includes(profile.subscriptionTier)) profile.subscriptionTier = "free";
 
   const avatar = mergeInto(base.avatar, source.avatar);
@@ -537,7 +538,7 @@ export function equipItem(state: PlayerState, itemId: string): ActionResult {
 export type DevMode = "guest" | "subscriber" | "teacher";
 
 export function devModeOf(profile: UserProfile): DevMode {
-  if (profile.role === "teacher" || profile.role === "admin") return "teacher";
+  if (isTeachingRole(profile.role)) return "teacher";
   return profile.subscriptionTier === "intensive_paid" ? "subscriber" : "guest";
 }
 

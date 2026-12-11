@@ -1,12 +1,13 @@
 import { fileURLToPath } from "node:url";
+import { USER_ROLES } from "../../src/lib/account/roles.ts";
 import { createPool } from "./db.mjs";
 
-export const ROLES = ["student", "teacher", "admin"];
+export const ROLES = USER_ROLES;
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
 /**
  * Выдаёт роль пользователю по коду друга (виден в профиле) или id.
- * Преподаватель может создавать учебные группы. Возвращает `{ id, displayName, role }` или `null`, если никого не нашли.
+ * Преподаватель и автор (`creator`) могут создавать учебные группы. Возвращает `{ id, displayName, role }` или `null`, если никого не нашли.
  */
 export async function setUserRole(pool, who, role) {
   if (!ROLES.includes(role)) throw new Error(`Роль должна быть одной из: ${ROLES.join(", ")}`);

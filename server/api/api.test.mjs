@@ -296,6 +296,16 @@ test("вебхуки ботов отвергают запросы без пра�
   await app.close();
 });
 
+test("списки creator читаются из окружения без повторов", () => {
+  const config = loadConfig({
+    DATABASE_URL: "postgres://localhost/none",
+    CREATOR_TELEGRAM_IDS: " 11, 11, 22 ",
+    CREATOR_MAX_IDS: "33",
+  });
+  assert.deepEqual(config.creatorTelegramIds, ["11", "22"]);
+  assert.deepEqual(config.creatorMaxIds, ["33"]);
+});
+
 test("CORS: разрешён только перечисленный источник; health отвечает", async () => {
   const app = fakeApp();
   const allowed = await app.inject({ method: "GET", url: "/api/health", headers: { origin: "https://site.example" } });

@@ -35,6 +35,11 @@ test("роль admin считается преподавательской", () 
   assert.equal(audienceFromRole(undefined), "student");
 });
 
+test("creator видит те же вкладки, что преподаватель", () => {
+  assert.equal(audienceFromRole("creator"), "teacher");
+  assert.deepEqual(tabsForAudience(audienceFromRole("creator")).map((tab) => tab.id), ["profile", "groups", "students"]);
+});
+
 test("предпросмотр роли важнее сервера и локального профиля", () => {
   assert.equal(resolveProfileAudience({ preview: "teacher", meRole: "student", playerRole: "student" }), "teacher");
   assert.equal(resolveProfileAudience({ preview: "student", meRole: "teacher" }), "student");

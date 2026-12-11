@@ -374,6 +374,38 @@ test("роль преподавателя и тестовая группа с б
   assert.equal((await call(user, "GET", "/api/groups")).body.groups.filter((group) => group.title.startsWith("Тестовая")).length, 1);
 });
 
+test("роль creator по id мессенджера не задевает остальных", { skip }, async (t) => {
+  const { call, login, pool, config } = await createHarness(t, {
+    CREATOR_TELEGRAM_IDS: "9001",
+    CREATOR_MAX_IDS: "9002",
+  });
+  const { promoteCreators } = await import("./service.mjs");
+  const { setUserRole } = await import("./set-role.mjs");
+
+  const owner = await login("telegram", 9001, "Автор");
+  const other = await login("telegram", 9003, "Ученик");
+  assert.equal((await call(owner, "GET", "/api/me")).body.role, "creator");
+  assert.equal((await call(other, "GET", "/api/me")).body.role, "student");
+  assert.equal((await call(owner, "POST", "/api/groups", { title: "Авторская" })).status, 200);
+  assert.equal((await call(other, "POST", "/api/groups", { title: "Нет" })).status, 403);
+
+  const teacher = await login("max", 8001, "Учитель");
+  const teacherMe = (await call(teacher, "GET", "/api/me")).body;
+  assert.equal(teacherMe.role, "student");
+  assert.deepEqual(await setUserRole(pool, teacherMe.friendCode, "creator"), {
+    id: teacherMe.id, displayName: "Учитель", role: "creator",
+  });
+  assert.equal((await call(teacher, "POST", "/api/groups", { title: "Через скрипт" })).status, 200);
+
+  const later = await login("max", 7001, "Позже автор");
+  await setUserRole(pool, (await call(later, "GET", "/api/me")).body.id, "teacher");
+  assert.equal((await call(later, "GET", "/api/me")).body.role, "teacher");
+  assert.equal(await promoteCreators(pool, { creatorTelegramIds: [], creatorMaxIds: ["7001"] }), 1);
+  assert.equal((await call(later, "GET", "/api/me")).body.role, "creator");
+  assert.equal((await call(other, "GET", "/api/me")).body.role, "student");
+  assert.equal(await promoteCreators(pool, config), 0);
+});
+
 /** Пересоздаёт схему, поднимает приложение с поддельной отправкой сообщений и даёт помощники входа и запросов. */
 async function createHarness(t, extraEnv = {}) {
   const pool = createPool(url);

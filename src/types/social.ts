@@ -1,4 +1,4 @@
-import type { AvatarConfig, PlayerState } from "./gamification.ts";
+import type { AvatarConfig, PlayerState, UserRole } from "./gamification.ts";
 
 /** Ответы API социального слоя (см. `server/api/app.mjs`). */
 
@@ -7,7 +7,7 @@ export type MessengerChannel = "max" | "telegram";
 export interface Me {
   id: string;
   displayName: string;
-  role: "student" | "teacher" | "admin";
+  role: UserRole;
   friendCode: string;
   leagueTier: number;
   notifyChannel: MessengerChannel | null;

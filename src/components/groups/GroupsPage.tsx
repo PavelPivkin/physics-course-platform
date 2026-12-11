@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useState } from "react";
 import type { Group, GroupKind } from "../../types/social.ts";
+import { isTeachingRole } from "../../lib/account/roles.ts";
 import { groupKindLabel, lastActiveLabel, parseInviteToken } from "../../lib/groups/groupUtils.ts";
 import { AuthGate } from "../gamification/AccountPanel.tsx";
 import { plural, useLoad } from "../gamification/socialShared.tsx";
@@ -128,7 +129,7 @@ function GroupsContent({ base }: { base: string }) {
   const { account, state } = useAccount();
   const [selected, select] = useSelectedGroup();
   const list = useLoad(() => account.client!.groups().then((result) => result.groups), 60_000);
-  const isTeacher = state.me?.role === "teacher" || state.me?.role === "admin";
+  const isTeacher = isTeachingRole(state.me?.role);
   const [devBusy, setDevBusy] = useState(false);
   const [devProblem, setDevProblem] = useState("");
 

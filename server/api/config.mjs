@@ -1,3 +1,4 @@
+import { parseCreatorIds } from "../../src/lib/account/roles.ts";
 import "./tz.mjs";
 
 /** Все настройки берутся из переменных окружения. Токены ботов и пароли в репозитории не хранятся. */
@@ -27,6 +28,9 @@ export function loadConfig(env = process.env) {
     botMode: ["webhook", "polling", "off"].includes(env.BOT_MODE) ? env.BOT_MODE : "webhook",
     // Тестовые «друзья» для ручной проверки в одиночку: боты-соперники, автодобавление в друзья, /api/dev/*.
     devBots: env.DEV_BOTS === "true",
+    // Id мессенджера владельца: при старте API и при входе аккаунт получает роль creator.
+    creatorTelegramIds: parseCreatorIds(env.CREATOR_TELEGRAM_IDS),
+    creatorMaxIds: parseCreatorIds(env.CREATOR_MAX_IDS),
     dailyEventLimit: Number(env.DAILY_EVENT_LIMIT || 400),
     telegram: {
       token: env.TELEGRAM_BOT_TOKEN || "",

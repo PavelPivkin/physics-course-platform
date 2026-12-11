@@ -246,6 +246,9 @@ test("normalizeState не падает на мусоре и сохраняет �
   const restored = normalizeState(JSON.parse(JSON.stringify(saved)), day("2026-11-28"));
   assert.equal(restored.progress.lumens, 77);
   assert.equal(restored.profile.role, "student");
+
+  saved.profile.role = "creator";
+  assert.equal(normalizeState(JSON.parse(JSON.stringify(saved)), day("2026-11-28")).profile.role, "creator");
 });
 
 test("гостевой прогресс переносится в аккаунт без потерь", () => {
@@ -277,6 +280,10 @@ test("открытое тестирование открывает всё; пл�
   const teacher = structuredClone(guest);
   teacher.profile.role = "teacher";
   assert.equal(hasFeatureAccess(teacher.profile, "intensive_full_graph", paid, day("2026-11-28")), true);
+
+  const creator = structuredClone(guest);
+  creator.profile.role = "creator";
+  assert.equal(hasFeatureAccess(creator.profile, "intensive_full_graph", paid, day("2026-11-28")), true);
 });
 
 test("?paywall=1 включает предпросмотр платного режима", () => {

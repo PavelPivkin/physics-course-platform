@@ -1,3 +1,4 @@
+import { isTeachingRole } from "../../src/lib/account/roles.ts";
 import { withTransaction } from "./db.mjs";
 import { ApiError } from "./service.mjs";
 import { randomToken } from "./tokens.mjs";
@@ -17,10 +18,10 @@ function cleanTitle(value) {
   return title;
 }
 
-/** Группы создают и ведут только преподаватели (роль в `users.role`). */
+/** Группы создают и ведут преподаватели, администратор и автор (роль в `users.role`). */
 async function requireTeacherRole(client, userId) {
   const { rows } = await client.query("SELECT role FROM users WHERE id = $1", [userId]);
-  if (!["teacher", "admin"].includes(rows[0]?.role)) throw new ApiError(403, "Группы могут создавать только преподаватели");
+  if (!isTeachingRole(rows[0]?.role)) throw new ApiError(403, "Группы могут создавать только преподаватели");
 }
 
 /** Активное членство пользователя в группе. Чужая и несуществующая группа неотличимы. */

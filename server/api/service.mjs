@@ -1,3 +1,4 @@
+import { matchesCreatorMessenger } from "../../src/lib/account/roles.ts";
 import { singleById, singleQuestions } from "../../src/data/questionBank.ts";
 import { addDays, dateKey, isoWeekKey } from "../../src/lib/gamification/dates.ts";
 import { createInitialState, grantLumens, mergeGuestIntoAccount, normalizeState } from "../../src/lib/gamification/economy.ts";
@@ -24,6 +25,31 @@ import { hashToken, randomFriendCode, randomToken } from "./tokens.mjs";
 
 const PROVIDER_COLUMN = { max: "max_user_id", telegram: "telegram_user_id" };
 const FRIEND_LIMIT = 100;
+
+function creatorLists(config) {
+  return { telegram: config?.creatorTelegramIds ?? [], max: config?.creatorMaxIds ?? [] };
+}
+
+async function promoteUserIfCreator(client, userId, channel, providerUserId, config) {
+  if (!matchesCreatorMessenger(channel, providerUserId, creatorLists(config))) return;
+  await client.query("UPDATE users SET role = 'creator' WHERE id = $1 AND role <> 'creator'", [userId]);
+}
+
+/** Выдаёт creator аккаунтам, чей Telegram или MAX id стоит в окружении. Чужих ролей не трогает. */
+export async function promoteCreators(pool, config) {
+  const lists = creatorLists(config);
+  if (!lists.telegram.length && !lists.max.length) return 0;
+  const { rowCount } = await pool.query(
+    `UPDATE users SET role = 'creator'
+      WHERE role <> 'creator'
+        AND (
+          (telegram_user_id IS NOT NULL AND telegram_user_id = ANY($1::text[]))
+          OR (max_user_id IS NOT NULL AND max_user_id = ANY($2::text[]))
+        )`,
+    [lists.telegram, lists.max],
+  );
+  return rowCount;
+}
 
 function assertChannel(channel) {
   if (!Object.hasOwn(PROVIDER_COLUMN, channel)) throw new ApiError(400, "Неизвестный мессенджер");
@@ -126,7 +152,7 @@ export async function createLoginSession(pool, config) {
   return { token, expiresAt: expiresAt.toISOString() };
 }
 
-async function upsertBotUser(client, channel, providerUserId, name) {
+async function upsertBotUser(client, channel, providerUserId, name, config) {
   const column = PROVIDER_COLUMN[channel];
   const cleanName = String(name || "").replace(/\s+/g, " ").trim().slice(0, 24);
   const existing = await client.query(`SELECT id FROM users WHERE ${column} = $1 FOR UPDATE`, [providerUserId]);
@@ -135,6 +161,7 @@ async function upsertBotUser(client, channel, providerUserId, name) {
     // Выбранный пользователем канал уведомлений не трогаем; заполняем его, только если он ещё не выбран.
     await client.query("UPDATE users SET notify_channel = COALESCE(notify_channel, $2) WHERE id = $1", [id, channel]);
     if (cleanName) await client.query("UPDATE users SET display_name = $2 WHERE id = $1 AND display_name = 'Гость'", [id, cleanName]);
+    await promoteUserIfCreator(client, id, channel, providerUserId, config);
     return { id, isNew: false };
   }
   for (let attempt = 0; attempt < 5; attempt += 1) {
@@ -144,20 +171,23 @@ async function upsertBotUser(client, channel, providerUserId, name) {
        VALUES ($1, $2, $3, $4) ON CONFLICT (friend_code) DO NOTHING RETURNING id`,
       [cleanName || "Гость", providerUserId, channel, code],
     );
-    if (inserted.rowCount) return { id: inserted.rows[0].id, isNew: true };
+    if (inserted.rowCount) {
+      await promoteUserIfCreator(client, inserted.rows[0].id, channel, providerUserId, config);
+      return { id: inserted.rows[0].id, isNew: true };
+    }
   }
   throw new ApiError(500, "Не удалось создать пользователя");
 }
 
 /** Пользователь нажал «Запустить» в боте: подтверждаем сессию входа, создаём или находим аккаунт. */
-export async function completeBotLogin(pool, parsed) {
+export async function completeBotLogin(pool, parsed, config) {
   return withTransaction(pool, async (client) => {
     const session = await client.query(
       "SELECT token_hash FROM bot_login_sessions WHERE token_hash = $1 AND status = 'pending' AND expires_at > now() FOR UPDATE",
       [hashToken(parsed.start.value)],
     );
     if (!session.rowCount) return { ok: false };
-    const user = await upsertBotUser(client, parsed.channel, parsed.providerUserId, parsed.name);
+    const user = await upsertBotUser(client, parsed.channel, parsed.providerUserId, parsed.name, config);
     await client.query(
       "UPDATE bot_login_sessions SET status = 'ready', user_id = $2, channel = $3, is_new_user = $4 WHERE token_hash = $1",
       [session.rows[0].token_hash, user.id, parsed.channel, user.isNew],
@@ -236,7 +266,7 @@ async function absorbEmptyAccount(client, userId, channel) {
 }
 
 /** Пользователь нажал «Запустить» по ссылке `link_<токен>`: привязываем этот мессенджер к аккаунту, начавшему привязку. */
-export async function completeBotLink(pool, parsed) {
+export async function completeBotLink(pool, parsed, config) {
   return withTransaction(pool, async (client) => {
     const token = await client.query(
       "SELECT token_hash, user_id FROM bot_link_tokens WHERE token_hash = $1 AND status = 'pending' AND expires_at > now() FOR UPDATE",
@@ -268,6 +298,7 @@ export async function completeBotLink(pool, parsed) {
       `UPDATE users SET ${column} = $2, notify_channel = COALESCE(notify_channel, $3) WHERE id = $1 RETURNING notify_channel`,
       [userId, parsed.providerUserId, parsed.channel],
     );
+    await promoteUserIfCreator(client, userId, parsed.channel, parsed.providerUserId, config);
     await client.query("UPDATE bot_link_tokens SET status = 'done', channel = $2 WHERE token_hash = $1", [tokenHash, parsed.channel]);
     return { ok: true, channel: parsed.channel, notifyChannel: updated.rows[0].notify_channel };
   });

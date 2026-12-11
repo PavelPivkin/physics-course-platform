@@ -1,3 +1,4 @@
+import { isTeachingRole } from "../account/roles.ts";
 import type { UserProfile } from "../../types/gamification.ts";
 
 /**
@@ -61,7 +62,7 @@ export function hasFeatureAccess(
   now: Date = new Date(),
 ): boolean {
   if (config.intensiveOpenBeta) return true;
-  if (user.role === "teacher" || user.role === "admin") return true;
+  if (isTeachingRole(user.role)) return true;
   void feature;
   return hasPaidSubscription(user, now);
 }

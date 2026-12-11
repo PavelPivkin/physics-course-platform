@@ -5,7 +5,7 @@
 
 import type { AttemptMeta } from "./assessment.ts";
 
-export type UserRole = "student" | "teacher" | "admin";
+export type UserRole = "student" | "teacher" | "admin" | "creator";
 export type SubscriptionTier = "free" | "intensive_paid";
 export type AvatarMode = "svg" | "photo";
 
