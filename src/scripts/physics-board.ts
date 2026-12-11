@@ -170,6 +170,9 @@ if (workspace) {
 }
 if (bankEdit) document.querySelector<HTMLElement>("[data-open-collaboration]")!.hidden = true;
 let bankPreviewing = false;
+let bankSolutionHistoryAt = 0;
+/** Панель сама прислала шаблон: назад ей его слать не нужно, иначе сбивается набор текста. */
+let bankSolutionEcho = false;
 let bankWorkingDoc: BoardDocument | null = bankEdit?.scene ?? null;
 type TimedPointerPoint = Point & { createdAt: number; strokeId: number };
 
@@ -386,7 +389,7 @@ function emitBankEditReady() {
   if (!bankEdit) return;
   const template = objects.find((object) => object.kind === "solution-template");
   window.dispatchEvent(new CustomEvent("physics:bank-edit-ready", {
-    detail: { title: bankEdit.item.title, status: "Редактируете эталонную сцену", solution: template?.solution },
+    detail: { title: bankEdit.item.title, status: "Редактируете эталонную сцену", solution: template?.solution, preview: bankPreviewing },
   }));
 }
 
@@ -398,7 +401,10 @@ if (bankEdit) {
   window.addEventListener("physics:bank-edit-hello", emitBankEditReady);
   window.addEventListener("physics:bank-edit-save", () => {
     const document = (!bankPreviewing || !bankWorkingDoc) ? createBoardDocument(objects, inkStore.all()) : bankWorkingDoc;
-    void bankEdit?.save(document).catch((error) => {
+    void bankEdit?.save(document).then(() => {
+      window.dispatchEvent(new CustomEvent("physics:bank-edit-saved"));
+    }).catch((error) => {
+      window.dispatchEvent(new CustomEvent("physics:bank-edit-save-failed"));
       showToast(error instanceof Error ? error.message : "Не удалось сохранить сцену");
     });
   });
@@ -433,8 +439,7 @@ if (bankEdit) {
       bankEdit!.item.revision = restored.item.revision;
       const next = await bankEdit!.api.bankScene(bankEdit!.item.id);
       bankPreviewing = false;
-      bankWorkingDoc = next.scene;
-      if (next.scene) { loadBankDocument(next.scene); saveBankEditDraft(bankEdit!.item.id, next.scene, bankEdit!.item.revision); }
+      if (next.scene) { const prepared = bankEdit!.prepare(next.scene); bankWorkingDoc = prepared; loadBankDocument(prepared); saveBankEditDraft(bankEdit!.item.id, prepared, bankEdit!.item.revision); }
       showToast(`Восстановлена ревизия ${revision}`);
     }).catch((error) => showToast(error instanceof Error ? error.message : "Не удалось восстановить ревизию"));
   });
@@ -442,7 +447,18 @@ if (bankEdit) {
     const data = normalizeTaskSolutionData((event as CustomEvent<TaskSolutionData>).detail);
     const template = objects.find((object) => object.kind === "solution-template");
     if (!template) return;
-    commit(() => { template.solution = data; });
+    if (!requireEditable()) return;
+    if (bankPreviewing) { showToast("Это предпросмотр. Вернитесь к режиму «С подсказками», чтобы править шаблон."); return; }
+    // Правки панели идут на доску сразу, а в историю попадают пачкой: иначе каждая буква — отдельный шаг «отмены».
+    const now = Date.now();
+    if (now - bankSolutionHistoryAt > 2000) pushHistory();
+    bankSolutionHistoryAt = now;
+    template.solution = data;
+    bankSolutionEcho = true;
+    scene = new PhysicsScene(objects);
+    saveAndSync();
+    bankSolutionEcho = false;
+    render();
   });
 }
 document.querySelector("[data-latest-board]")?.addEventListener("click", () => {
@@ -2549,7 +2565,8 @@ function saveAndSync() {
     bankWorkingDoc = document;
     saveBankEditDraft(bankEdit.item.id, document, bankEdit.item.revision);
     const template = objects.find((object) => object.kind === "solution-template");
-    window.dispatchEvent(new CustomEvent("physics:bank-edit-solution", { detail: template?.solution }));
+    window.dispatchEvent(new CustomEvent("physics:bank-edit-dirty"));
+    if (!bankSolutionEcho) window.dispatchEvent(new CustomEvent("physics:bank-edit-solution", { detail: template?.solution }));
     return;
   }
   if (workspace) { if (workspace.editable()) workspace.queue(createBoardDocument(objects, inkStore.all())); return; }

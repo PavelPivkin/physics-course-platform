@@ -7,6 +7,7 @@ import { createBoardDocument } from "./scene-storage.ts";
 import { alignAttachedTaskCard } from "./task-card-layout.ts";
 import { createTaskSolutionData, defaultTaskSolutionLayout, normalizeTaskSolutionData } from "./task-solution-model.ts";
 import type { BoardObject, Point } from "./model.ts";
+import type { BankItem, BoardPayload } from "../../lib/bank/types.ts";
 
 /** Как положить задачу на уже открытую доску. `seminar` остаётся для ссылки `?mode=seminar`. */
 export type TaskPlacementMode = BoardTaskOpenMode | "template";
@@ -194,4 +195,51 @@ export function cloneTaskGroup(objects: BoardObject[], origin: Point, idFactory:
     if (object.points) copy.points = object.points.map((point) => ({ x: point.x + dx, y: point.y + dy }));
     return copy;
   });
+}
+
+/** Ответ банка («0,25 кг») → число и единица для проверки в шаблоне. */
+export function splitAnswer(answer: string): { value: string; unit: string } {
+  const match = answer.trim().match(/^([-+−]?\d+(?:[.,]\d+)?)\s*(.*)$/u);
+  return match ? { value: match[1]!.replace("−", "-"), unit: match[2]!.trim() } : { value: answer.trim(), unit: "" };
+}
+
+/** Готовое решение задачи банка (строки `solution`, ответ) → заготовка шаблона. Пропуски автор расставляет сам. */
+export function solutionDataFromItem(item: Pick<BankItem, "kind" | "payload" | "explanation">) {
+  if (item.kind !== "board") return createTaskSolutionData();
+  const payload = item.payload as BoardPayload;
+  const lines = (payload.solution?.length ? payload.solution : item.explanation.split("\n")).map((line) => line.trim()).filter(Boolean);
+  const data = createTaskSolutionData();
+  return normalizeTaskSolutionData({
+    ...data,
+    mode: "guided",
+    solutionSteps: lines.map((prompt, index) => ({ id: `step-${index + 1}`, prompt })),
+    expected: { given: [], find: [], solutionBlockIds: [], answer: splitAnswer(payload.answer ?? "") },
+  });
+}
+
+export function isSolutionConfigured(solution: BoardObject["solution"]): boolean {
+  const data = normalizeTaskSolutionData(solution);
+  const { expected } = data;
+  return Boolean(data.solutionSteps.length || data.blocks.length || data.hints.length || expected.given.length || expected.find.length || expected.answer.value);
+}
+
+/**
+ * Режим правки эталона: у задачи с развёрнутым ответом всегда есть шаблон решения.
+ * Нет шаблона или он пуст — подгружаем готовое решение из банка, чтобы автор правил, а не писал с нуля.
+ */
+export function withItemSolutionTemplate(objects: BoardObject[], item: Pick<BankItem, "kind" | "payload" | "explanation">, idFactory: () => string = () => crypto.randomUUID()): BoardObject[] {
+  if (item.kind !== "board") return objects;
+  const next = objects.map((object) => structuredClone(object));
+  const card = next.find((object) => object.kind === "task-card");
+  if (!card) return objects;
+  const existing = next.find((object) => object.kind === "solution-template");
+  if (existing) {
+    if (!isSolutionConfigured(existing.solution)) existing.solution = solutionDataFromItem(item);
+    return next;
+  }
+  const template = blankTemplate(card, idFactory());
+  template.solution = solutionDataFromItem(item);
+  next.push(template);
+  alignAttachedTaskCard(next, template.id);
+  return next;
 }

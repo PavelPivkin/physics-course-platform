@@ -21,9 +21,15 @@
 .saved-board-bar p { margin-block: .7rem; }
 .saved-board-bar nav { display: flex; flex-wrap: wrap; gap: .6rem; }
 .saved-board-bar a, .saved-board-bar button { padding: .4rem; border: 1px solid var(--board-line); border-radius: .3rem; cursor: pointer; color: inherit; background: transparent; font: inherit; }
-.bank-edit-bar { position: absolute; z-index: 15; top: .5rem; left: .5rem; right: .5rem; max-width: 42rem; max-height: calc(100% - 1rem); overflow: auto; border: 1px solid var(--board-line); border-radius: .5rem; padding: .75rem; background: var(--board-panel); color: var(--white); font-size: .85rem; overflow-wrap: anywhere; }
-.bank-edit-bar summary { cursor: pointer; }
-.bank-edit-bar summary small { display: block; margin-top: .25rem; color: var(--board-muted); }
+.bank-edit-panel { position: absolute; z-index: 15; top: .5rem; right: .5rem; bottom: .5rem; display: flex; flex-direction: column; width: min(26rem, calc(100% - 1rem)); overflow: hidden; border: 1px solid var(--board-line); border-radius: .5rem; background: var(--board-panel); color: var(--color-base-content, var(--white)); box-shadow: 0 12px 32px rgb(0 0 0 / 28%); }
+.bank-edit-panel[data-collapsed] { bottom: auto; width: min(20rem, calc(100% - 1rem)); }
+.board-workspace:has(.bank-edit-panel:not([data-collapsed])) .zoom-controls { right: calc(min(26rem, 100% - 1rem) + 1.2rem); }
+.board-workspace:has(.bank-edit-panel:not([data-collapsed])) .canvas-tip { display: none; }
+@media (max-width: 640px) {
+  .bank-edit-panel { top: auto; left: .5rem; width: auto; height: 58%; }
+  .bank-edit-panel[data-collapsed] { height: auto; }
+  .board-workspace:has(.bank-edit-panel:not([data-collapsed])) .zoom-controls { right: 1.2rem; bottom: calc(58% + 1rem); }
+}
 
 [data-theme="physics-light"] .board-app {
   --board-panel: #f7f9fd;

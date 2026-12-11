@@ -107,3 +107,26 @@ test("задача на импульс содержит подсказки и п
   assert.ok(template.solution.expected.solutionBlockIds.includes("momentum-projection"));
   assert.ok(document.objects.some((object) => object.kind === "frame"));
 });
+
+test("правка эталона: шаблон решения собирается из готового решения задачи банка", async () => {
+  const { withItemSolutionTemplate, splitAnswer } = await import("./task-scenes.ts");
+  assert.deepEqual(splitAnswer("0,25 кг"), { value: "0,25", unit: "кг" });
+  assert.deepEqual(splitAnswer("Увеличится"), { value: "Увеличится", unit: "" });
+  const item = { kind: "board" as const, explanation: "", payload: { answer: "3 м/с", solution: ["Запишем закон сохранения импульса.", "Выразим скорость."] } };
+  const card = { id: "card", kind: "task-card" as const, color: "#ffffff", x: 600, y: 220, w: 900, h: 240 };
+  const objects = withItemSolutionTemplate([card], item, () => "tpl");
+  const template = objects.find((object) => object.kind === "solution-template");
+  assert.ok(template, "шаблон добавлен");
+  assert.equal(template?.parentId, "card");
+  const solution = template?.solution as { solutionSteps: Array<{ prompt: string }>; expected: { answer: { value: string; unit: string } } };
+  assert.equal(solution.solutionSteps.length, 2);
+  assert.equal(solution.expected.answer.value, "3");
+  assert.equal(solution.expected.answer.unit, "м/с");
+  // Уже настроенный шаблон не трогаем.
+  const again = withItemSolutionTemplate(objects.map((object) => (object.kind === "solution-template" ? { ...object } : object)), { ...item, payload: { answer: "9", solution: ["другое"] } });
+  const kept = again.find((object) => object.kind === "solution-template")?.solution as { solutionSteps: Array<{ prompt: string }> };
+  assert.equal(kept.solutionSteps[0]?.prompt, "Запишем закон сохранения импульса.");
+  // Не board — сцена без изменений.
+  const plain = [card];
+  assert.equal(withItemSolutionTemplate(plain, { kind: "single", explanation: "", payload: { options: [], answer: 0 } }), plain);
+});

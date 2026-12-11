@@ -36,3 +36,9 @@ export const IconArrowUp = (props: SVGProps<SVGSVGElement>) => (
 export const IconArrowDown = (props: SVGProps<SVGSVGElement>) => (
   <Icon {...props}><path strokeLinecap="round" strokeLinejoin="round" d="M19.5 13.5 12 21m0 0-7.5-7.5M12 21V3" /></Icon>
 );
+export const IconChevronDown = (props: SVGProps<SVGSVGElement>) => (
+  <Icon {...props}><path strokeLinecap="round" strokeLinejoin="round" d="m19.5 8.25-7.5 7.5-7.5-7.5" /></Icon>
+);
+export const IconChevronUp = (props: SVGProps<SVGSVGElement>) => (
+  <Icon {...props}><path strokeLinecap="round" strokeLinejoin="round" d="m4.5 15.75 7.5-7.5 7.5 7.5" /></Icon>
+);
