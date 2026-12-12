@@ -1,9 +1,10 @@
 import { useEffect, useMemo, useRef, useState } from "react";
-import { renderLatexToString } from "../../lib/latex.ts";
 import { normalizeTaskSolutionData, validateTaskSolution, type TaskSolutionData } from "../../scripts/physics/task-solution-model.ts";
-import { dataFromDraft, draftFromData, draftSignature, nextId, type BlockDraft, type SolutionDraft, type StepDraft } from "./solutionDraft.ts";
+import { dataFromDraft, draftFromData, draftSignature, nextId, type BlockDraft, type SolutionDraft } from "./solutionDraft.ts";
 import { IconArrowDown, IconArrowUp, IconPlus, IconX } from "./icons.tsx";
-import { Field, ListField } from "./ui.tsx";
+import { SolutionStepEditor, nextBlockId, type StepApply } from "./SolutionStepEditor.tsx";
+import { BlockContent, Field, ListField } from "./ui.tsx";
+import { promptSlotIds } from "../../scripts/physics/task-solution-text.ts";
 
 export type SolutionTab = "steps" | "blocks" | "given" | "check";
 
@@ -13,16 +14,6 @@ const TABS: Array<{ id: SolutionTab; label: string }> = [
   { id: "given", label: "Дано и ответ" },
   { id: "check", label: "Проверка" },
 ];
-
-function Latex({ source }: { source: string }) {
-  const html = useMemo(() => {
-    try { return renderLatexToString(source, { throwOnError: false, displayMode: false }); }
-    catch { return ""; }
-  }, [source]);
-  return <span className="text-base" dangerouslySetInnerHTML={{ __html: html }} />;
-}
-
-const blockLabel = (block: BlockDraft) => (block.content.trim().length > 42 ? `${block.content.trim().slice(0, 40)}…` : block.content.trim());
 
 /**
  * Редактор шаблона решения. Правки сразу уходят на доску (`onChange`), а в самом редакторе
@@ -72,9 +63,19 @@ export function SolutionTemplateEditor({
 
   const validation = useMemo(() => validateTaskSolution(data), [data]);
   const blockIds = new Set(draft.blocks.map((block) => block.id));
+  // Какой этап первым ссылается на блок: по этому считаем «в этапе N», «лишний» и «уже использован».
   const usedBlocks = new Map<string, number>();
-  draft.steps.forEach((step, index) => { if (step.blockId && blockIds.has(step.blockId) && !usedBlocks.has(step.blockId)) usedBlocks.set(step.blockId, index + 1); });
-  const readyBlocks = draft.blocks.filter((block) => block.content.trim());
+  const takenBefore: Array<Set<string>> = [];
+  const running = new Set<string>();
+  draft.steps.forEach((step, index) => {
+    takenBefore.push(new Set(running));
+    for (const id of promptSlotIds(step.prompt)) {
+      if (!blockIds.has(id)) continue;
+      if (!usedBlocks.has(id)) usedBlocks.set(id, index + 1);
+      running.add(id);
+    }
+  });
+  const freeBlocks = draft.blocks.filter((block) => block.content.trim() && !usedBlocks.has(block.id));
 
   const moveStep = (index: number, dir: -1 | 1) => edit((current) => {
     const other = index + dir;
@@ -83,13 +84,17 @@ export function SolutionTemplateEditor({
     [steps[index], steps[other]] = [steps[other]!, steps[index]!];
     return { ...current, steps };
   });
-  const patchStep = (index: number, patch: Partial<StepDraft>) => edit((current) => ({ ...current, steps: current.steps.map((step, i) => (i === index ? { ...step, ...patch } : step)) }));
+  const applyStep = (index: number, change: StepApply) => edit((current) => ({
+    ...current,
+    blocks: change.newBlock ? [...current.blocks, change.newBlock] : current.blocks,
+    steps: current.steps.map((step, i) => (i === index ? { ...step, prompt: change.prompt } : step)),
+  }));
   const patchBlock = (index: number, patch: Partial<BlockDraft>) => edit((current) => ({ ...current, blocks: current.blocks.map((block, i) => (i === index ? { ...block, ...patch } : block)) }));
   const removeBlock = (index: number) => edit((current) => {
     const gone = current.blocks[index]?.id;
-    return { ...current, blocks: current.blocks.filter((_, i) => i !== index), steps: current.steps.map((step) => (step.blockId === gone ? { ...step, blockId: "" } : step)) };
+    return { ...current, blocks: current.blocks.filter((_, i) => i !== index), steps: current.steps.map((step) => (gone ? { ...step, prompt: step.prompt.split(`[[${gone}]]`).join("") } : step)) };
   });
-  const addBlock = (kind: BlockDraft["kind"]) => edit((current) => ({ ...current, blocks: [...current.blocks, { id: nextId("b", current.blocks.map((block) => block.id)), kind, content: "" }] }));
+  const addBlock = (kind: BlockDraft["kind"]) => edit((current) => ({ ...current, blocks: [...current.blocks, { id: nextBlockId(current.blocks), kind, content: "" }] }));
 
   const runWalkthrough = (kind: "correct" | "partial" | "wrong") => {
     const current = latest.current;
@@ -128,28 +133,27 @@ export function SolutionTemplateEditor({
 
       {activeTab === "steps" && (
         <div className="grid gap-3">
-          <p className="opacity-70">Текст этапов виден ученику. Всё, что он должен собрать сам (формулы, ключевые шаги), вынесите в пропуск — блоки создаются во вкладке «Блоки».</p>
+          <p className="opacity-70">Формулы пишите прямо в тексте: <code>$v_1$</code>. Пропуск <code>[[b1]]</code> — место, куда ученик перетащит блок; на отдельной строке он занимает всю ширину.</p>
           {draft.steps.length === 0 && <p className="rounded-box border border-dashed border-base-content/30 p-3 opacity-70">Этапов пока нет. Добавьте первый.</p>}
           {draft.steps.map((step, index) => (
-            <div key={step.id} className="grid gap-2 rounded-box border border-base-content/20 p-3">
-              <div className="flex items-center gap-2">
-                <span className="badge badge-outline">Этап {index + 1}</span>
-                <span className="grow" />
-                <button type="button" className="btn btn-outline btn-square btn-xs" aria-label="Выше" disabled={index === 0} onClick={() => moveStep(index, -1)}><IconArrowUp className="size-4" /></button>
-                <button type="button" className="btn btn-outline btn-square btn-xs" aria-label="Ниже" disabled={index === draft.steps.length - 1} onClick={() => moveStep(index, 1)}><IconArrowDown className="size-4" /></button>
-                <button type="button" className="btn btn-outline btn-square btn-xs" aria-label="Удалить этап" onClick={() => edit((current) => ({ ...current, steps: current.steps.filter((_, i) => i !== index) }))}><IconX className="size-4" /></button>
-              </div>
-              <textarea className="textarea min-h-20 w-full" aria-label={`Текст этапа ${index + 1}`} placeholder="Например: Запишем закон сохранения импульса:" value={step.prompt} onChange={(event) => patchStep(index, { prompt: event.target.value })} />
-              <label className="fieldset">
-                <span className="fieldset-legend">Пропуск после текста</span>
-                <select className="select select-sm w-full" value={step.blockId} onChange={(event) => patchStep(index, { blockId: event.target.value })}>
-                  <option value="">Без пропуска</option>
-                  {readyBlocks.map((block) => <option key={block.id} value={block.id}>{blockLabel(block)}</option>)}
-                </select>
-              </label>
-            </div>
+            <SolutionStepEditor
+              key={step.id}
+              index={index}
+              prompt={step.prompt}
+              blocks={draft.blocks}
+              takenBefore={takenBefore[index] ?? new Set()}
+              freeBlocks={freeBlocks}
+              onApply={(change) => applyStep(index, change)}
+              actions={(
+                <>
+                  <button type="button" className="btn btn-outline btn-square btn-xs" aria-label="Выше" disabled={index === 0} onClick={() => moveStep(index, -1)}><IconArrowUp className="size-4" /></button>
+                  <button type="button" className="btn btn-outline btn-square btn-xs" aria-label="Ниже" disabled={index === draft.steps.length - 1} onClick={() => moveStep(index, 1)}><IconArrowDown className="size-4" /></button>
+                  <button type="button" className="btn btn-outline btn-square btn-xs" aria-label="Удалить этап" onClick={() => edit((current) => ({ ...current, steps: current.steps.filter((_, i) => i !== index) }))}><IconX className="size-4" /></button>
+                </>
+              )}
+            />
           ))}
-          <button type="button" className="btn btn-outline btn-sm justify-self-start" onClick={() => edit((current) => ({ ...current, steps: [...current.steps, { id: nextId("step-", current.steps.map((step) => step.id)), prompt: "", blockId: "" }] }))}>
+          <button type="button" className="btn btn-outline btn-sm justify-self-start" onClick={() => edit((current) => ({ ...current, steps: [...current.steps, { id: nextId("step-", current.steps.map((step) => step.id)), prompt: "" }] }))}>
             <IconPlus className="size-4" /> Этап
           </button>
           <Field label="Подсказки" hint="По одной на строку: модель → оси → закон → проверка. Ученик получает их по очереди." className="mt-1">
@@ -175,8 +179,8 @@ export function SolutionTemplateEditor({
                 <span className="grow" />
                 <button type="button" className="btn btn-outline btn-square btn-xs" aria-label="Удалить блок" onClick={() => removeBlock(index)}><IconX className="size-4" /></button>
               </div>
-              <input className={`input w-full ${block.kind === "formula" ? "font-mono" : ""}`} aria-label="Содержимое блока" placeholder={block.kind === "formula" ? "p_1 + p_2 = p'_1 + p'_2" : "Текст блока"} value={block.content} onChange={(event) => patchBlock(index, { content: event.target.value })} />
-              {block.kind === "formula" && block.content.trim() && <div className="rounded-field bg-base-100 px-3 py-2"><Latex source={block.content} /></div>}
+              <input className={`input w-full ${block.kind === "formula" ? "font-mono" : ""}`} aria-label="Содержимое блока" placeholder={block.kind === "formula" ? "p_1 + p_2 = p'_1 + p'_2" : "Текст блока; формулы — в $…$"} value={block.content} onChange={(event) => patchBlock(index, { content: event.target.value })} />
+              {block.content.trim() && (block.kind === "formula" || block.content.includes("$")) && <div className="rounded-field bg-base-100 px-3 py-2"><BlockContent kind={block.kind} content={block.content} /></div>}
             </div>
           ))}
           <div className="flex flex-wrap gap-2">

@@ -80,6 +80,8 @@ export type TaskSolutionValidation = {
   complete: boolean;
 };
 
+import { promptSlotIds, sanitizePromptSlots } from "./task-solution-text.ts";
+
 let rowSequence = 0;
 const nextRowId = () => `row-${Date.now().toString(36)}-${(++rowSequence).toString(36)}`;
 const text = (value: unknown, max = 80) => typeof value === "string" ? value.trim().slice(0, max) : "";
@@ -252,22 +254,38 @@ function normalizeBlocks(value: unknown): SolutionBlock[] {
 function normalizeSolutionSteps(value: unknown, blockIds: Set<string>): SolutionStep[] {
   if (!Array.isArray(value)) return [];
   const ids = new Set<string>();
+  const seenBlocks = new Set<string>();
+  const legacyBlocks = new Set<string>();
   return value.flatMap((raw, index) => {
     if (!raw || typeof raw !== "object") return [];
     const step = raw as Record<string, unknown>;
     let id = text(step.id, 64) || `step-${index + 1}`;
     while (ids.has(id)) id = `${id}-${index + 1}`;
     ids.add(id);
-    const prompt = text(step.prompt, 500);
-    const expectedBlockId = text(step.expectedBlockId, 64);
+    const prompt = sanitizePromptSlots(text(step.prompt, 800), blockIds, seenBlocks).trim();
     if (!prompt) return [];
-    return [{ id, prompt, expectedBlockId: blockIds.has(expectedBlockId) ? expectedBlockId : undefined }];
+    // Пропуски внутри текста главнее старого поля «пропуск после текста».
+    const legacyId = text(step.expectedBlockId, 64);
+    const legacy = !promptSlotIds(prompt).length && blockIds.has(legacyId) && (legacyBlocks.has(legacyId) || !seenBlocks.has(legacyId)) ? legacyId : undefined;
+    if (legacy) {
+      seenBlocks.add(legacy);
+      legacyBlocks.add(legacy);
+    }
+    return [{ id, prompt, expectedBlockId: legacy }];
   }).slice(0, 20);
+}
+
+/** Блоки в порядке пропусков: сначала пропуски внутри текста этапа, иначе старый «пропуск после текста». */
+export function solutionSlotIds(steps: readonly SolutionStep[]): string[] {
+  return steps.flatMap((step) => {
+    const inline = promptSlotIds(step.prompt);
+    return inline.length ? inline : step.expectedBlockId ? [step.expectedBlockId] : [];
+  });
 }
 
 function normalizeAssembledBlocks(value: unknown, blockIds: Set<string>, steps: SolutionStep[]): string[] {
   if (!Array.isArray(value)) return [];
-  const slotCount = steps.filter((step) => step.expectedBlockId).length;
+  const slotCount = solutionSlotIds(steps).length;
   if (!slotCount) return value.map((id) => text(id, 64)).filter((id) => blockIds.has(id)).slice(0, 40);
   const result = value.slice(0, slotCount).map((id) => {
     const blockId = text(id, 64);

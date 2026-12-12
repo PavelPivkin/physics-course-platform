@@ -4,11 +4,13 @@ import {
   identifierToLatex,
   normalizeTaskSolutionData,
   normalizeTaskSolutionLayout,
+  solutionSlotIds,
   validateTaskSolution,
   valueToLatex,
   type TaskSolutionData,
   type TaskSolutionLayout,
 } from "./task-solution-model.ts";
+import { parsePrompt, parsePromptSegments, type PromptSegment } from "./task-solution-text.ts";
 import { filterUnitSuggestions } from "./unit-catalog.ts";
 import { stickyPaletteTranslation } from "./sticky-palette.ts";
 
@@ -300,15 +302,35 @@ function templateMarkup(data: TaskSolutionData, layout: TaskSolutionLayout) {
     return `<button type="button" class="solution-block assembled ${block.kind}" data-assembled-index="${index}" data-drag-block-id="${escapeAttribute(block.id)}" draggable="true" title="Перетащить или убрать блок">${blockMarkup(block)}</button>`;
   }).join("");
   let slotIndex = 0;
-  const solutionSteps = data.solutionSteps.map((step, index) => {
-    const currentSlotIndex = step.expectedBlockId ? slotIndex++ : -1;
-    const blockId = currentSlotIndex >= 0 ? data.assembledBlockIds[currentSlotIndex] : "";
+  const firstEmptySlot = firstEmptySolutionSlot(data);
+  const slotMarkup = (index: number, inline: boolean) => {
+    const blockId = data.assembledBlockIds[index];
     const block = blockId ? data.blocks.find((item) => item.id === blockId) : undefined;
-    const slot = step.expectedBlockId ? `<div class="solution-drop-slot${block ? " is-filled" : currentSlotIndex === firstEmptySolutionSlot(data) ? " is-next" : ""}" data-solution-slot="${currentSlotIndex}">
-      ${block ? `<button type="button" class="solution-block assembled ${block.kind}" data-assembled-index="${currentSlotIndex}" data-drag-block-id="${escapeAttribute(block.id)}" draggable="true" title="Перетащить или убрать блок">${blockMarkup(block)}</button>` : `<span>Перетащите математическую запись сюда</span>`}
-    </div>` : "";
-    return `<div class="solution-step${step.expectedBlockId ? " has-slot" : " is-static"}">
-      <span class="solution-step-number">${index + 1}</span><div class="solution-step-content"><p>${escapeHtml(step.prompt)}</p>${slot}</div>
+    const tag = inline ? "span" : "div";
+    const state = block ? " is-filled" : index === firstEmptySlot ? " is-next" : "";
+    const content = block
+      ? `<button type="button" class="solution-block assembled ${block.kind}${inline ? " inline" : ""}" data-assembled-index="${index}" data-drag-block-id="${escapeAttribute(block.id)}" draggable="true" title="Перетащить или убрать блок">${blockMarkup(block)}</button>`
+      : `<span class="slot-placeholder">${inline ? "блок" : "Перетащите математическую запись сюда"}</span>`;
+    return `<${tag} class="solution-drop-slot${inline ? " inline" : ""}${state}" data-solution-slot="${index}">${content}</${tag}>`;
+  };
+  const segmentMarkup = (segment: PromptSegment) => {
+    if (segment.type === "text") return escapeHtml(segment.value);
+    if (segment.type === "math") return `<span class="solution-inline-math" data-inline-formula="${escapeAttribute(segment.latex)}"></span>`;
+    return slotMarkup(slotIndex++, true);
+  };
+  const solutionSteps = data.solutionSteps.map((step, index) => {
+    let hasSlot = false;
+    const body = parsePrompt(step.prompt).map((line) => {
+      if (line.block) { hasSlot = true; return slotMarkup(slotIndex++, false); }
+      if (!line.segments.length) return "";
+      hasSlot ||= line.segments.some((segment) => segment.type === "slot");
+      return `<p>${line.segments.map(segmentMarkup).join("")}</p>`;
+    }).join("");
+    // Старые этапы: один пропуск под текстом.
+    const legacySlot = step.expectedBlockId && !hasSlot ? slotMarkup(slotIndex++, false) : "";
+    const slotted = hasSlot || Boolean(legacySlot);
+    return `<div class="solution-step${slotted ? " has-slot" : " is-static"}">
+      <span class="solution-step-number">${index + 1}</span><div class="solution-step-content">${body}${legacySlot}</div>
     </div>`;
   }).join("");
   const assembledContent = solutionSteps || assembledBlocks || `<span>Соберите решение из блоков</span>`;
@@ -325,11 +347,16 @@ function templateMarkup(data: TaskSolutionData, layout: TaskSolutionLayout) {
 }
 
 function blockMarkup(block: TaskSolutionData["blocks"][number]) {
-  return block.kind === "formula" ? `<span data-inline-formula="${escapeAttribute(block.content)}"></span>` : escapeHtml(block.content);
+  if (block.kind === "formula") return `<span data-inline-formula="${escapeAttribute(block.content)}"></span>`;
+  // В текстовом блоке тоже можно ставить формулы: $v_1$.
+  return parsePromptSegments(block.content).map((segment) => (
+    segment.type === "math" ? `<span class="solution-inline-math" data-inline-formula="${escapeAttribute(segment.latex)}"></span>`
+      : segment.type === "text" ? escapeHtml(segment.value) : ""
+  )).join("");
 }
 
 function solutionSlotCount(data: TaskSolutionData) {
-  return data.solutionSteps.filter((step) => step.expectedBlockId).length;
+  return solutionSlotIds(data.solutionSteps).length;
 }
 
 function firstEmptySolutionSlot(data: TaskSolutionData) {

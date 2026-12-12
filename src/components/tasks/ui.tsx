@@ -1,4 +1,6 @@
-import { useEffect, useState, type ReactNode } from "react";
+import { useEffect, useMemo, useState, type ReactNode } from "react";
+import { renderLatexToString } from "../../lib/latex.ts";
+import { parsePromptSegments } from "../../scripts/physics/task-solution-text.ts";
 import { IconX } from "./icons.tsx";
 
 /**
@@ -98,5 +100,26 @@ export function ListField({ label, hint, value, onValue, className }: { label: s
     <Field label={label} hint={hint} className={className}>
       <input className="input w-full" value={text} onChange={(event) => { setText(event.target.value); onValue(splitList(event.target.value)); }} />
     </Field>
+  );
+}
+
+/** Формула KaTeX. Битый LaTeX не роняет интерфейс: KaTeX рисует его красным. */
+export function Latex({ source, className = "" }: { source: string; className?: string }) {
+  const html = useMemo(() => {
+    try { return renderLatexToString(source, { throwOnError: false, displayMode: false }); }
+    catch { return ""; }
+  }, [source]);
+  return <span className={className} dangerouslySetInnerHTML={{ __html: html }} />;
+}
+
+/** Содержимое блока: формула целиком или текст с формулами `$…$`. */
+export function BlockContent({ kind, content }: { kind: "text" | "formula"; content: string }) {
+  if (kind === "formula") return <Latex source={content} />;
+  return (
+    <>
+      {parsePromptSegments(content).map((segment, index) => (
+        segment.type === "math" ? <Latex key={index} source={segment.latex} /> : segment.type === "text" ? <span key={index}>{segment.value}</span> : null
+      ))}
+    </>
   );
 }

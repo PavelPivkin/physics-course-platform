@@ -1,10 +1,12 @@
-import { normalizeTaskSolutionData, type TaskSolutionData } from "../../scripts/physics/task-solution-model.ts";
+import { normalizeTaskSolutionData, solutionSlotIds, type TaskSolutionData } from "../../scripts/physics/task-solution-model.ts";
+import { promptSlotIds } from "../../scripts/physics/task-solution-text.ts";
 
 /**
  * Черновик редактора шаблона. Он «мягче» TaskSolutionData: пустые строки и пробелы на краях живут здесь,
  * пока автор печатает. На доску уходит нормализованная копия, поэтому в поле никогда не «съедается» пробел.
  */
-export type StepDraft = { id: string; prompt: string; blockId: string };
+/** `prompt` с разметкой: `$формула$` и `[[блок]]` (см. task-solution-text.ts). */
+export type StepDraft = { id: string; prompt: string };
 export type BlockDraft = { id: string; kind: "text" | "formula"; content: string };
 export type GivenDraft = { key: string; symbol: string; value: string; unit: string; siValue?: number; siUnit?: string };
 export type SolutionDraft = {
@@ -22,7 +24,11 @@ export function draftFromData(value: TaskSolutionData): SolutionDraft {
     given: data.expected.given.map((row, index) => ({ key: `g${index}`, symbol: row.symbol, value: row.value ?? "", unit: row.unit ?? "", siValue: row.siValue, siUnit: row.siUnit })),
     find: data.expected.find,
     hints: data.hints.join("\n"),
-    steps: data.solutionSteps.map((step) => ({ id: step.id, prompt: step.prompt, blockId: step.expectedBlockId ?? "" })),
+    // Старый «пропуск после текста» становится строкой `[[id]]` под текстом: на доске выглядит так же.
+    steps: data.solutionSteps.map((step) => ({
+      id: step.id,
+      prompt: step.expectedBlockId && !promptSlotIds(step.prompt).length ? `${step.prompt}\n[[${step.expectedBlockId}]]` : step.prompt,
+    })),
     blocks: data.blocks.map((block) => ({ id: block.id, kind: block.kind, content: block.content })),
     answer: { ...data.expected.answer },
   };
@@ -31,19 +37,20 @@ export function draftFromData(value: TaskSolutionData): SolutionDraft {
 /** Собирает данные для доски. Поля ученика (givenRows, assembled…) остаются из `base`. */
 export function dataFromDraft(draft: SolutionDraft, base: TaskSolutionData): TaskSolutionData {
   const blocks = draft.blocks.filter((block) => block.content.trim());
-  const blockIds = new Set(blocks.map((block) => block.id));
-  const steps = draft.steps.filter((step) => step.prompt.trim());
-  const slots = steps.map((step) => step.blockId).filter((id) => id && blockIds.has(id));
-  return normalizeTaskSolutionData({
+  const withSteps = normalizeTaskSolutionData({
     ...base,
     hints: draft.hints.split("\n"),
     blocks,
-    solutionSteps: steps.map((step) => ({ id: step.id, prompt: step.prompt, expectedBlockId: step.blockId || undefined })),
+    solutionSteps: draft.steps.filter((step) => step.prompt.trim()).map((step) => ({ id: step.id, prompt: step.prompt })),
+  });
+  // Порядок верных блоков — это порядок пропусков в тексте; руками его вести не нужно.
+  const slots = solutionSlotIds(withSteps.solutionSteps);
+  return normalizeTaskSolutionData({
+    ...withSteps,
     expected: {
       ...base.expected,
       given: draft.given.filter((row) => row.symbol.trim()).map((row) => ({ symbol: row.symbol, value: row.value, unit: row.unit, siValue: row.siValue, siUnit: row.siUnit })),
       find: draft.find,
-      // Порядок верных блоков — это порядок пропусков в тексте; руками его вести не нужно.
       solutionBlockIds: slots.length ? slots : base.expected.solutionBlockIds,
       answer: draft.answer,
     },
