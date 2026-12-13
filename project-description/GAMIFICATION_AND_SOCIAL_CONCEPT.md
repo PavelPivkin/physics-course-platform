@@ -3,8 +3,8 @@
 Концепция утверждена. Этапы 1–3 работают локально: клиент, сервер, боты, друзья,
 дуэли, «Борьба умов», лиги, живые комнаты и аватары на доске. Токены ботов лежат
 в локальном `server/.env`. В `.github/workflows/deploy.yml` заданы
-`PUBLIC_API_URL` и `PUBLIC_SIGNAL_URL`; опубликованный сайт подхватит их
-после следующего `git push origin main`.
+`PUBLIC_API_URL` и `PUBLIC_SIGNAL_URL`. Сборка с корня
+`https://yasamreshu.online` уже отправлена в `main`.
 
 Незакрытое (Web Push, LiveKit, публикация, цены) — в
 [`docs/NEXT_ITERATION_PLAN.md`](../docs/NEXT_ITERATION_PLAN.md). Профиль —
