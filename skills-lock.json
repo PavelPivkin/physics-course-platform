@@ -1,0 +1,11 @@
+{
+  "version": 1,
+  "skills": {
+    "daisyui": {
+      "source": "saadeghi/daisyui",
+      "sourceType": "github",
+      "skillPath": "skills/daisyui/SKILL.md",
+      "computedHash": "cba12fdc7af880cfcf2d8f32a06ea1d575f053e11bca303d5bcacd5d5c9c9056"
+    }
+  }
+}
