@@ -861,7 +861,7 @@ boardWorkspace.addEventListener("wheel", (event) => {
   if (!hasCapability("panZoom")) return;
   const target = event.target instanceof Element ? event.target : null;
   const zoomGesture = event.ctrlKey || event.altKey;
-  if (!zoomGesture && target?.closest("[data-unit-suggestions]")) return;
+  if (!zoomGesture && target?.closest("[data-unit-suggestions], [data-bank-edit-bar]")) return;
   event.preventDefault();
   const unit = event.deltaMode === WheelEvent.DOM_DELTA_LINE ? 16 : event.deltaMode === WheelEvent.DOM_DELTA_PAGE ? canvas.clientHeight : 1;
   if (zoomGesture) renderer.zoomAt(Math.exp(-event.deltaY * unit * .01), event.clientX, event.clientY);

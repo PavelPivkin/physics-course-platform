@@ -147,7 +147,7 @@ export default function BankEditPanel() {
             </div>
           </div>
 
-          <div className="min-h-0 grow overflow-y-auto p-3">
+          <div className="min-h-0 grow overflow-y-auto overscroll-contain p-3">
             {readOnly ? (
               <div className="alert alert-soft alert-info">
                 <span>Это предпросмотр: так задачу увидит ученик. Чтобы править шаблон, вернитесь в режим «С подсказками».</span>
