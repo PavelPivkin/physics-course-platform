@@ -5,8 +5,7 @@ import react from "@astrojs/react";
 import tailwindcss from "@tailwindcss/vite";
 
 export default defineConfig({
-  site: "https://pavelpivkin.github.io",
-  base: "/physics-course-platform",
+  site: "https://yasamreshu.online",
   integrations: [react(), mdx()],
   vite: {
     plugins: [tailwindcss()],

@@ -1,0 +1,188 @@
+# Выкладка API
+
+Читать перед любой работой с сервером. Что ещё не сделано для запуска — в
+[`NEXT_ITERATION_PLAN.md`](./NEXT_ITERATION_PLAN.md). Выбор машины — в
+[`HOSTING.md`](./HOSTING.md). Здесь только то, что уже проверено на этой
+машине.
+
+Пароли, токены ботов и `DATABASE_URL` в этот файл не писать и в вывод команд
+не печатать.
+
+## Доступ
+
+- Адрес `5.63.159.72`, пользователь `root`.
+- Пароль лежит в `server/.env.ssh` (файл в `.gitignore`). В чат его не
+  копировать. Вход: маленький `SSH_ASKPASS`, который читает `SSH_PASSWORD`,
+  и `SSH_ASKPASS_REQUIRE=force`.
+- Ключ `~/.ssh/id_ed25519` сервер не принимает. В `authorized_keys` его не
+  добавлять, пока об этом не попросили.
+
+## Машина
+
+Ubuntu 26.04, одно ядро, 955 МБ памяти, диск около 8,6 ГБ. Без swap процессы
+убивает нехватка памяти, поэтому есть `/swapfile` на 1 ГБ, строка уже в
+`/etc/fstab`.
+
+Публичного IPv6 нет. Node по умолчанию пробует AAAA и падает с
+`ENETUNREACH`. У службы API стоит drop-in
+`/etc/systemd/system/physics-api.service.d/ipv4.conf`:
+
+```
+[Service]
+Environment=NODE_OPTIONS=--dns-result-order=ipv4first
+```
+
+Исходящий `api.telegram.org:443` с этой машины не открывается (таймаут на
+`149.154.166.110`). `platform-api2.max.ru` открывается. Поэтому вебхук
+Telegram записывается с компьютера, где Telegram доступен. Пока маршрут не
+заработает, сервер не сможет отправить ответ бота (`sendMessage`).
+
+`ufw` пропускает 22, 80 и 443. Порты 8787 и 8788 снаружи закрыты. Для apt
+включён IPv4: `/etc/apt/apt.conf.d/99force-ipv4`.
+
+## Что запущено
+
+| Что | Где |
+| --- | --- |
+| PostgreSQL 18.7, база и роль `physics` | только `127.0.0.1` |
+| Node.js 24.24.0 | `/usr/local`, официальный архив, не пакет Ubuntu |
+| Код | `/opt/physics`, владелец системный пользователь `physics` |
+| API | `systemctl status physics-api`, `127.0.0.1:8788` |
+| Комнаты и сигналинг доски | `systemctl status physics-signal`, порт 8787 |
+| nginx | `/etc/nginx/sites-available/api` |
+| Сертификат | `/etc/letsencrypt/live/api.yasamreshu.online/` |
+
+Служба API не работает от root. `NODE_EXTRA_CA_CERTS` указывает на
+`/opt/physics/server/certs/russian_trusted_bundle.pem`: без сертификата
+Минцифры MAX не отвечает.
+
+Проверка снаружи, явно по IPv4:
+
+```
+curl -4 -fsS https://api.yasamreshu.online/api/health
+```
+
+Ожидается `{"ok":true,"dev":false}`.
+
+## HTTPS
+
+Сам по себе сертификат не появляется. Нужны запись `A` для
+`api.yasamreshu.online` на IP машины и первый запуск:
+
+```
+certbot --nginx -d api.yasamreshu.online --non-interactive --agree-tos --redirect -m pivkin.pavel.11@yandex.ru
+```
+
+Дальше продление делает `certbot.timer`. Почта в этой команде нужна только
+для писем Let's Encrypt об истечении.
+
+Сейчас `api.yasamreshu.online` уже смотрит на `5.63.159.72`, сертификат
+выпущен. Сайт собирается с корня `https://yasamreshu.online` без префикса
+`/physics-course-platform`. В `ALLOWED_ORIGINS` на VPS стоят
+`https://yasamreshu.online`, `https://www.yasamreshu.online` и на переход
+`https://pavelpivkin.github.io`. `PUBLIC_SITE_URL=https://yasamreshu.online`.
+
+## nginx
+
+Один сервер на `api.yasamreshu.online`. `/` идёт на API, `/signal` на комнаты,
+`/api/boards/live` — WebSocket того же API. Certbot дописывает `listen 443`
+в этот же блок.
+
+```nginx
+server {
+    listen 80;
+    listen [::]:80;
+    server_name api.yasamreshu.online;
+
+    location /signal {
+        proxy_pass http://127.0.0.1:8787;
+        proxy_http_version 1.1;
+        proxy_set_header Upgrade $http_upgrade;
+        proxy_set_header Connection "upgrade";
+        proxy_set_header Host $host;
+        proxy_read_timeout 3600s;
+    }
+
+    location = /api/boards/live {
+        proxy_pass http://127.0.0.1:8788;
+        proxy_http_version 1.1;
+        proxy_set_header Upgrade $http_upgrade;
+        proxy_set_header Connection "upgrade";
+        proxy_set_header Host $host;
+        proxy_read_timeout 75s;
+    }
+
+    location / {
+        proxy_pass http://127.0.0.1:8788;
+        proxy_http_version 1.1;
+        proxy_set_header Host $host;
+        proxy_set_header X-Forwarded-For $proxy_add_x_forwarded_for;
+        proxy_set_header X-Forwarded-Proto $scheme;
+        proxy_read_timeout 75s;
+    }
+}
+```
+
+## Повторная выкладка кода
+
+Архив с macOS собирать так, иначе рядом с миграциями появляются файлы `._*`,
+и `psql` записывает их как применённые миграции:
+
+```
+COPYFILE_DISABLE=1 tar -czf /tmp/physics-api.tgz --exclude='server/.env.ssh' package.json package-lock.json server src
+```
+
+На сервере не затирать `/opt/physics/server/.env` целиком. Там уже продовые
+значения: `BOT_MODE=webhook`, `DEV_BOTS=false`, `HOST=127.0.0.1`,
+`ALLOWED_ORIGINS` с `https://pavelpivkin.github.io` и
+`https://yasamreshu.online`. `PUBLIC_SITE_URL` пока указывает на GitHub Pages,
+пока корень домена не переведён.
+
+`npm ci` на сервере не запускать: npm 11 не принимает текущий lock-файл
+(optional-пакеты `@emnapi`). Полный `npm install` по `package.json` на 1 ГБ
+памяти обрывает SSH. API хватает четырёх пакетов:
+
+```
+npm install --ignore-scripts --no-audit --no-fund --no-package-lock --no-save \
+  fastify@5.12.8 @fastify/cors@11.4.3 pg@8.23.1 ws@8.18.3
+```
+
+После распаковки каталог снова отдать пользователю `physics` и перезапустить
+`physics-api` и `physics-signal`.
+
+## Миграции
+
+`node-pg` на файле с несколькими SQL-командами получает от PostgreSQL 18
+`08P01 invalid message format`. Файлы накатывать через `psql -f` от роли
+`physics` и записывать имя в `schema_migrations`. Пока строка с этим именем
+есть, старт API файл повторно не выполняет.
+
+## Вебхуки
+
+API их сам не регистрирует. После HTTPS это два вызова. Секреты брать из
+`server/.env`, в вывод не писать.
+
+Telegram, `allowed_updates: ["message"]`, заголовок секрета
+`X-Telegram-Bot-Api-Secret-Token`:
+
+```
+POST https://api.telegram.org/bot<token>/setWebhook
+url=https://api.yasamreshu.online/webhooks/telegram
+secret_token=<TELEGRAM_WEBHOOK_SECRET>
+```
+
+С этого VPS вызов не доходит. Делать его с машины, где `api.telegram.org`
+открывается. Сейчас вебхук уже стоит, `getWebhookInfo` без ошибки.
+
+MAX, только `bot_started`, заголовок секрета `X-Max-Bot-Api-Secret`. Нужен
+сертификат Минцифры:
+
+```
+POST https://platform-api2.max.ru/subscriptions
+url=https://api.yasamreshu.online/webhooks/max
+update_types=["bot_started"]
+secret=<MAX_WEBHOOK_SECRET>
+```
+
+Подписка MAX уже создана. После `setWebhook` локальный `BOT_MODE=polling` сам
+не опрашивает Telegram, чтобы не снять боевой вебхук.

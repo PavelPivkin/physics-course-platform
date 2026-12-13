@@ -1,8 +1,6 @@
 # Хостинг API
 
-Решение на 30 ноября 2026. Сервер ещё не покупали и ничего не разворачивали: здесь только выбор и цифры, с которыми его делали.
-
-Сайт остаётся на GitHub Pages. На своей машине живут PostgreSQL, API (`npm run api`, порт 8788), комнаты квиза и доски (`npm run signal`, порт 8787), nginx с HTTPS и вебхуки ботов. Схема адресов — в [`project-description/GAMIFICATION_AND_SOCIAL_CONCEPT.md`](../project-description/GAMIFICATION_AND_SOCIAL_CONCEPT.md): корень `yasamreshu.online` на GitHub Pages, `api` записью `A` на IP машины. Незакрытый запуск — в [`docs/NEXT_ITERATION_PLAN.md`](./NEXT_ITERATION_PLAN.md).
+Решение на 30 ноября 2026. 13 декабря 2026 машина `5.63.159.72` (Ubuntu 26.04) обслуживает PostgreSQL 18.7, API и комнаты. Снаружи это `https://api.yasamreshu.online`: nginx, сертификат Let's Encrypt, вебхуки Telegram и MAX. Как повторить выкладку — в [`DEV-OPS.md`](./DEV-OPS.md). Сайт остаётся на GitHub Pages. Схема адресов — в [`project-description/GAMIFICATION_AND_SOCIAL_CONCEPT.md`](../project-description/GAMIFICATION_AND_SOCIAL_CONCEPT.md). Незакрытый запуск — в [`docs/NEXT_ITERATION_PLAN.md`](./NEXT_ITERATION_PLAN.md).
 
 ## Решение
 

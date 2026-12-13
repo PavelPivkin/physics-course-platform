@@ -264,3 +264,4 @@ CTA в роликах должен вести к дополнительной п
 | `project-description/Canvas.md` | физическая доска |
 | `project-description/Intensive.md` | карта Интенсива |
 | `project-description/Legal.md` | состав юридического пакета |
+| `docs/DEV-OPS.md` | выкладка API на VPS: доступ, службы, nginx, вебхуки |

@@ -48,10 +48,9 @@
 
 | Что | От чего зависит |
 | --- | --- |
-| DNS для `yasamreshu.online` (сайт → GitHub Pages, `api` → VPS) | Домен уже куплен. Записи — когда появится адрес VPS |
-| VPS: PostgreSQL, API + signal, nginx/HTTPS, `BOT_MODE=webhook` | Рег.облако, запасной — Yandex Cloud. Выбор и цены: `docs/HOSTING.md`. Токены ботов уже в локальном `server/.env` |
-| `PUBLIC_API_URL` и `PUBLIC_SIGNAL_URL` в `.github/workflows/deploy.yml` | Иначе сборка стучится в никуда |
-| `site`/`base`, `public/CNAME`, Custom domain + HTTPS | Когда DNS уже отвечает. В `astro.config.mjs` заменить `site` на `https://yasamreshu.online` и убрать `base`. Проверить, что ссылки и `import.meta.env.BASE_URL` по-прежнему строятся от `base`. До переключения старый адрес GitHub Pages остаётся рабочим; в `ALLOWED_ORIGINS` на время перехода можно указать оба адреса через запятую |
+| DNS корня `yasamreshu.online` на GitHub Pages | Сборка уже с корня домена. В панели Рег.ру у `@` четыре `A`: `185.199.108.153`, `185.199.109.153`, `185.199.110.153`, `185.199.111.153`. У `www` — `CNAME` на `pavelpivkin.github.io`. Сейчас корень ещё на `95.163.244.138` |
+| Ответы Telegram-бота с VPS | Вебхук уже на `https://api.yasamreshu.online/webhooks/telegram`, MAX подписан. С сервера `api.telegram.org:443` не открывается, поэтому `sendMessage` с машины пока не уходит |
+| Опубликовать сборку с `PUBLIC_API_URL` | Переменные уже в `.github/workflows/deploy.yml`. На сайт они попадут после `git push origin main` |
 | Опубликовать юридический пакет по [`Legal.md`](../project-description/Legal.md) | Текст пишет агент. От автора нужны только реквизиты продавца |
 | Цены и путь до оплаты | Нужны сейчас: цена видна, человек доходит до кнопки «оплатить». Эквайринг пока не подключаем |
 | Тестировщики | Способ завести ученика или учителя: без оплаты, открыт весь функционал. Учителя назначает `npm run db:set-role`. Отдельную экономику под тестировщиков не делаем |
@@ -64,9 +63,9 @@
 
 Переход DNS:
 
-1. Для `yasamreshu.online` записи `A` на IP GitHub Pages и `CNAME` для `www` на `pavelpivkin.github.io` (актуальные адреса — в документации GitHub Pages); для `api` запись `A` на IP VPS.
-2. Файл `public/CNAME` с содержимым `yasamreshu.online`; в настройках репозитория включить Custom domain и Enforce HTTPS.
-3. На сервере: PostgreSQL, `.env` из `server/api/.env.example`, `BOT_MODE=webhook`, `DEV_BOTS=false`, `HOST=127.0.0.1`; `npm run api` и `npm run signal`; nginx HTTPS и WebSocket для `/signal` (8787) и `/api/boards/live` (8788). Telegram `setWebhook`, MAX подписка на `bot_started`.
+1. Для `yasamreshu.online` четыре записи `A` на `185.199.108.153`, `185.199.109.153`, `185.199.110.153`, `185.199.111.153` и `CNAME` для `www` на `pavelpivkin.github.io`. Запись `api` уже смотрит на VPS.
+2. Файл `public/CNAME` уже содержит `yasamreshu.online`. В настройках репозитория включить Custom domain и Enforce HTTPS, когда DNS отвечает.
+3. На сервере уже работают PostgreSQL, API, комнаты, nginx и HTTPS. Вебхуки записаны. Остаётся маршрут с VPS до `api.telegram.org`, иначе бот не сможет ответить.
 
 ## 3. Контент и продукт
 

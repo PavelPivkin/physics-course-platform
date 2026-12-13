@@ -2,8 +2,9 @@
 
 Концепция утверждена. Этапы 1–3 работают локально: клиент, сервер, боты, друзья,
 дуэли, «Борьба умов», лиги, живые комнаты и аватары на доске. Токены ботов лежат
-в локальном `server/.env`. На GitHub Pages социальное выключено: в
-`.github/workflows/deploy.yml` нет `PUBLIC_API_URL` и `PUBLIC_SIGNAL_URL`.
+в локальном `server/.env`. В `.github/workflows/deploy.yml` заданы
+`PUBLIC_API_URL` и `PUBLIC_SIGNAL_URL`; опубликованный сайт подхватит их
+после следующего `git push origin main`.
 
 Незакрытое (Web Push, LiveKit, публикация, цены) — в
 [`docs/NEXT_ITERATION_PLAN.md`](../docs/NEXT_ITERATION_PLAN.md). Профиль —
@@ -104,7 +105,7 @@
 
 1. Нужен PostgreSQL (проект проверен на 18). Один раз: `npm run db:setup` создаст роль и базу из `DATABASE_URL` в `server/.env`.
 2. `npm run api` — миграции, API на `http://localhost:8788`, планировщик и боты. Локально `BOT_MODE=polling`: боты сами опрашивают серверы Telegram и MAX, публичный адрес не нужен. Проверить токены: `npm run api:check`.
-3. `npm run dev` — сайт на `http://localhost:4321/physics-course-platform/`. Адрес API он берёт сам (`localhost:8788`).
+3. `npm run dev` — сайт на `http://localhost:4321/`. Адрес API он берёт сам (`localhost:8788`).
 4. `DEV_BOTS=true` добавляет тестовых друзей-ботов (кнопка «Тестовые друзья» на странице друзей) и кнопку «Бот вызывает меня» на странице «Борьбы умов». Такая же кнопка на дуэлях видна только вместе с `PUBLIC_DUELS=true`. Бот отвечает на дуэль и играет свои ходы в «Борьбе умов» сам, так что весь путь можно пройти одному. На проде `DEV_BOTS` не включайте.
 5. MAX ходит на `platform-api2.max.ru` с сертификатом Минцифры: `server/certs/russian_trusted_bundle.pem` подключается скриптом `npm run api` автоматически. Long Polling у MAX предназначен для разработки; в продакшене нужны вебхуки.
 
@@ -112,7 +113,7 @@
 
 | Что | Адрес | Примечание |
 | --- | --- | --- |
-| Сайт (GitHub Pages) | `https://yasamreshu.online` | Адрес запланирован. Сейчас сайт ещё на `pavelpivkin.github.io/physics-course-platform`; переход — в плане запуска |
+| Сайт (GitHub Pages) | `https://yasamreshu.online` | Сборка без префикса `/physics-course-platform`. Корень домена должен смотреть A-записями на GitHub Pages |
 | API, вебхуки ботов и комнаты на VPS | `https://api.yasamreshu.online` | Один адрес на всё: nginx направляет `/` на API (порт 8788), `/signal` на сервер комнат и доски (порт 8787, WebSocket). Машину берём в Рег.облаке, запасной — Yandex Cloud (`docs/HOSTING.md`) |
 
 Почему так: сайт и сервер остаются на одном родительском домене, а apex-домен целиком отдан GitHub Pages. Один поддомен значит один сертификат Let's Encrypt и одна запись DNS (`A`/`AAAA` на IP VPS). Адрес вебхуков не привязан к IP сервера и переживёт переезд. CORS открывается ровно для `https://yasamreshu.online` (и для `www`, если он понадобится). Позже голос и видео можно вынести на `livekit.yasamreshu.online`.

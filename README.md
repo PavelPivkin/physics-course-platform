@@ -155,8 +155,8 @@ git push origin main
 
 Адрес сайта:
 
-<https://pavelpivkin.github.io/physics-course-platform/>
+<https://yasamreshu.online/>
 
 Физическая доска:
 
-<https://pavelpivkin.github.io/physics-course-platform/canvas/>
+<https://yasamreshu.online/canvas/>
