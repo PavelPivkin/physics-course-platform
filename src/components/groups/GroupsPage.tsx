@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useState } from "react";
 import type { Group, GroupKind } from "../../types/social.ts";
 import { isTeachingRole } from "../../lib/account/roles.ts";
-import { groupKindLabel, lastActiveLabel, parseInviteToken } from "../../lib/groups/groupUtils.ts";
+import { groupKindLabel, lastActiveLabel } from "../../lib/groups/groupUtils.ts";
 import { AuthGate } from "../gamification/AccountPanel.tsx";
 import { plural, useLoad } from "../gamification/socialShared.tsx";
 import { useAccount } from "../gamification/useAccount.ts";
@@ -95,56 +95,11 @@ function CreateGroupForm({ onCreated }: { onCreated: (group: Group) => void }) {
   );
 }
 
-function JoinByLink({ base }: { base: string }) {
-  const [value, setValue] = useState("");
-  const [problem, setProblem] = useState("");
-  return (
-    <section className="social-card" aria-label="Вступить в группу">
-      <h2>Вступить в группу</h2>
-      <p className="social-lead">Преподаватель присылает ссылку-приглашение. Нажмите на неё или вставьте сюда.</p>
-      <form
-        className="invite-add"
-        onSubmit={(event) => {
-          event.preventDefault();
-          const token = parseInviteToken(value);
-          if (!token) {
-            setProblem("Это не похоже на ссылку-приглашение. Скопируйте её целиком из сообщения преподавателя.");
-            return;
-          }
-          window.location.assign(`${base}join/?c=${encodeURIComponent(token)}`);
-        }}
-      >
-        <label>
-          <span>Ссылка-приглашение</span>
-          <input value={value} onChange={(event) => { setValue(event.target.value); setProblem(""); }} autoComplete="off" spellCheck={false} placeholder="https://…/join/?c=…" />
-        </label>
-        <button className="primary-button" type="submit" disabled={!value.trim()}>Продолжить</button>
-      </form>
-      {problem && <p className="room-error" role="alert">{problem}</p>}
-    </section>
-  );
-}
-
 function GroupsContent({ base }: { base: string }) {
   const { account, state } = useAccount();
   const [selected, select] = useSelectedGroup();
   const list = useLoad(() => account.client!.groups().then((result) => result.groups), 60_000);
   const isTeacher = isTeachingRole(state.me?.role);
-  const [devBusy, setDevBusy] = useState(false);
-  const [devProblem, setDevProblem] = useState("");
-
-  /** Режим разработки: сам становишься преподавателем и получаешь группу с ботами; роль подхватывается после перезагрузки. */
-  const createDevGroup = async () => {
-    setDevBusy(true);
-    setDevProblem("");
-    try {
-      const group = await account.client!.devGroup();
-      window.location.assign(`${window.location.pathname}?g=${encodeURIComponent(group.id)}`);
-    } catch (error) {
-      setDevProblem(error instanceof Error ? error.message : "Не удалось создать тестовую группу");
-      setDevBusy(false);
-    }
-  };
 
   if (selected) {
     return <GroupScreen key={selected} id={selected} base={base} onBack={() => select(null)} onChanged={list.reload} />;
@@ -189,17 +144,6 @@ function GroupsContent({ base }: { base: string }) {
           <summary>Архив ({archived.length})</summary>
           <ul className="group-list">{archived.map((group) => <GroupCard key={group.id} group={group} onOpen={select} />)}</ul>
         </details>
-      )}
-
-      {!isTeacher && <JoinByLink base={base} />}
-
-      {state.dev && (
-        <section className="social-card dev-panel" aria-label="Режим разработки">
-          <h2>Режим разработки</h2>
-          <p className="social-lead">Сделает вас преподавателем и создаст группу, в которой уже учатся тестовые боты.</p>
-          <button className="secondary-button" type="button" disabled={devBusy} onClick={() => void createDevGroup()}>Тестовая группа с ботами</button>
-          {devProblem && <p className="room-error" role="alert">{devProblem}</p>}
-        </section>
       )}
     </>
   );

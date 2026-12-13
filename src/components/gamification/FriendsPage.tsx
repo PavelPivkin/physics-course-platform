@@ -3,6 +3,7 @@ import type { Friend } from "../../types/social.ts";
 import { AuthGate } from "./AccountPanel.tsx";
 import { Currency } from "./Currency.tsx";
 import { plural, SocialAvatar, useLoad } from "./socialShared.tsx";
+import { duelsEnabled } from "../../lib/gamification/features.ts";
 import { useAccount } from "./useAccount.ts";
 
 const PENDING_INVITE_KEY = "physics-pending-invite";
@@ -34,9 +35,6 @@ const ROSTER_COPY = {
     addError: "Не удалось добавить ученика",
     listTitle: "Мои ученики",
     empty: "Пока пусто. Отправьте ученику ссылку выше: когда он зайдёт по ней, он появится в списке.",
-    dev: "Тестовые ученики",
-    devAdded: (count: number) => `Добавлено тестовых учеников: ${count}`,
-    devExists: "Тестовые ученики уже добавлены.",
   },
 } as const;
 
@@ -91,17 +89,19 @@ function FriendCard({
           </p>
         )}
       </div>
-      <div className="list-col-grow friend-actions">
-        {mode === "students" ? (
-          <button className="btn btn-outline btn-quiet btn-sm" type="button">
-            Аналитика
-          </button>
-        ) : (
-          <button className="btn btn-outline btn-quiet btn-sm" type="button" disabled={busy} onClick={() => onChallenge(friend)}>
-            Вызвать на дуэль
-          </button>
-        )}
-      </div>
+      {(mode === "students" || duelsEnabled()) && (
+        <div className="list-col-grow friend-actions">
+          {mode === "students" ? (
+            <button className="btn btn-outline btn-quiet btn-sm" type="button">
+              Аналитика
+            </button>
+          ) : (
+            <button className="btn btn-outline btn-quiet btn-sm" type="button" disabled={busy} onClick={() => onChallenge(friend)}>
+              Вызвать на дуэль
+            </button>
+          )}
+        </div>
+      )}
     </li>
   );
 }
@@ -168,9 +168,10 @@ function FriendsContent({ base, mode }: { base: string; mode: RosterMode }) {
   };
 
   const befriendDev = async () => {
+    const friends = ROSTER_COPY.friends;
     try {
       const result = await api.devBefriend();
-      report(result.created ? text.devAdded(result.created) : text.devExists);
+      report(result.created ? friends.devAdded(result.created) : friends.devExists);
       await list.reload();
     } catch (error) {
       report(error instanceof Error ? error.message : "Не удалось добавить", true);
@@ -233,9 +234,9 @@ function FriendsContent({ base, mode }: { base: string; mode: RosterMode }) {
       <section className="social-card" aria-label={text.listTitle}>
         <div className="social-card-head">
           <h3>{text.listTitle}</h3>
-          {state.dev && (
+          {state.dev && mode === "friends" && (
             <button className="btn btn-outline btn-quiet btn-sm" type="button" onClick={() => void befriendDev()} title="Режим разработки: тестовые друзья-боты">
-              {text.dev}
+              {ROSTER_COPY.friends.dev}
             </button>
           )}
         </div>

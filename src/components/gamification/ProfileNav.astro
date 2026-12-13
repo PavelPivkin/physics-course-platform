@@ -1,5 +1,5 @@
 ---
-import { PROFILE_TABS, type ProfileSection } from "../../lib/gamification/profileNav.ts";
+import { visibleProfileTabs, type ProfileSection } from "../../lib/gamification/profileNav.ts";
 
 interface Props {
   active: ProfileSection;
@@ -7,10 +7,11 @@ interface Props {
 
 const { active } = Astro.props;
 const base = import.meta.env.BASE_URL.replace(/\/?$/, "/");
-const activeIndex = Math.max(0, PROFILE_TABS.findIndex((tab) => tab.id === active));
-const current = PROFILE_TABS[activeIndex];
-const before = PROFILE_TABS.slice(0, activeIndex);
-const after = PROFILE_TABS.slice(activeIndex + 1);
+const tabs = visibleProfileTabs();
+const activeIndex = Math.max(0, tabs.findIndex((tab) => tab.id === active));
+const current = tabs[activeIndex];
+const before = tabs.slice(0, activeIndex);
+const after = tabs.slice(activeIndex + 1);
 ---
 
 <div class="tabs tabs-lift profile-tabs">

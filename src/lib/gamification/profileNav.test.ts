@@ -25,7 +25,8 @@ class Memory {
 test("преподаватель видит профиль, группы и учеников, ученик — друзей и игры", () => {
   assert.deepEqual(tabsForAudience("teacher").map((tab) => tab.id), ["profile", "groups", "students"]);
   assert.deepEqual(tabsForAudience("teacher").map((tab) => tab.label), ["Профиль", "Группы", "Ученики"]);
-  assert.deepEqual(tabsForAudience("student").map((tab) => tab.id), ["profile", "friends", "duels", "battle", "league"]);
+  assert.deepEqual(tabsForAudience("student").map((tab) => tab.id), ["profile", "friends", "battle", "league"]);
+  assert.deepEqual(tabsForAudience("student", true).map((tab) => tab.id), ["profile", "friends", "duels", "battle", "league"]);
 });
 
 test("роль admin считается преподавательской", () => {

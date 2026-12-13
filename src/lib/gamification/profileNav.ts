@@ -1,5 +1,6 @@
 import { isTeachingRole } from "../account/roles.ts";
 import { PREVIEW_ROLE_STORAGE_KEY, readPreviewRole, type PreviewRoleStorage } from "../dev/previewRole.ts";
+import { duelsEnabled } from "./features.ts";
 import { STORAGE_KEY } from "./store.ts";
 
 export type ProfileSection = "profile" | "groups" | "students" | "friends" | "duels" | "battle" | "league";
@@ -28,8 +29,13 @@ export function audienceFromRole(role: string | null | undefined): ProfileAudien
   return isTeachingRole(role) ? "teacher" : "student";
 }
 
-export function tabsForAudience(audience: ProfileAudience): ProfileTab[] {
-  return PROFILE_TABS.filter((tab) => tab.audience === "both" || tab.audience === audience);
+/** Все вкладки, которые можно показать. «Дуэли» есть только при `PUBLIC_DUELS=true`. */
+export function visibleProfileTabs(includeDuels = duelsEnabled()): ProfileTab[] {
+  return PROFILE_TABS.filter((tab) => tab.id !== "duels" || includeDuels);
+}
+
+export function tabsForAudience(audience: ProfileAudience, includeDuels = duelsEnabled()): ProfileTab[] {
+  return visibleProfileTabs(includeDuels).filter((tab) => tab.audience === "both" || tab.audience === audience);
 }
 
 export function resolveProfileAudience(input: {

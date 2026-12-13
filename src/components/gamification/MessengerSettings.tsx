@@ -1,5 +1,6 @@
 import { useEffect, useState } from "react";
 import type { MessengerChannel } from "../../types/social.ts";
+import { duelsEnabled } from "../../lib/gamification/features.ts";
 import { useAccount } from "./useAccount.ts";
 
 const ICONS_BASE = `${import.meta.env.BASE_URL.replace(/\/?$/, "/")}icons/messengers`;
@@ -74,7 +75,7 @@ export function MessengerSettings() {
   return (
     <section className="messenger-settings" aria-label="Мессенджеры">
       <h3>Мессенджеры</h3>
-      <p className="profile-note">Привяжите оба: тогда можно входить любым из них, а напоминания и вызовы на дуэль приходить туда, где вам удобнее.</p>
+      <p className="profile-note">Привяжите оба: тогда можно входить любым из них, а {duelsEnabled() ? "напоминания и вызовы на дуэль" : "напоминания"} приходить туда, где вам удобнее.</p>
 
       <ul className="list">
         {CHANNELS.map((item) => {
@@ -124,7 +125,7 @@ export function MessengerSettings() {
                 onChange={(event) => void account.updateNotifications(event.target.checked)}
               />
             </span>
-            <span>Присылать напоминания о серии, домашних работах и вызовы на дуэль</span>
+            <span>Присылать напоминания о серии, домашних работах{duelsEnabled() ? " и вызовы на дуэль" : ""}</span>
           </label>
         </li>
       </ul>

@@ -4,11 +4,15 @@ import SiteHeader from "../components/SiteHeader.astro";
 import ProfileShell from "../components/gamification/ProfileShell.astro";
 import ProfileSkeleton from "../components/gamification/ProfileSkeleton.astro";
 import ProfileStudio from "../components/gamification/ProfileStudio.tsx";
+import { duelsEnabled } from "../lib/gamification/features.ts";
 
 const base = import.meta.env.BASE_URL.replace(/\/?$/, "/");
+const description = duelsEnabled()
+  ? "Аватар, серия дней, Люмены и Импульс, друзья, дуэли, лига и отчёт для родителей."
+  : "Аватар, серия дней, Люмены и Импульс, друзья, лига и отчёт для родителей.";
 ---
 
-<BaseLayout title="Профиль — Физика" description="Аватар, серия дней, Люмены и Импульс, друзья, дуэли, лига и отчёт для родителей.">
+<BaseLayout title="Профиль — Физика" description={description}>
   <SiteHeader active="profile" />
   <ProfileShell active="profile">
     <ProfileStudio client:only="react" base={base}>

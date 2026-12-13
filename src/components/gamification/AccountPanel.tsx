@@ -1,5 +1,6 @@
 import { useEffect, useState, type ReactNode } from "react";
 import { MessengerSettings } from "./MessengerSettings.tsx";
+import { duelsEnabled } from "../../lib/gamification/features.ts";
 import { useAccount } from "./useAccount.ts";
 
 function secondsUntil(iso: string): number {
@@ -129,7 +130,7 @@ export function AccountPanel() {
   if (state.status === "guest") {
     return (
       <>
-        <p className="profile-note">Войдите, чтобы прогресс не потерялся, а друзья, дуэли и лига заработали. Гостевой прогресс перенесётся в аккаунт.</p>
+        <p className="profile-note">Войдите, чтобы прогресс не потерялся, а {duelsEnabled() ? "друзья, дуэли и лига" : "друзья и лига"} заработали. Гостевой прогресс перенесётся в аккаунт.</p>
         <LoginButton />
       </>
     );
@@ -181,7 +182,7 @@ export function AuthGate({ children, title, guestText }: { children: ReactNode; 
       )}
       {state.status === "guest" && (
         <>
-          <p>{guestText ?? "Здесь живут друзья, дуэли и лига. Чтобы они появились, войдите через бота: пароль не нужен, прогресс с этого устройства сохранится."}</p>
+          <p>{guestText ?? `Здесь живут ${duelsEnabled() ? "друзья, дуэли и лига" : "друзья и лига"}. Чтобы они появились, войдите через бота: пароль не нужен, прогресс с этого устройства сохранится.`}</p>
           <LoginButton />
         </>
       )}

@@ -4,10 +4,14 @@ import SiteHeader from "../components/SiteHeader.astro";
 import ProfileShell from "../components/gamification/ProfileShell.astro";
 import ProfileSkeleton from "../components/gamification/ProfileSkeleton.astro";
 import FriendsPage from "../components/gamification/FriendsPage.tsx";
+import { duelsEnabled } from "../lib/gamification/features.ts";
 const base = import.meta.env.BASE_URL.replace(/\/?$/, "/");
+const description = duelsEnabled()
+  ? "Друзья в физике: приглашайте друзей, держите парную серию и вызывайте на дуэль."
+  : "Друзья в физике: приглашайте друзей и держите парную серию.";
 ---
 
-<BaseLayout title="Друзья — парная серия и приглашения" description="Друзья в физике: приглашайте друзей, держите парную серию и вызывайте на дуэль.">
+<BaseLayout title="Друзья — парная серия и приглашения" description={description}>
   <SiteHeader active="profile" />
   <ProfileShell active="friends">
     <FriendsPage client:only="react" base={base}>
