@@ -25,3 +25,32 @@ test("каталог досок: доступные мне — доски дру
   assert.deepEqual(boardLibraryView(boards, "shared").visibleBoards, [viewer, editor]);
   assert.deepEqual(boards, [viewer, owned, editor]);
 });
+
+test("каталог досок: поиск по словам учитывает регистр, пробелы и ё", () => {
+  const lesson = { ...owned, title: "Подъём тела — урок 12" };
+  assert.deepEqual(boardLibraryView([lesson, editor], "all", { query: "  УРОК   подъем " }).visibleBoards, [lesson]);
+  assert.deepEqual(boardLibraryView([lesson], "all", { query: "рычаг" }).visibleBoards, []);
+  assert.deepEqual(boardLibraryView([lesson], "all", { query: "  " }).visibleBoards, [lesson]);
+});
+
+test("каталог досок: поиск работает внутри категории; исчезнувшая категория не прячет результат", () => {
+  const mine = { ...owned, title: "Силы — урок" };
+  const shared = { ...viewer, title: "Силы — домашняя работа" };
+  assert.deepEqual(boardLibraryView([mine, shared], "shared", { query: "силы" }).visibleBoards, [shared]);
+  assert.deepEqual(boardLibraryView([mine], "shared", { query: "силы" }).visibleBoards, [mine]);
+});
+
+test("каталог досок: недавние идут первыми без изменения исходного списка", () => {
+  const recent = { ...editor, updatedAt: "2026-12-13T10:00:00Z" };
+  const sameDay = { ...viewer, updatedAt: "2026-12-13T09:00:00Z" };
+  const items = [owned, sameDay, recent];
+  assert.deepEqual(boardLibraryView(items, "all", { sort: "updated" }).visibleBoards, [recent, sameDay, owned]);
+  assert.deepEqual(items, [owned, sameDay, recent]);
+});
+
+test("каталог досок: сортировка названий естественная для русских слов и номеров уроков", () => {
+  const tenth = { ...owned, title: "Урок 10" };
+  const second = { ...editor, title: "Урок 2" };
+  const first = { ...viewer, title: "Архимедова сила" };
+  assert.deepEqual(boardLibraryView([tenth, second, first], "all", { sort: "title" }).visibleBoards, [first, second, tenth]);
+});

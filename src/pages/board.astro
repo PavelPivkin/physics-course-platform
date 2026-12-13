@@ -7,9 +7,10 @@ const base = import.meta.env.BASE_URL.replace(/\/?$/, "/");
 ---
 <BaseLayout title="Мои доски — Физика" description="Личные и общие доски для решения задач.">
   <SiteHeader active="board" />
-  <main class="catalog-page page-shell">
-    <section class="catalog-intro"><p class="eyebrow">Задачи · уроки · совместный разбор</p><h1>Мои доски</h1><p>Каждая доска сохраняет своё решение, схемы и рукописные записи.</p></section>
-    <BoardLibrary base={base} client:only="react" />
-    <p><a class="secondary-button" href={`${base}canvas/?live=1`}>Создать временную p2p комнату</a></p>
+  <main class="boards-page page-shell">
+    <BoardLibrary base={base} client:only="react">
+      <div slot="fallback" class="boards-loading" role="status"><span class="loading loading-spinner loading-sm" aria-hidden="true"></span>Загружаем доски…</div>
+    </BoardLibrary>
+    <noscript>Для работы с досками включите JavaScript в браузере.</noscript>
   </main>
 </BaseLayout>

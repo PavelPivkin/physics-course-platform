@@ -1,5 +1,6 @@
 import { useEffect, useState } from "react";
 import { getAccount } from "../../lib/gamification/account.ts";
+import BoardShareLink from "./BoardShareLink.tsx";
 import type { BoardLink } from "../../types/boards.ts";
 
 export default function BoardLinkSettings({ id, href }: { id: string; href: string }) {
@@ -16,15 +17,21 @@ export default function BoardLinkSettings({ id, href }: { id: string; href: stri
     finally { setBusy(false); }
   }
   const url = new URL(href, location.origin); if (link?.token) url.hash = new URLSearchParams({ access: link.token }).toString();
-  return <section className="board-access"><h3>Все, у кого есть ссылка</h3>
-    <p>Только после входа в аккаунт. Отключение или замена ссылки отменяет выданный по ней доступ, но сохраняет личный доступ и доступ через группу.</p>
-    <label>Права по ссылке<select disabled={!link || busy} value={link?.role ?? "closed"} onChange={(e) => void save(e.target.value === "closed" ? null : e.target.value as "viewer" | "editor")}>
+  return <section className="board-access-section" aria-labelledby="board-link-access-heading">
+    <h3 id="board-link-access-heading">Доступ по ссылке</h3>
+    <p className="boards-muted">Откройте доступ всем, у кого есть ссылка. Для входа на доску нужен аккаунт.</p>
+    <label className="boards-field">Права по ссылке<select className="select w-full" disabled={!link || busy} value={link?.role ?? "closed"} onChange={(e) => void save(e.target.value === "closed" ? null : e.target.value as "viewer" | "editor")}>
       <option value="closed">Доступ закрыт</option><option value="viewer">Просмотр</option><option value="editor">Редактирование</option>
     </select></label>
-    {link?.token && <><input aria-label="Ссылка с доступом" readOnly value={url.href} onFocus={(e) => e.target.select()} />
-      <div className="board-actions"><button disabled={busy} onClick={() => void navigator.clipboard.writeText(url.href).then(() => setMessage("Ссылка скопирована")).catch(() => setMessage("Выделите и скопируйте ссылку из поля выше"))}>Копировать ссылку</button>
-      <button disabled={busy} onClick={() => setReplace(true)}>Заменить ссылку</button></div></>}
-    {replace && <div><p>Старая ссылка и выданный по ней доступ перестанут действовать.</p><button disabled={busy} onClick={() => void save(link!.role, true)}>Подтвердить замену</button> <button disabled={busy} onClick={() => setReplace(false)}>Отмена</button></div>}
-    <p role="status">{message}</p>
+    {link?.token && <>
+      <BoardShareLink href={url.href} disabled={busy} />
+      <div className="board-actions"><button className="btn btn-ghost" disabled={busy} onClick={() => setReplace(true)}>Заменить ссылку</button></div>
+    </>}
+    <p className="boards-muted">Отключение или замена ссылки отменяет доступ по ней. Личный доступ и доступ через группу сохраняются.</p>
+    {replace && <div className="board-link-confirm">
+      <p>Старая ссылка и выданный по ней доступ перестанут действовать.</p>
+      <div className="board-actions"><button className="btn" disabled={busy} onClick={() => void save(link!.role, true)}>Подтвердить замену</button><button className="btn btn-ghost" disabled={busy} onClick={() => setReplace(false)}>Отмена</button></div>
+    </div>}
+    {message && <p className="alert alert-soft" role="status">{message}</p>}
   </section>;
 }
