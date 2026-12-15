@@ -144,7 +144,7 @@ export function createTaskDocument(taskId: string | null, options: TaskDocumentO
     objects = kind === "friction-spring"
       ? createGuidedFrictionDemo(idFactory)
       : kind === "momentum-skater-recoil"
-        ? createGuidedMomentumSkaterTask(idFactory)
+        ? createGuidedMomentumSkaterTask(idFactory, taskId === "variant-11-task-21" ? "variant11" : "analog")
         : [{
           id: idFactory(), kind: "task-card", label: cardTitle,
           text: cardText,

@@ -310,7 +310,8 @@ function normalizeAnswer(value: unknown) {
   return { value: text(source.value, 80), unit: text(source.unit, 24) };
 }
 
-const normalizedSymbol = (value: string) => value.toLowerCase().replace(/[\s_{}\\]/g, "");
+// Регистр различает физические величины: M и m, T и t, V и v.
+const normalizedSymbol = (value: string) => value.replace(/[\s_{}\\]/g, "");
 const normalizedValue = (value: string) => value.trim().toLowerCase().replace(",", ".").replace(/\s+/g, "");
 const normalizedUnit = (value: string) => value.trim().toLowerCase().replace(/\s+/g, "");
 const arraysEqual = (a: string[], b: string[]) => a.length === b.length && a.every((value, index) => value === b[index]);

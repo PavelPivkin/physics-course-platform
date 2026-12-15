@@ -45,7 +45,26 @@ export const momentumSkaterRecoilTask: BoardTaskDefinition = {
   ogeTask: 21,
 };
 
-export const boardTaskRegistry: BoardTaskDefinition[] = [frictionSpringTask, momentumSkaterRecoilTask, ...boardTasks.map((task): BoardTaskDefinition => {
+/** Условие сверено со страницей 104 (страница PDF 8); g добавлено для однозначной проверки. */
+export const variant11Task21: BoardTaskDefinition = {
+  id: "variant-11-task-21", revision: 1,
+  title: "Вариант 11 · №21 · Бросок и откат конькобежца",
+  statement: "Конькобежец массой 60 кг, стоя на коньках на льду, бросает вперёд в горизонтальном направлении предмет массой 3 кг и откатывается назад на 1,6 м. Коэффициент трения коньков о лёд 0,02. Найдите скорость, с которой был брошен предмет.\n\nДля расчёта на доске ускорение свободного падения примите равным 10 Н/кг. Скорость предмета определите относительно льда; импульсом силы трения за короткое время броска пренебрегите.",
+  topicIds: ["momentum", "friction"],
+  skillIds: ["momentum-conservation", "braking-distance", "friction-force"],
+  theoryHref: "learn/momentum/",
+  source: "Национальное образование, 2027. ОГЭ. Типовые экзаменационные варианты. Вариант 11, №21, с. 104. Учебный сборник; условие сверено с PDF проекта.",
+  answer: "16 м/с",
+  solution: [
+    "После броска конькобежец тормозит под действием трения: $N=Mg$, $F_{\\text{тр}}=\\mu Mg$, $a=\\mu g=0{,}2\\,\\text{м/с}^2$.",
+    "По тормозному пути находим модуль скорости сразу после броска: $u=\\sqrt{2\\mu gs}=0{,}8\\,\\text{м/с}$.",
+    "За время броска сохраняется горизонтальная проекция импульса системы «конькобежец + предмет». Ось направим в сторону броска: $0=mv-Mu$.",
+    "Скорость предмета относительно льда: $v=\\frac{M}{m}u=\\frac{60}{3}\\cdot0{,}8=16\\,\\text{м/с}$. Масса конькобежца не включает массу предмета.",
+  ],
+  scene: "momentum-skater-recoil", ogeTask: 21,
+};
+
+export const boardTaskRegistry: BoardTaskDefinition[] = [frictionSpringTask, momentumSkaterRecoilTask, variant11Task21, ...boardTasks.map((task): BoardTaskDefinition => {
   const module = curriculumModules.find((item) => item.id === task.module)!;
   return {
     id: task.id, revision: 1, title: `${module.title} · ${task.skill}`,
