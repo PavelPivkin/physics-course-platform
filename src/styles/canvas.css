@@ -135,24 +135,24 @@
   letter-spacing: 0.09em;
 }
 
-.connection-pill > span {
+.connection-pill > span:not(.loading) {
   width: 0.5rem;
   height: 0.5rem;
   border-radius: 50%;
   background: #718096;
 }
 
-.connection-pill[data-state="waiting"] > span {
+.connection-pill[data-state="waiting"] > span:not(.loading) {
   background: #f2b544;
   box-shadow: 0 0 0 4px rgb(242 181 68 / 14%);
 }
 
-.connection-pill[data-state="online"] > span {
+.connection-pill[data-state="online"] > span:not(.loading) {
   background: #43c68a;
   box-shadow: 0 0 0 4px rgb(67 198 138 / 14%);
 }
 
-.connection-pill[data-state="error"] > span {
+.connection-pill[data-state="error"] > span:not(.loading) {
   background: var(--orange);
 }
 
@@ -1240,3 +1240,11 @@
   padding: .45rem .65rem;
   font: inherit;
 }
+
+/* Присутствие при заполнении: отдельный предпросмотр не меняет локальный ответ. */
+.board-field-preview { position: absolute; z-index: 35; pointer-events: none; padding: .35rem .5rem; border: 1px solid var(--orange); border-radius: var(--radius-box); background: var(--panel); color: var(--color-base-content); font-size: .75rem; overflow: hidden; overflow-wrap: anywhere; }
+.board-field-preview .katex { white-space: normal; }
+.is-remote-focus { outline: 2px solid var(--orange) !important; outline-offset: 2px; }
+
+[data-live-connecting][hidden] { display: none; }
+@media (prefers-reduced-motion: reduce) { .connection-pill .loading, [data-live-connecting] { animation: none; } }

@@ -16,6 +16,8 @@ export type BoardRenderState = {
   snapGuides: SnapGuide[];
   localCursor: Point | null;
   remoteCursor: Point | null;
+  remoteCursorLabel?: string;
+  localCursorLabel?: string;
   localTrail: Array<Point & { opacity: number; breakBefore: boolean }>;
   remoteTrail: Array<Point & { opacity: number; breakBefore: boolean }>;
   simulatingFrameId: string | null;
@@ -55,6 +57,7 @@ export class KonvaBoardRenderer {
   private readonly overlayLayer = new Konva.Layer();
   private readonly content = new Konva.Group();
   private readonly overlay = new Konva.Group();
+  private readonly pointers = new Konva.Group({ listening: false });
   private readonly grid: Konva.Shape;
   private readonly observer: ResizeObserver;
   private camera = { x: 0, y: 0, scale: 1 };
@@ -69,7 +72,7 @@ export class KonvaBoardRenderer {
     this.grid = new Konva.Shape({ sceneFunc: (context) => this.drawGrid(context) });
     this.gridLayer.add(this.grid);
     this.contentLayer.add(this.content);
-    this.overlayLayer.add(this.overlay);
+    this.overlayLayer.add(this.overlay, this.pointers);
     this.stage.add(this.gridLayer, this.contentLayer, this.overlayLayer);
     this.observer = new ResizeObserver(() => this.resize());
     this.observer.observe(container);
@@ -112,18 +115,28 @@ export class KonvaBoardRenderer {
     for (const force of state.computedForces) this.overlay.add(this.computedForceNode(force));
     for (const telemetry of state.motionTelemetry) this.overlay.add(this.telemetryNode(telemetry));
     if (state.selectionBox) this.overlay.add(this.marqueeNode(state.selectionBox));
-    this.drawTrail(state.localTrail, PALETTE.blue);
-    this.drawTrail(state.remoteTrail, PALETTE.orange);
+
     for (const attachment of state.attachmentPoints) this.overlay.add(this.attachmentPointNode(attachment, attachment.id === state.activeAttachmentId));
     for (const body of state.objects.filter((object) => object.kind === "block" || object.kind === "ball")) this.overlay.add(this.centerOfMassNode(body));
     if (state.draftObject?.kind === "block" || state.draftObject?.kind === "ball") this.overlay.add(this.centerOfMassNode(state.draftObject));
-    if (state.localCursor) this.overlay.add(this.cursorNode(state.localCursor, "указка", PALETTE.blue));
-    if (state.remoteCursor) this.overlay.add(this.cursorNode(state.remoteCursor, "ученик", PALETTE.orange));
+    this.renderPointers(state);
     this.applyCamera();
     this.gridLayer.batchDraw();
     this.contentLayer.batchDraw();
     this.overlayLayer.batchDraw();
     this.scheduleSolutionAnimation();
+  }
+
+  /** Курсоры не пересобирают сцену и DOM полей при каждом движении. */
+  renderPointers(state: Pick<BoardRenderState, "localCursor" | "remoteCursor" | "localCursorLabel" | "remoteCursorLabel" | "localTrail" | "remoteTrail">) {
+    if (this.lastState) Object.assign(this.lastState, state);
+    this.pointers.destroyChildren();
+    this.drawTrail(state.localTrail, PALETTE.blue);
+    this.drawTrail(state.remoteTrail, PALETTE.orange);
+    if (state.localCursor) this.pointers.add(this.cursorNode(state.localCursor, state.localCursorLabel || "Вы", PALETTE.blue));
+    if (state.remoteCursor) this.pointers.add(this.cursorNode(state.remoteCursor, state.remoteCursorLabel || "Участник", PALETTE.orange));
+    this.applyCamera();
+    this.overlayLayer.batchDraw();
   }
 
   private scheduleSolutionAnimation() {
@@ -255,7 +268,7 @@ export class KonvaBoardRenderer {
   }
 
   private applyCamera() {
-    for (const group of [this.content, this.overlay]) {
+    for (const group of [this.content, this.overlay, this.pointers]) {
       group.position({ x: this.camera.x, y: this.camera.y });
       group.scale({ x: this.camera.scale, y: this.camera.scale });
     }
@@ -695,9 +708,15 @@ export class KonvaBoardRenderer {
   }
 
   private cursorNode(point: Point, label: string, color: string) {
-    const group = new Konva.Group({ x: point.x, y: point.y, listening: false });
+    const scale = this.camera.scale;
+    const screenX = point.x * scale + this.camera.x, screenY = point.y * scale + this.camera.y;
+    const x = Math.max(8, Math.min(this.stage.width() - 12, screenX));
+    const y = Math.max(8, Math.min(this.stage.height() - 12, screenY));
+    const outside = screenX < 0 || screenY < 0 || screenX > this.stage.width() || screenY > this.stage.height();
+    const group = new Konva.Group({ x: (x - this.camera.x) / scale, y: (y - this.camera.y) / scale, scaleX: 1 / scale, scaleY: 1 / scale, listening: false });
+    if (outside) label += " · за краем";
     group.add(new Konva.Line({ points: [0, 0, 5, 26, 12, 17, 22, 16], closed: true, fill: color }));
-    group.add(new Konva.Text({ x: 20, y: 22, text: label, fill: color, fontFamily: "Rubik", fontSize: 17 }));
+    group.add(new Konva.Text({ x: x > this.stage.width() - 180 ? -170 : 20, y: y > this.stage.height() - 50 ? -24 : 22, width: 170, text: label, fill: color, fontFamily: "Rubik", fontSize: 17 }));
     return group;
   }
 
@@ -705,7 +724,7 @@ export class KonvaBoardRenderer {
     for (let index = 1; index < points.length; index++) {
       const previous = points[index - 1], point = points[index];
       if (point.breakBefore) continue;
-      this.overlay.add(new Konva.Line({
+      this.pointers.add(new Konva.Line({
         points: [previous.x, previous.y, point.x, point.y],
         stroke: color,
         strokeWidth: 5 / this.camera.scale,

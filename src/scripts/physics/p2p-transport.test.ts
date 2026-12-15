@@ -1,0 +1,204 @@
+import assert from "node:assert/strict";
+import test, { type TestContext } from "node:test";
+import { CollaborationController } from "./collaboration-controller.ts";
+import { BoardAudio } from "./rtc-audio.ts";
+import { RealtimeChannel } from "./realtime-channel.ts";
+import { previewPoints, readPreviewPoints } from "./preview-points.ts";
+import { BoardPresence, participantLabel } from "./board-presence.ts";
+import { SavedBoardLive } from "../../lib/boards/live.ts";
+import { boardDataChannel } from "../../lib/boards/data-channel.ts";
+import { createBoardDocument } from "./scene-storage.ts";
+import type { ApiClient } from "../../lib/gamification/api.ts";
+import type { SavedBoard } from "../../types/boards.ts";
+
+const tick = () => new Promise<void>((resolve) => setImmediate(resolve));
+function emit(target: EventTarget, name: string, fields = {}) { target.dispatchEvent(Object.assign(new Event(name), fields)); }
+class Channel extends EventTarget {
+  label: string; readyState = "open"; bufferedAmount = 0; frames: string[] = [];
+  onmessage: ((event: { data: string }) => void) | null = null;
+  onopen: (() => void) | null = null;
+  onclose: (() => void) | null = null;
+  constructor(label = "data") { super(); this.label = label; }
+  send(raw: string) { this.frames.push(raw); }
+  receive(value: unknown) { const data = JSON.stringify(value); this.onmessage?.({ data }); emit(this, "message", { data }); }
+  open() { this.onopen?.(); emit(this, "open"); }
+  close() { this.readyState = "closed"; this.onclose?.(); emit(this, "close"); }
+}
+class Socket extends EventTarget {
+  static OPEN = 1; static CONNECTING = 0; static all: Socket[] = [];
+  readyState = 1; sent: any[] = [];
+  onopen: (() => void) | null = null;
+  onmessage: ((event: { data: string }) => void) | null = null;
+  onclose: (() => void) | null = null;
+  constructor() { super(); Socket.all.push(this); queueMicrotask(() => { this.onopen?.(); emit(this, "open"); }); }
+  send(raw: string) { this.sent.push(JSON.parse(raw)); }
+  receive(value: unknown) { const data = JSON.stringify(value); this.onmessage?.({ data }); emit(this, "message", { data }); }
+  close() { this.readyState = 3; this.onclose?.(); emit(this, "close"); }
+}
+class Peer extends EventTarget {
+  static all: Peer[] = [];
+  localDescription: RTCSessionDescriptionInit | null = null;
+  remoteDescription: RTCSessionDescriptionInit | null = null;
+  connectionState = "new";
+  channels: Channel[] = []; candidates: RTCIceCandidateInit[] = [];
+  transceivers: any[] = [];
+  ondatachannel: ((event: { channel: Channel }) => void) | null = null;
+  onconnectionstatechange: (() => void) | null = null;
+  constructor() { super(); Peer.all.push(this); }
+  createDataChannel(label: string) { const c = new Channel(label); this.channels.push(c); return c; }
+  addTransceiver() {
+    const item = { direction: "sendrecv", receiver: { track: { kind: "audio" } }, codecs: [] as unknown[], setCodecPreferences(codecs: unknown[]) { this.codecs = codecs; }, sender: { track: null as unknown, async replaceTrack(track: unknown) { this.track = track; } } };
+    this.transceivers.push(item); return item;
+  }
+  getTransceivers() { return this.transceivers; }
+  async createOffer() { return { type: "offer" as const, sdp: "offer" }; }
+  async createAnswer() { return { type: "answer" as const, sdp: "answer" }; }
+  async setLocalDescription(value: RTCSessionDescriptionInit) { this.localDescription = value; }
+  async setRemoteDescription(value: RTCSessionDescriptionInit) { this.remoteDescription = value; if (!this.transceivers.length) this.addTransceiver(); }
+  async addIceCandidate(value: RTCIceCandidateInit) { assert.ok(this.remoteDescription, "ICE must wait for SDP"); this.candidates.push(value); }
+  close() { this.connectionState = "closed"; this.channels.forEach((c) => c.close()); }
+  receiveChannel(channel: Channel) { this.ondatachannel?.({ channel }); emit(this, "datachannel", { channel }); }
+  change(state: string) { this.connectionState = state; this.onconnectionstatechange?.(); emit(this, "connectionstatechange"); }
+}
+function environment(t: TestContext) {
+  Socket.all = []; Peer.all = [];
+  const storage = new Map<string, string>();
+  const values = { WebSocket: Socket, RTCPeerConnection: Peer, RTCRtpSender: { getCapabilities: () => ({ codecs: [{ mimeType: "audio/PCMU" }, { mimeType: "audio/opus" }] }) }, window: { addEventListener() {} }, localStorage: { getItem: (key: string) => storage.get(key) ?? null, setItem: (key: string, value: string) => storage.set(key, value), removeItem: (key: string) => storage.delete(key) } };
+  const old = Object.fromEntries(Object.keys(values).map((key) => [key, Object.getOwnPropertyDescriptor(globalThis, key)]));
+  Object.assign(globalThis, values);
+  t.after(() => { for (const [key, descriptor] of Object.entries(old)) { if (descriptor) Object.defineProperty(globalThis, key, descriptor); else Reflect.deleteProperty(globalThis, key); } });
+}
+function legacy(t: TestContext) {
+  const status: string[] = [], events: Record<string, unknown>[] = [];
+  const client = new CollaborationController({ schemaVersion: 1, getState: () => [], onState() {}, onCursor() {}, onConnectionStatus: (_, value) => status.push(value), onDialogStatus() {}, onConnected() {}, onShareLink() {}, onRealtime: (message) => events.push(message) });
+  t.after(() => client.disconnect());
+  return { client, status, events };
+}
+
+test("legacy: early ICE is queued; departed guest can rejoin; stale socket cannot kill new session", async (t) => {
+  environment(t); const { client } = legacy(t);
+  client.connect("room", "wss://example.test"); await tick();
+  const socket = Socket.all.at(-1)!;
+  socket.receive({ type: "joined", role: "guest" });
+  socket.receive({ type: "ready", role: "guest" });
+  socket.receive({ type: "signal", data: { candidate: { candidate: "early" } } });
+  socket.receive({ type: "signal", data: { description: { type: "offer", sdp: "offer" } } });
+  await tick(); const first = Peer.all.at(-1)!;
+  assert.equal(first.candidates.length, 1);
+  assert.equal(socket.sent.at(-1).data.description.type, "answer");
+  socket.receive({ type: "peer-left" }); socket.receive({ type: "ready", role: "guest" }); await tick();
+  assert.equal(first.connectionState, "closed"); assert.equal(Peer.all.length, 2);
+  assert.equal(Peer.all.at(-1)!.localDescription?.type, "offer", "remaining guest becomes offerer after original host leaves");
+  client.connect("new", "wss://example.test"); await tick();
+  emit(socket, "error"); socket.close();
+  assert.equal(client.active(), true);
+});
+
+test("legacy: connection timeout is bounded, but waiting alone is not a failure", async (t) => {
+  environment(t); t.mock.timers.enable({ apis: ["setTimeout"] }); const { client, status } = legacy(t);
+  client.connect("room", "wss://example.test"); await tick();
+  Socket.all.at(-1)!.receive({ type: "joined", role: "host" }); await tick();
+  t.mock.timers.tick(60000); assert.equal(client.active(), true);
+  Socket.all.at(-1)!.receive({ type: "ready", role: "host" }); await tick();
+  t.mock.timers.tick(8000); assert.match(status.at(-1)!, /больше времени/);
+  t.mock.timers.tick(22000); assert.equal(client.active(), false); assert.match(status.at(-1)!, /Не удалось/);
+});
+
+test("audio: reserve Opus before offer; replace microphone without renegotiation; detach ignores old tracks", async (t) => {
+  environment(t); const remote: unknown[] = [];
+  const audio = new BoardAudio((stream) => remote.push(stream), () => assert.fail("audio error"));
+  const peer = new Peer(), mic = { getAudioTracks: () => ["microphone"] } as unknown as MediaStream;
+  audio.attach(peer as unknown as RTCPeerConnection, true); await audio.setStream(mic);
+  assert.equal(peer.transceivers.length, 1); assert.equal(peer.transceivers[0].codecs[0].mimeType, "audio/opus");
+  assert.equal(peer.transceivers[0].sender.track, "microphone");
+  await audio.setStream(null); assert.equal(peer.transceivers[0].sender.track, null);
+  const incoming = {} as MediaStream;
+  emit(peer, "track", { track: { kind: "audio" }, streams: [incoming] }); assert.equal(remote.at(-1), incoming);
+  audio.detach(); emit(peer, "track", { track: { kind: "audio" }, streams: [incoming] }); assert.equal(remote.at(-1), null);
+  const guest = new Peer(); audio.attach(guest as unknown as RTCPeerConnection, false);
+  await audio.setStream(mic); assert.equal(guest.transceivers.length, 0);
+  await guest.setRemoteDescription({ type: "offer" }); await audio.sync();
+  assert.equal(guest.transceivers[0].sender.track, "microphone");
+});
+
+test("realtime: bounded packets/backpressure; invalid messages and retired channels ignored", () => {
+  const received: unknown[] = []; const transport = new RealtimeChannel((value) => received.push(value));
+  const first = new Channel(); transport.attach(first as unknown as RTCDataChannel);
+  first.bufferedAmount = 100000; assert.equal(transport.send({ type: "cursor" }), false);
+  first.bufferedAmount = 0; assert.equal(transport.send({ text: "я".repeat(9000) }), false);
+  assert.equal(transport.send({ type: "cursor", x: 1, y: 2 }), true);
+  first.receive(null); first.receive([]); first.receive({ type: "ink-preview", points: [1, 2, .5] });
+  assert.equal(received.length, 1);
+  transport.attach(new Channel() as unknown as RTCDataChannel); first.receive({ type: "stale" }); assert.equal(received.length, 1); transport.close();
+});
+
+test("ink preview: long strokes stay bounded, preserve endpoints, reject malformed coordinates", () => {
+  const pts = Array.from({ length: 5000 }, (_, i) => [i / 10, i / 20, .5]).flat();
+  const packed = previewPoints(pts); assert.equal(packed.length, 720);
+  assert.deepEqual(packed.slice(0, 3), pts.slice(0, 3)); assert.equal(packed.at(-3), pts.at(-3));
+  assert.ok(readPreviewPoints(packed));
+  for (const value of [[1, 2], [Infinity, 2, .5], [1, 2, 5], "points", Array(723).fill(1)]) assert.equal(readPreviewPoints(value), null);
+});
+
+test("presence: teacher label follows account role, not host/guest order", () => {
+  const presence = new BoardPresence({ send: () => true, emit() {}, profile: () => ({ name: "Павел", role: "teacher", avatar: {} }) });
+  presence.channelOpened(); presence.handleMessage({ type: "presence", name: "Учитель", role: "teacher" });
+  assert.equal(participantLabel(presence.participants()[1]), "Учитель");
+  presence.handleMessage({ type: "presence", name: "Анна", role: "student" }); assert.equal(participantLabel(presence.participants()[1]), "Ученик");
+  presence.handleMessage({ type: "presence", name: "Гость", role: "unknown" }); assert.equal(participantLabel(presence.participants()[1]), "Гость");
+});
+
+test("saved board: live input bypasses edit lock without mutating document; presence and audio share session lifecycle", async (t) => {
+  environment(t); t.mock.timers.enable({ apis: ["setTimeout"] });
+  const doc = createBoardDocument([], []), previews: unknown[] = [], cursors: unknown[] = [], status: string[] = [];
+  let busy = false, opens = 0;
+  const audio = new BoardAudio(() => {}, () => assert.fail());
+  const api = { base: "https://example.test", boardLiveTicket: async () => ({ ticket: "ticket", iceServers: [] }) } as unknown as ApiClient;
+  const board = { id: "board", document: doc, revision: 1, role: "editor" } as SavedBoard;
+  const client = new SavedBoardLive(api, board, "guest", { audio, capture: () => doc, render() {}, busy: () => busy, realtime: (value) => previews.push(value), cursor: (value) => cursors.push(value), channelOpen: () => opens++, status: (value) => status.push(value) });
+  t.after(() => client.dispose());
+  await client.connect(); const socket = Socket.all.at(-1)!;
+  socket.receive({ type: "joined", userId: "guest", host: false, role: "editor", epoch: "e", document: doc, revision: 1, seq: 0, receipts: [] });
+  socket.receive({ type: "ready", peer: { userId: "host", role: "owner" } });
+  const peer = Peer.all.at(-1)!, data = new Channel("saved-board"), realtime = new Channel("board-realtime");
+  peer.receiveChannel(data); peer.receiveChannel(realtime); data.open();
+  socket.receive({ type: "snapshot", document: doc, revision: 1, seq: 0, receipts: [] });
+  assert.equal(opens, 1); assert.equal(client.editable(), true);
+  busy = true;
+  realtime.receive({ type: "field-preview", field: { value: "12" } });
+  realtime.receive({ type: "cursor", point: { x: 12, y: 8 } });
+  const tx = new Channel(); const send = boardDataChannel(tx as unknown as RTCDataChannel, () => {}, () => assert.fail());
+  send({ type: "presence", name: "Павел", role: "teacher" });
+  for (const raw of tx.frames) data.onmessage?.({ data: raw });
+  assert.equal(previews.length, 2); assert.deepEqual(cursors.at(-1), { x: 12, y: 8 }); assert.equal(client.recovery, null);
+  assert.equal(client.sendMessage({ type: "ink-preview", points: [1, 2, .5] }), true);
+  assert.equal(JSON.parse(realtime.frames.at(-1)!).type, "ink-preview");
+  peer.change("disconnected"); t.mock.timers.tick(7000); peer.change("connected"); t.mock.timers.tick(2000);
+  assert.equal(client.active, true); assert.equal(client.editable(), true);
+  peer.change("disconnected"); t.mock.timers.tick(8000); assert.equal(client.active, false);
+  assert.match(status.at(-1)!, /прервана/);
+});
+
+test("microphone: one stream feeds audio and meter; stop and setup failure release device", async (t) => {
+  environment(t);
+  const { startMicMeter } = await import("./speaker-detector.ts");
+  const descriptor = Object.getOwnPropertyDescriptor(globalThis, "navigator");
+  let stopped = 0, closed = 0;
+  const stream = { getTracks: () => [{ stop: () => stopped++ }] } as unknown as MediaStream;
+  Object.defineProperty(globalThis, "navigator", { configurable: true, value: { mediaDevices: { getUserMedia: async () => stream } } });
+  t.after(() => { if (descriptor) Object.defineProperty(globalThis, "navigator", descriptor); else Reflect.deleteProperty(globalThis, "navigator"); });
+  class Context {
+    async resume() {}
+    createAnalyser() { return { fftSize: 512, getByteTimeDomainData: (array: Uint8Array) => array.fill(128) }; }
+    createMediaStreamSource(value: MediaStream) { assert.equal(value, stream); return { connect() {} }; }
+    async close() { closed++; }
+  }
+  Object.assign(window, { AudioContext: Context, setInterval, clearInterval });
+  const meter = await startMicMeter(() => {});
+  assert.equal(meter.stream, stream); meter.stop();
+  assert.equal(stopped, 1); assert.equal(closed, 1);
+  class FailingContext extends Context { createAnalyser(): never { throw new Error("AudioContext failed"); } }
+  Object.assign(window, { AudioContext: FailingContext });
+  await assert.rejects(startMicMeter(() => {}), /AudioContext failed/);
+  assert.equal(stopped, 2); assert.equal(closed, 2);
+});

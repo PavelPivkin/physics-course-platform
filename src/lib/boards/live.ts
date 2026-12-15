@@ -5,12 +5,21 @@ import { BoardReplica, type Proposal, type Receipt, type Snapshot } from "./repl
 import { boardDataChannel } from "./data-channel.ts";
 import { diffBoard } from "./operations.ts";
 
+import { RealtimeChannel } from "../../scripts/physics/realtime-channel.ts";
+import type { BoardAudio } from "../../scripts/physics/rtc-audio.ts";
+
 type LiveMessage = Snapshot & Receipt & {
   type: string; epoch: string; host: boolean; role: string; userId: string; message: string;
   peer: { userId: string; role: string };
   data: { description?: RTCSessionDescriptionInit; candidate?: RTCIceCandidateInit };
 };
 type Hooks = {
+  audio?: BoardAudio;
+  realtime?: (message: Record<string, unknown>) => void;
+  channelOpen?: () => void;
+  peerLeft?: () => void;
+  session?: (active: boolean) => void;
+  connecting?: (active: boolean) => void;
   capture: () => BoardDocument;
   cursor?: (point: { x: number; y: number } | null, drawing: boolean, strokeStart: boolean) => void;
   render: (document: BoardDocument) => void;
@@ -20,6 +29,10 @@ type Hooks = {
 
 /** Два участника; первый редактор координирует P2P и долговечные подтверждения API. */
 export class SavedBoardLive {
+  private realtime: RealtimeChannel;
+  private connectTimer: ReturnType<typeof setTimeout> | null = null;
+  private slowTimer: ReturnType<typeof setTimeout> | null = null;
+  private disconnectTimer: ReturnType<typeof setTimeout> | null = null;
   private replica: BoardReplica;
   private ws: WebSocket | null = null;
   private pc: RTCPeerConnection | null = null;
@@ -49,6 +62,7 @@ export class SavedBoardLive {
   private hooks: Hooks;
 
   constructor(api: ApiClient, board: SavedBoard, userId: string, hooks: Hooks) {
+    this.realtime = new RealtimeChannel((message) => this.receiveRealtime(message));
     this.api = api; this.board = board; this.hooks = hooks;
     this.userId = userId; this.role = board.role;
     this.replica = new BoardReplica(board.document, board.revision);
@@ -76,16 +90,17 @@ export class SavedBoardLive {
     if (this.replica.recovery || this.failed && !this.ws) { this.hooks.status("Сначала скачайте локальную копию и откройте сохранённую версию."); return; }
     this.connecting = true;
     this.capture();
-    this.disconnect(); this.failed = false; this.inbox = []; this.sent.clear();
+    this.disconnect(); this.connecting = true; this.failed = false; this.inbox = []; this.sent.clear();
     const generation = this.generation;
-    this.hooks.status("Подключаем совместную сессию…");
+    this.hooks.status("Связываемся с сервером…");
+    this.startConnecting();
     try {
       const ticket = await this.api.boardLiveTicket(this.board.id);
       if (this.generation !== generation) return;
       this.ice = ticket.iceServers;
       const url = new URL(`${this.api.base}/api/boards/live`); url.protocol = url.protocol === "https:" ? "wss:" : "ws:";
       const ws = new WebSocket(url); this.ws = ws;
-      ws.onopen = () => this.send({ type: "join", ticket: ticket.ticket });
+      ws.onopen = () => { if (this.ws === ws) this.send({ type: "join", ticket: ticket.ticket }); };
       ws.onmessage = (event) => {
         if (this.ws !== ws) return;
         try {
@@ -99,8 +114,8 @@ export class SavedBoardLive {
       };
       ws.onclose = () => { if (this.ws === ws) this.pause("Связь с сервером потеряна. Подтверждённое сохранено; нажмите «Переподключиться»."); };
       ws.onerror = () => { if (this.ws === ws) this.pause("Сервер совместной работы недоступен. Проверьте подключение."); };
-    } catch (error) { this.pause(error instanceof Error ? error.message : "Не удалось подключиться"); }
-    finally { this.connecting = false; }
+    } catch (error) { if (this.generation !== generation) return; this.pause(error instanceof Error ? error.message : "Не удалось подключиться"); }
+    finally { if (this.generation === generation) this.connecting = false; }
   }
 
   queue(document: BoardDocument) {
@@ -116,9 +131,35 @@ export class SavedBoardLive {
     if (this.host) this.send({ type: "commit", authorId: this.userId, ...op });
     else this.peerSend?.({ type: "proposal", ...op });
   }
+  sendMessage(message: Record<string, unknown>) {
+    if (this.channel?.readyState !== "open") return false;
+    if (message.type !== "presence") return this.realtime.send(message);
+    this.peerSend?.(message); return true;
+  }
+  private receiveRealtime(message: Record<string, unknown>) {
+    if (message.type === "cursor") {
+      const point = message.point as { x?: number; y?: number } | null;
+      if (point && Number.isFinite(point.x) && Number.isFinite(point.y) && Math.abs(point.x!) < 1e7 && Math.abs(point.y!) < 1e7) {
+        this.hooks.cursor?.(point as { x: number; y: number }, message.drawing === true, message.strokeStart === true);
+      }
+    } else if (message.type === "presence" || this.peer?.role !== "viewer") this.hooks.realtime?.(message);
+  }
   sendCursor(point: { x: number; y: number }, drawing: boolean, strokeStart: boolean) {
-    if (this.channel?.readyState !== "open" || Date.now() - this.lastCursorAt < 40 && !strokeStart) return;
-    this.lastCursorAt = Date.now(); this.peerSend?.({ type: "cursor", point, drawing, strokeStart });
+    if (Date.now() - this.lastCursorAt < 40 && !strokeStart) return;
+    this.lastCursorAt = Date.now(); this.realtime.send({ type: "cursor", point, drawing, strokeStart });
+  }
+  private clearConnecting() {
+    if (this.connectTimer) clearTimeout(this.connectTimer);
+    if (this.slowTimer) clearTimeout(this.slowTimer);
+    this.connectTimer = this.slowTimer = null;
+    this.hooks.connecting?.(false);
+  }
+  private startConnecting() {
+    this.clearConnecting(); this.hooks.connecting?.(true);
+    this.slowTimer = setTimeout(() => this.hooks.status(this.pc
+      ? `Соединение занимает больше времени. ${this.ice.some((s) => /turns?:/.test(String(s.urls))) ? "Пробуем доступные сетевые маршруты…" : "Ретранслятор TURN не настроен: некоторые сети не пропускают прямую связь."}`
+      : "Сервер отвечает дольше обычного…"), 8000);
+    this.connectTimer = setTimeout(() => this.pause("Не удалось подключиться за 30 секунд. Проверьте сеть и нажмите «Переподключиться»."), 30000);
   }
   stop() { this.capture(); this.persist(); this.disconnect(); this.hooks.status("Совместная сессия остановлена. Подтверждённые изменения сохранены."); }
   dispose() { this.stop(); clearInterval(this.timer); }
@@ -132,11 +173,16 @@ export class SavedBoardLive {
   }
   private send(value: unknown) { if (this.ws?.readyState === WebSocket.OPEN) this.ws.send(JSON.stringify(value)); }
   private disconnect() {
-    this.generation++;
+    this.generation++; this.connecting = false; this.signalQueue = Promise.resolve();
+    this.clearConnecting(); this.hooks.session?.(false);
     this.joined = false; this.synced = false;
     const ws = this.ws; this.ws = null; ws?.close(); this.closePeer();
   }
   private closePeer() {
+    this.clearConnecting();
+    if (this.disconnectTimer) clearTimeout(this.disconnectTimer);
+    this.disconnectTimer = null;
+    this.realtime.close(); this.hooks.audio?.detach(); this.hooks.peerLeft?.();
     this.peerSend = null; this.peer = null; this.candidates = [];
     const pc = this.pc; this.pc = null; this.channel = null; pc?.close();
     this.hooks.cursor?.(null, false, false);
@@ -178,6 +224,7 @@ export class SavedBoardLive {
   private handle(value: LiveMessage) {
     if (value.type === "joined") {
       if (value.userId !== this.userId) { this.pause("Аккаунт изменился. Обновите страницу."); return; }
+      this.clearConnecting(); this.hooks.session?.(true);
       this.ownsDraft = true;
       if (this.replica.pending.length && this.epoch !== value.epoch) { this.conflict("Предыдущая сессия завершена; её неподтверждённые правки нельзя применить автоматически."); return; }
       if (this.epoch !== value.epoch) this.replica.seq = 0;
@@ -187,18 +234,31 @@ export class SavedBoardLive {
     if (!this.joined) return;
     if (value.type === "ready") {
       this.closePeer(); this.peer = value.peer;
+      this.startConnecting(); this.hooks.status("Устанавливаем защищённое соединение…");
       const pc = new RTCPeerConnection({ iceServers: this.ice }); this.pc = pc;
+      this.hooks.audio?.attach(pc, this.host);
       pc.onicecandidate = (event) => { if (event.candidate && this.pc === pc) this.send({ type: "signal", data: { candidate: event.candidate.toJSON() } }); };
-      pc.onconnectionstatechange = () => { if (this.pc === pc && ["failed", "disconnected"].includes(pc.connectionState)) this.peerLost(); };
-      pc.ondatachannel = (event) => { if (this.pc === pc) this.attach(event.channel); };
+      pc.onconnectionstatechange = () => {
+        if (this.pc !== pc) return;
+        if (pc.connectionState === "failed") this.peerLost();
+        else if (pc.connectionState === "disconnected" && !this.disconnectTimer) {
+          this.hooks.status("Восстанавливаем связь…");
+          this.disconnectTimer = setTimeout(() => { this.disconnectTimer = null; if (this.pc === pc && pc.connectionState === "disconnected") this.peerLost(); }, 8000);
+        } else if (pc.connectionState === "connected") {
+          if (this.disconnectTimer) clearTimeout(this.disconnectTimer);
+          this.disconnectTimer = null; this.status();
+        }
+      };
+      pc.ondatachannel = (event) => { if (this.pc === pc) { if (event.channel.label === "board-realtime") this.realtime.attach(event.channel); else this.attach(event.channel); } };
       if (this.host) {
+        this.realtime.attach(pc.createDataChannel("board-realtime", { ordered: true }));
         this.attach(pc.createDataChannel("saved-board", { ordered: true }));
         this.signalQueue = this.signalQueue.then(async () => {
           if (this.pc !== pc) return;
           await pc.setLocalDescription(await pc.createOffer());
           if (this.pc !== pc) return;
           this.send({ type: "signal", data: { description: pc.localDescription } });
-        }).catch(() => this.pause("Не удалось начать P2P-соединение"));
+        }).catch(() => { if (this.pc === pc) this.pause("Не удалось начать P2P-соединение"); });
       }
     } else if (value.type === "peer-left") { this.closePeer(); this.status(); }
     else if (value.type === "snapshot") this.applySnapshot(value);
@@ -223,6 +283,7 @@ export class SavedBoardLive {
     this.peerSend = boardDataChannel(channel, (raw) => {
       if (this.channel !== channel || !this.joined || !raw || typeof raw !== "object") return;
       const message = raw as LiveMessage;
+      if (message.type === "presence") { this.hooks.realtime?.(raw as Record<string, unknown>); return; }
       if (message.type === "cursor") {
         const cursor = raw as { point?: { x: number; y: number }; drawing?: boolean; strokeStart?: boolean };
         if (cursor.point && Number.isFinite(cursor.point.x) && Number.isFinite(cursor.point.y) && Math.abs(cursor.point.x) < 1e7 && Math.abs(cursor.point.y) < 1e7) this.hooks.cursor?.(cursor.point, cursor.drawing === true, cursor.strokeStart === true);
@@ -234,7 +295,7 @@ export class SavedBoardLive {
         this.inbox.push(message); this.drain();
       }
     }, () => this.pause("Ошибка P2P-канала. Скачайте копию и переподключитесь."));
-    channel.onopen = () => { if (this.channel === channel) { this.synced = false; this.send({ type: "sync" }); } };
+    channel.onopen = () => { if (this.channel === channel) { this.clearConnecting(); this.hooks.channelOpen?.(); this.synced = false; this.send({ type: "sync" }); } };
     channel.onclose = () => { if (this.channel === channel) this.peerLost(); };
     channel.onerror = () => { if (this.channel === channel) this.pause("Ошибка P2P-канала"); };
   }
@@ -244,6 +305,8 @@ export class SavedBoardLive {
     const pc = this.pc;
     if (data.description) {
       await pc.setRemoteDescription(data.description);
+      if (this.pc !== pc) return;
+      await this.hooks.audio?.sync();
       if (this.pc !== pc) return;
       for (const candidate of this.candidates.splice(0)) await pc.addIceCandidate(candidate);
       if (data.description.type === "offer" && !this.host) {

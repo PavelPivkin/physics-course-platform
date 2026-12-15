@@ -1,7 +1,6 @@
 /**
  * Определение «говорит ли участник» по уровню звука с микрофона.
- * Звук не записывается и никуда не передаётся: из потока берётся только громкость, чтобы подсветить аватар.
- * Голосовая связь идёт отдельно (звонок MAX/Telegram, позже — LiveKit).
+ * Один поток используется для подсветки аватара и голосовой связи WebRTC; записи нет.
  */
 
 export interface SpeakingDetectorOptions {
@@ -50,6 +49,7 @@ export function rmsLevel(samples: ArrayLike<number>): number {
 }
 
 export interface MicMeter {
+  stream: MediaStream;
   stop(): void;
 }
 
@@ -58,22 +58,31 @@ export interface MicMeter {
  * Бросает ошибку, если доступ не дан или микрофон недоступен.
  */
 export async function startMicMeter(onLevel: (level: number) => void): Promise<MicMeter> {
-  const stream = await navigator.mediaDevices.getUserMedia({ audio: { echoCancellation: true, noiseSuppression: true }, video: false });
-  const AudioContextClass = window.AudioContext ?? (window as unknown as { webkitAudioContext: typeof AudioContext }).webkitAudioContext;
-  const context = new AudioContextClass();
-  const analyser = context.createAnalyser();
-  analyser.fftSize = 512;
-  context.createMediaStreamSource(stream).connect(analyser);
-  const samples = new Uint8Array(analyser.fftSize);
-  const timer = window.setInterval(() => {
-    analyser.getByteTimeDomainData(samples);
-    onLevel(rmsLevel(samples));
-  }, 50);
-  return {
-    stop() {
-      window.clearInterval(timer);
-      stream.getTracks().forEach((track) => track.stop());
-      void context.close();
-    },
-  };
+  const stream = await navigator.mediaDevices.getUserMedia({ audio: { echoCancellation: true, noiseSuppression: true, autoGainControl: true, channelCount: 1 }, video: false });
+  let context: AudioContext | null = null;
+  try {
+    const AudioContextClass = window.AudioContext ?? (window as unknown as { webkitAudioContext: typeof AudioContext }).webkitAudioContext;
+    context = new AudioContextClass();
+    await context.resume();
+    const analyser = context.createAnalyser();
+    analyser.fftSize = 512;
+    context.createMediaStreamSource(stream).connect(analyser);
+    const samples = new Uint8Array(analyser.fftSize);
+    const timer = window.setInterval(() => {
+      analyser.getByteTimeDomainData(samples);
+      onLevel(rmsLevel(samples));
+    }, 50);
+    return {
+      stream,
+      stop() {
+        window.clearInterval(timer);
+        stream.getTracks().forEach((track) => track.stop());
+        void context?.close();
+      },
+    };
+  } catch (error) {
+    stream.getTracks().forEach((track) => track.stop());
+    void context?.close();
+    throw error;
+  }
 }

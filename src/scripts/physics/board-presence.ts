@@ -4,6 +4,7 @@
  */
 
 export interface PresenceProfile {
+  role?: "teacher" | "student" | "participant";
   name: string;
   avatar: Record<string, string>;
 }
@@ -81,6 +82,7 @@ export class BoardPresence {
     if (message.type !== "presence") return false;
     this.remote = {
       id: "remote",
+      role: message.role === "teacher" || message.role === "student" ? message.role : "participant",
       name: sanitizePresenceName(message.name),
       avatar: sanitizePresenceAvatar(message.avatar),
       speaking: message.speaking === true,
@@ -94,16 +96,20 @@ export class BoardPresence {
   participants(): PresenceParticipant[] {
     if (!this.sessionActive) return [];
     const profile = this.options.profile();
-    const local: PresenceParticipant = { id: "local", name: profile.name, avatar: profile.avatar, speaking: this.localSpeaking };
+    const local: PresenceParticipant = { id: "local", role: profile.role, name: profile.name, avatar: profile.avatar, speaking: this.localSpeaking };
     return this.remote ? [local, this.remote] : [local];
   }
 
   private sendPresence() {
     const profile = this.options.profile();
-    this.options.send({ type: "presence", hello: this.remote === null, name: profile.name, avatar: profile.avatar, speaking: this.localSpeaking });
+    this.options.send({ type: "presence", hello: this.remote === null, role: profile.role, name: profile.name, avatar: profile.avatar, speaking: this.localSpeaking });
   }
 
   private publish() {
     this.options.emit(this.participants());
   }
+}
+
+export function participantLabel(profile?: PresenceProfile) {
+  return profile?.role === "teacher" ? "Учитель" : profile?.role === "student" ? "Ученик" : profile?.name || "Участник";
 }

@@ -1,8 +1,12 @@
-import type { BoardObject, Point } from "./model";
+import type { BoardObject, Point } from "./model.ts";
+import { RealtimeChannel } from "./realtime-channel.ts";
+import type { BoardAudio } from "./rtc-audio.ts";
 
 export type ConnectionState = "offline" | "waiting" | "online" | "error";
 
 type CollaborationOptions = {
+  audio?: BoardAudio;
+  onRealtime?: (message: Record<string, unknown>) => void;
   schemaVersion: number;
   getState: () => BoardObject[];
   onState: (objects: unknown) => void;
@@ -34,8 +38,46 @@ export class CollaborationController {
   private channel: RTCDataChannel | null = null;
   private peerRole: "host" | "guest" | "" = "";
   private lastCursorSent = 0;
+  private candidates: RTCIceCandidateInit[] = [];
+  private signalQueue = Promise.resolve();
+  private realtime = new RealtimeChannel((message) => {
+    if (message.type === "cursor") this.receiveCursor(message);
+    else this.options.onRealtime?.(message);
+  });
+  private connectionTimer: ReturnType<typeof setTimeout> | null = null;
+  private slowTimer: ReturnType<typeof setTimeout> | null = null;
+  private lostTimer: ReturnType<typeof setTimeout> | null = null;
 
-  constructor(private readonly options: CollaborationOptions) {}
+  private clearTimers() {
+    if (this.connectionTimer) clearTimeout(this.connectionTimer);
+    if (this.slowTimer) clearTimeout(this.slowTimer);
+    if (this.lostTimer) clearTimeout(this.lostTimer);
+    this.connectionTimer = this.slowTimer = this.lostTimer = null;
+  }
+  private startTimer() {
+    this.clearTimers();
+    this.slowTimer = setTimeout(() => this.options.onConnectionStatus("waiting", "Соединение занимает больше времени…"), 8000);
+    this.connectionTimer = setTimeout(() => {
+      this.disconnect();
+      this.options.onConnectionStatus("error", "Не удалось подключиться");
+      this.options.onDialogStatus("Нет связи за 30 секунд. Проверьте сеть и подключитесь снова. Для закрытых сетей используйте сохранённую доску с настроенным TURN.", true);
+    }, 30000);
+  }
+  private closePeer() {
+    this.clearTimers();
+    const channel = this.channel, peer = this.peer;
+    this.channel = null; this.peer = null; this.candidates = [];
+    this.realtime.close(); channel?.close(); peer?.close();
+    this.options.audio?.detach(); this.options.onCursor(null, false, false); this.options.onPeerLeft?.();
+  }
+  private receiveCursor(message: Record<string, unknown>) {
+    if (Number.isFinite(message.x) && Number.isFinite(message.y) && Math.abs(Number(message.x)) < 1e7 && Math.abs(Number(message.y)) < 1e7) {
+      this.options.onCursor({ x: Number(message.x), y: Number(message.y) }, message.drawing === true, message.strokeStart === true);
+    }
+  }
+
+  private readonly options: CollaborationOptions;
+  constructor(options: CollaborationOptions) { this.options = options; }
 
   active() {
     const state = this.socket?.readyState;
@@ -49,25 +91,41 @@ export class CollaborationController {
     }
 
     this.disconnect();
-    this.options.onConnectionStatus("waiting", "Подключение");
+    this.options.onConnectionStatus("waiting", "Связываемся с сервером…");
+    this.startTimer();
     this.options.onDialogStatus(creating ? "Создаём ссылку…" : "Подключаемся…");
 
     try {
       this.socket = new WebSocket(signalUrl);
     } catch {
+      this.disconnect();
       this.options.onDialogStatus("Не удалось связаться с сервером знакомства. Проверьте сеть и попробуйте ещё раз.", true);
       this.options.onConnectionStatus("error", "Ошибка");
       return false;
     }
 
+    const socket = this.socket;
+    socket.addEventListener("close", () => {
+      if (this.socket !== socket) return;
+      this.disconnect(); this.options.onConnectionStatus("error", "Сервер отключился · подключитесь снова");
+    });
     this.socket.addEventListener("open", () => {
+      if (this.socket !== socket) return;
       this.socket?.send(JSON.stringify({ type: "join", room }));
       this.options.onDialogStatus(creating ? "Ждём ученика" : "Подключаемся…");
       if (creating) this.options.onShareLink(room);
     });
 
-    this.socket.addEventListener("message", (event) => void this.handleSignalMessage(event));
+    this.socket.addEventListener("message", (event) => {
+      this.signalQueue = this.signalQueue.then(() => { if (this.socket === socket) return this.handleSignalMessage(event); }).catch(() => {
+        if (this.socket !== socket) return;
+        this.disconnect(); this.options.onConnectionStatus("error", "Не удалось установить связь");
+        this.options.onDialogStatus("Ошибка подключения. Проверьте сеть и подключитесь снова.", true);
+      });
+    });
     this.socket.addEventListener("error", () => {
+      if (this.socket !== socket) return;
+      this.disconnect();
       this.options.onDialogStatus("Не удалось связаться с сервером знакомства. Проверьте сеть и попробуйте ещё раз.", true);
       this.options.onConnectionStatus("error", "Нет сервера");
     });
@@ -93,19 +151,16 @@ export class CollaborationController {
   sendCursor(point: Point, drawing = false, strokeStart = false) {
     if (this.channel?.readyState !== "open") return;
     const now = performance.now();
-    if (!strokeStart && drawing && now - this.lastCursorSent < 45) return;
+    if (!strokeStart && now - this.lastCursorSent < 40) return;
     this.lastCursorSent = now;
-    this.channel.send(JSON.stringify({ type: "cursor", x: point.x, y: point.y, drawing, strokeStart }));
+    this.realtime.send({ type: "cursor", x: point.x, y: point.y, drawing, strokeStart });
   }
 
+  sendRealtime(message: Record<string, unknown>) { return this.realtime.send(message); }
   disconnect() {
-    this.channel?.close();
-    this.peer?.close();
-    this.socket?.close();
-    this.channel = null;
-    this.peer = null;
-    this.socket = null;
-    this.peerRole = "";
+    this.signalQueue = Promise.resolve();
+    const socket = this.socket; this.socket = null;
+    this.closePeer(); socket?.close(); this.peerRole = "";
   }
 
   private async handleSignalMessage(event: MessageEvent) {
@@ -117,17 +172,20 @@ export class CollaborationController {
       return;
     }
     if (message.type === "joined") {
+      this.clearTimers();
       this.peerRole = message.role === "host" ? "host" : "guest";
-      this.options.onConnectionStatus("waiting", this.peerRole === "host" ? "Ждём ученика" : "Подключаемся");
+      this.options.onConnectionStatus("waiting", this.peerRole === "host" ? "Ждём участника" : "Подключаемся");
     }
-    if (message.type === "ready") await this.preparePeer(message.role === "host");
+    if (message.type === "ready") await this.preparePeer(this.peerRole === "host");
     if (message.type === "signal") await this.acceptSignal(message.data || {});
     if (message.type === "peer-left") {
-      this.options.onConnectionStatus("waiting", "Ученик вышел");
-      this.options.onCursor(null, false, false);
-      this.options.onPeerLeft?.();
+      // Оставшийся участник становится координатором следующего подключения.
+      this.peerRole = "host";
+      this.closePeer();
+      this.options.onConnectionStatus("waiting", "Участник вышел · ждём подключения");
     }
     if (message.type === "error") {
+      this.disconnect();
       this.options.onDialogStatus(typeof message.message === "string" ? message.message : "Ошибка signaling-сервера", true);
       this.options.onConnectionStatus("error", "Ошибка");
     }
@@ -135,56 +193,83 @@ export class CollaborationController {
 
   private async preparePeer(isHost: boolean) {
     if (this.peer) return;
+    this.startTimer();
+    this.options.onConnectionStatus("waiting", "Устанавливаем защищённое соединение…");
     this.peer = new RTCPeerConnection({ iceServers: [{ urls: "stun:stun.l.google.com:19302" }] });
+    const peer = this.peer;
+    this.options.audio?.attach(peer, isHost);
     this.peer.addEventListener("icecandidate", (event) => {
-      if (event.candidate) this.sendSignal({ candidate: event.candidate });
+      if (this.peer === peer && event.candidate) this.sendSignal({ candidate: event.candidate });
     });
     this.peer.addEventListener("connectionstatechange", () => {
-      if (this.peer?.connectionState === "connected") {
-        this.options.onConnectionStatus("online", "Ученик на доске");
-        this.options.onDialogStatus("Ученик на доске");
-        this.options.onConnected();
-      } else if (["failed", "disconnected", "closed"].includes(this.peer?.connectionState || "")) {
-        this.options.onConnectionStatus("error", "Связь потеряна");
+      if (this.peer !== peer) return;
+      if (peer.connectionState === "connected") {
+        if (this.lostTimer) clearTimeout(this.lostTimer);
+        this.lostTimer = null;
+        if (this.channel?.readyState === "open") this.options.onConnectionStatus("online", "Участник на доске");
+      } else if (peer.connectionState === "failed") {
+        this.closePeer(); this.options.onConnectionStatus("error", "Связь потеряна · подключитесь снова");
+      } else if (peer.connectionState === "disconnected" && !this.lostTimer) {
+        this.options.onConnectionStatus("waiting", "Восстанавливаем связь…");
+        this.lostTimer = setTimeout(() => {
+          if (this.peer !== peer || peer.connectionState !== "disconnected") return;
+          this.closePeer(); this.options.onConnectionStatus("error", "Связь потеряна · подключитесь снова");
+        }, 8000);
       }
     });
-    this.peer.addEventListener("datachannel", (event) => this.setupDataChannel(event.channel));
+    this.peer.addEventListener("datachannel", (event) => {
+      if (this.peer !== peer) return;
+      if (event.channel.label === "board-realtime") this.realtime.attach(event.channel);
+      else this.setupDataChannel(event.channel);
+    });
 
     if (isHost) {
+      this.realtime.attach(peer.createDataChannel("board-realtime", { ordered: true }));
       this.setupDataChannel(this.peer.createDataChannel("physics-board", { ordered: true }));
-      const offer = await this.peer.createOffer();
-      await this.peer.setLocalDescription(offer);
-      this.sendSignal({ description: this.peer.localDescription });
+      const offer = await peer.createOffer();
+      if (this.peer !== peer) return;
+      await peer.setLocalDescription(offer);
+      if (this.peer === peer) this.sendSignal({ description: peer.localDescription });
     }
   }
 
   private async acceptSignal(data: SignalData) {
     if (!this.peer) await this.preparePeer(false);
     if (!this.peer) return;
+    const peer = this.peer;
     if (data.description) {
-      await this.peer.setRemoteDescription(data.description);
+      await peer.setRemoteDescription(data.description);
+      if (this.peer !== peer) return;
+      await this.options.audio?.sync();
+      for (const candidate of this.candidates.splice(0)) await peer.addIceCandidate(candidate);
       if (data.description.type === "offer") {
-        const answer = await this.peer.createAnswer();
-        await this.peer.setLocalDescription(answer);
-        this.sendSignal({ description: this.peer.localDescription });
+        await peer.setLocalDescription(await peer.createAnswer());
+        if (this.peer === peer) this.sendSignal({ description: peer.localDescription });
       }
     }
     if (data.candidate) {
-      try { await this.peer.addIceCandidate(data.candidate); } catch {}
+      if (peer.remoteDescription) await peer.addIceCandidate(data.candidate);
+      else if (this.candidates.length < 100) this.candidates.push(data.candidate);
     }
   }
 
   private setupDataChannel(channel: RTCDataChannel) {
     this.channel = channel;
     channel.addEventListener("open", () => {
-      this.options.onConnectionStatus("online", "Ученик на доске");
+      if (this.channel !== channel) return;
+      this.clearTimers();
+      this.options.onConnectionStatus("online", "Участник на доске");
+      this.options.onDialogStatus("Участник на доске");
+      this.options.onConnected();
       this.options.onChannelOpen?.();
       if (this.peerRole === "host") {
         this.sendState();
         this.options.onHostChannelOpen?.();
       }
     });
+    channel.addEventListener("close", () => { if (this.channel === channel) { this.closePeer(); this.options.onConnectionStatus("error", "Канал закрыт · подключитесь снова"); } });
     channel.addEventListener("message", (event) => {
+      if (this.channel !== channel) return;
       let message: Record<string, any>;
       try { message = JSON.parse(String(event.data)); } catch { return; }
       if (message.type === "state") {

@@ -238,7 +238,7 @@ const homeUrl = import.meta.env.BASE_URL.replace(/\/?$/, "/");
     <section class="board-workspace" aria-label="Рабочая область физической доски">
       <BankEditPanel client:only="react" />
       <details class="saved-board-bar" data-saved-board-bar hidden>
-        <summary><span data-saved-board-title>Доска</span> · сохранение и материалы<small data-saved-board-status role="status"></small></summary>
+        <summary><span data-saved-board-title>Доска</span> · сохранение и материалы<span class="loading loading-dots loading-xs" data-live-connecting hidden aria-hidden="true"></span><small data-saved-board-status role="status"></small></summary>
         <nav aria-label="Материалы и сохранение доски">
           <a data-board-access hidden>Доступ</a>
           <button type="button" data-board-together hidden>Работать вдвоём</button>

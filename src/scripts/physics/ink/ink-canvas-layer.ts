@@ -63,6 +63,8 @@ export class InkCanvasLayer {
   private hidden: ReadonlySet<string> = new Set();
   private drag = { dx: 0, dy: 0 };
   private live: number[] | null = null;
+  private remoteLive: InkStroke | null = null;
+  private onLive: ((points: number[] | null, color?: string) => void) | null = null;
   private liveColor: string | undefined;
   private inkColor = "#ffffff";
   private lasso: InkPoint2[] | null = null;
@@ -118,7 +120,9 @@ export class InkCanvasLayer {
   setHidden(ids: ReadonlySet<string>) { this.hidden = ids; this.baseKey = ""; this.invalidate(); }
   setDrag(dx: number, dy: number) { this.drag = { dx, dy }; this.invalidate(); }
   setLiveColor(color: string | undefined) { this.liveColor = color; }
-  setLive(points: number[] | null) { this.live = points; this.invalidate(); }
+  setLiveCallback(callback: (points: number[] | null, color?: string) => void) { this.onLive = callback; }
+  setRemoteLive(points: number[] | null, color?: string) { this.remoteLive = points ? { id: "remote-live", pts: points, color } : null; this.invalidate(); }
+  setLive(points: number[] | null) { this.live = points; this.onLive?.(points, this.liveColor); this.invalidate(); }
   setLasso(points: InkPoint2[] | null) { this.lasso = points; this.invalidate(); }
 
   /** Принудительная перерисовка кэша (смена темы, данные пришли извне). */
@@ -254,6 +258,7 @@ export class InkCanvasLayer {
       context.strokeRect(box.left + this.drag.dx - pad, box.top + this.drag.dy - pad, box.right - box.left + pad * 2, box.bottom - box.top + pad * 2);
       context.restore();
     }
+    if (this.remoteLive) this.drawStroke(context, this.remoteLive);
     if (this.live && this.live.length >= 3) {
       this.drawStroke(context, { id: "live", pts: this.live }, this.liveColor ?? ink);
     }

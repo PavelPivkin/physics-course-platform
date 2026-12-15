@@ -1,7 +1,10 @@
 import { KonvaBoardRenderer } from "./physics/konva-board-renderer";
 import { CollaborationController } from "./physics/collaboration-controller";
 import { buildLiveRoomUrl, resolveBoardSignalUrl } from "./physics/board-signal-url";
-import { BoardPresence } from "./physics/board-presence";
+import { BoardAudio } from "./physics/rtc-audio";
+import { BoardFieldPreview } from "./physics/board-preview";
+import { previewPoints, readPreviewPoints } from "./physics/preview-points";
+import { BoardPresence, participantLabel } from "./physics/board-presence";
 import { getStore } from "../lib/gamification/client";
 import { contextPanelState } from "./physics/context-panel";
 import { BOARD_SETTINGS_KEY, normalizeBoardSettings, physicsEpsilonForLevel, physicsEpsilonLevel, snapVectorEnd } from "./physics/board-settings";
@@ -196,6 +199,7 @@ const snapController = new SnapController();
 let snapGuides: SnapGuide[] = [];
 let toastTimer = 0;
 let remoteCursor: Point | null = null;
+let lastLocalCursor: Point | null = null;
 let sharedPointer: Point | null = null;
 let localPointerTrail: TimedPointerPoint[] = [];
 let remotePointerTrail: TimedPointerPoint[] = [];
@@ -316,19 +320,73 @@ updateJsonActions();
 applyEmbedConfiguration();
 
 // Аватары участников и подсветка говорящего: данные идут по P2P-каналу, рисует их React-оверлей.
+let savedLive: SavedBoardLive | null = null;
+const audio = new BoardAudio(
+  (stream) => window.dispatchEvent(new CustomEvent("physics:remote-audio", { detail: { stream } })),
+  () => window.dispatchEvent(new CustomEvent("physics:audio-error")),
+);
+window.addEventListener("physics:local-audio", (event) => void audio.setStream((event as CustomEvent<{ stream: MediaStream | null }>).detail.stream));
+const fieldPreview = new BoardFieldPreview(boardWorkspace, (message) => sendRealtime(message), (input) => {
+  if (!(input instanceof HTMLInputElement || input instanceof HTMLTextAreaElement)) return null;
+  if (!input.matches("[data-property], [data-object-label], [data-formula-source]")) return null;
+  const object = scene.get(input === formulaSourceInput ? formulaEditingId : selection.primaryId);
+  if (!object) return null;
+  const bounds = scene.entity(object).bounds();
+  const point = { x: (bounds.left + bounds.right) / 2, y: bounds.top };
+  sendCursor(point, false, true);
+  return { objectId: object.id, field: input.dataset.property || "object-edit", row: "", value: input.value.slice(0, 400), point, latex: input === formulaSourceInput,
+    title: input === formulaSourceInput ? "Формула" : input.closest("label")?.querySelector("span")?.textContent?.trim().slice(0, 80) || "Подпись" };
+}, (point) => {
+  const camera = renderer.cameraTransform;
+  return { x: point.x * camera.scale + camera.x, y: point.y * camera.scale + camera.y };
+});
+let remoteInkExpires = 0;
+let localInk: { points: number[]; color?: string } | null = null;
+let inkPreviewAt = 0;
+inkLayer.setLiveCallback((points, color) => {
+  localInk = points ? { points, color } : null;
+  if (points && performance.now() - inkPreviewAt < 40) return;
+  inkPreviewAt = performance.now();
+  sendInkPreview();
+});
+function sendInkPreview() { sendRealtime({ type: "ink-preview", points: localInk ? previewPoints(localInk.points) : null, color: localInk?.color }); }
+const previewTimer = window.setInterval(() => {
+  if (localInk) sendInkPreview();
+  if (lastLocalCursor) sendCursor(lastLocalCursor, activeTool === "pointer" && Boolean(pointerStart));
+  if (remoteInkExpires && Date.now() > remoteInkExpires) { remoteInkExpires = 0; inkLayer.setRemoteLive(null); }
+}, 1000);
+function sendRealtime(message: Record<string, unknown>) { return savedLive ? savedLive.sendMessage(message) : collaboration.sendRealtime(message); }
+function clearRemotePresence() {
+  presence.peerLeft(); fieldPreview.clear(); inkLayer.setRemoteLive(null); remoteCursor = null; remotePointerDrawing = false; remotePointerTrail = []; renderPointer();
+}
+function handleRealtime(message: Record<string, unknown>) {
+  if (presence.handleMessage(message)) { renderPointer(); return; }
+  if (message.type === "field-preview") fieldPreview.receive(message, participantLabel(presence.participants().find((p) => p.id === "remote")));
+  if (message.type === "ink-preview") {
+    if (message.points === null) { inkLayer.setRemoteLive(null); remoteInkExpires = 0; return; }
+    const points = readPreviewPoints(message.points);
+    if (!points) return;
+    remoteInkExpires = Date.now() + 4000;
+    inkLayer.setRemoteLive(points, typeof message.color === "string" && /^#[0-9a-f]{6}$/i.test(message.color) ? message.color : undefined);
+  }
+}
+window.addEventListener("pagehide", () => { clearInterval(previewTimer); fieldPreview.dispose(); collaboration.disconnect(); });
 const presence = new BoardPresence({
-  send: (message) => collaboration.sendMessage(message),
+  send: (message) => savedLive ? savedLive.sendMessage(message) : collaboration.sendMessage(message),
   emit: (participants) => window.dispatchEvent(new CustomEvent("physics:board-participants", { detail: { participants } })),
   profile: () => {
     const state = getStore().getState();
-    return { name: state.profile.displayName, avatar: state.avatar as unknown as Record<string, string> };
+    return { role: state.profile.role === "student" ? "student" : "teacher", name: state.profile.displayName, avatar: state.avatar as unknown as Record<string, string> };
   },
 });
+window.addEventListener("physics:participants-request", () => window.dispatchEvent(new CustomEvent("physics:board-participants", { detail: { participants: presence.participants() } })));
 window.addEventListener("physics:local-speaking", (event) => {
   presence.setLocalSpeaking((event as CustomEvent<{ speaking?: boolean }>).detail?.speaking === true);
 });
 
 const collaboration = new CollaborationController({
+  audio,
+  onRealtime: handleRealtime,
   schemaVersion: SCENE_SCHEMA_VERSION,
   getState: () => objects,
   onState: (incoming) => {
@@ -353,8 +411,8 @@ const collaboration = new CollaborationController({
   onInk: handleInkMessage,
   onHostChannelOpen: sendInkState,
   onChannelOpen: () => presence.channelOpened(),
-  onPresence: (message) => presence.handleMessage(message),
-  onPeerLeft: () => presence.peerLeft(),
+  onPresence: handleRealtime,
+  onPeerLeft: clearRemotePresence,
 });
 
 render();
@@ -468,13 +526,23 @@ document.querySelector("[data-latest-board]")?.addEventListener("click", () => {
   }
 });
 document.querySelector("[data-download-board-copy]")?.addEventListener("click", downloadWorkingCopy);
-let savedLive: SavedBoardLive | null = null;
 const togetherButton = document.querySelector<HTMLButtonElement>("[data-board-together]")!;
 const copyLiveButton = document.querySelector<HTMLButtonElement>("[data-board-live-link]")!;
 const leaveLiveButton = document.querySelector<HTMLButtonElement>("[data-board-leave-live]")!;
 togetherButton.hidden = !workspace?.cloud;
 if (workspace?.liveRequested && workspace.api && workspace.userId && !workspace.recovery) {
   savedLive = new SavedBoardLive(workspace.api, workspace.board, workspace.userId, {
+    audio,
+    realtime: handleRealtime,
+    channelOpen: () => { setConnectionStatus("online", "Участник на доске"); presence.channelOpened(); },
+    peerLeft: () => { clearRemotePresence(); if (savedLive?.active) setConnectionStatus("waiting", "Ждём участника"); },
+    session: (active) => setConnectionStatus(active ? "waiting" : "offline", active ? "Ждём участника" : "Совместная сессия отключена"),
+    connecting: (active) => {
+      if (active && statusPill) { statusPill.dataset.state = "waiting"; statusPill.innerHTML = `<span class="loading loading-dots loading-xs" aria-hidden="true"></span>Подключение`; }
+      savedStatus?.setAttribute("aria-busy", String(active));
+      const spinner = document.querySelector<HTMLElement>("[data-live-connecting]");
+      if (spinner) spinner.hidden = !active;
+    },
     capture: () => createBoardDocument(objects, inkStore.all()),
     cursor: (point, drawing, strokeStart) => {
       remoteCursor = point;
@@ -844,6 +912,15 @@ document.querySelectorAll<HTMLButtonElement>("[data-simulation]").forEach((butto
 
 canvas.addEventListener("pointerdown", handlePointerDown);
 canvas.addEventListener("pointermove", handlePointerMove);
+boardWorkspace.addEventListener("pointermove", (event) => {
+  if (activeTool !== "pointer") sendCursor(toBoardPoint(event));
+}, { capture: true });
+boardWorkspace.addEventListener("focusin", (event) => {
+  const target = event.target as HTMLElement;
+  if (!target.matches("input, textarea, select")) return;
+  const rect = target.getBoundingClientRect();
+  sendCursor(toBoardPoint({ clientX: rect.left + rect.width / 2, clientY: rect.top + rect.height / 2 } as PointerEvent), false, true);
+});
 canvas.addEventListener("pointerup", handlePointerUp);
 canvas.addEventListener("pointercancel", handlePointerUp);
 canvas.addEventListener("pointerleave", () => {
@@ -1405,6 +1482,8 @@ function render() {
     snapGuides,
     localCursor: activeTool === "pointer" ? sharedPointer : null,
     remoteCursor,
+    remoteCursorLabel: participantLabel(presence.participants().find((p) => p.id === "remote")),
+    localCursorLabel: participantLabel(presence.participants().find((p) => p.id === "local")),
     localTrail: visiblePointerTrail(localPointerTrail),
     remoteTrail: visiblePointerTrail(remotePointerTrail),
     simulatingFrameId: simulating ? simulatingFrameId : null,
@@ -1412,6 +1491,7 @@ function render() {
     motionTelemetry: matterEngine?.motionTelemetry() || [],
     showFrameSimulationControls: hasCapability("simulate"),
   });
+  fieldPreview.render();
   renderer.setTool(activeTool);
   updateInspector();
   updateContextPanel();
@@ -1773,7 +1853,14 @@ function snap(value: number) { return Math.round(value / 12) * 12; }
 function vectorForce(start: Point, end: Point) { return Math.round((Math.hypot(end.x - start.x, end.y - start.y) / 32) * forceUnit * 10) / 10; }
 
 function renderPointer() {
-  render();
+  renderer.renderPointers({
+    localCursor: activeTool === "pointer" ? sharedPointer : null,
+    remoteCursor,
+    remoteCursorLabel: participantLabel(presence.participants().find((p) => p.id === "remote")),
+    localCursorLabel: participantLabel(presence.participants().find((p) => p.id === "local")),
+    localTrail: visiblePointerTrail(localPointerTrail),
+    remoteTrail: visiblePointerTrail(remotePointerTrail),
+  });
 }
 
 function appendPointerTrail(target: "local" | "remote", point: Point, strokeId: number) {
@@ -2128,6 +2215,7 @@ function updateZoom() {
   syncFormulaOverlay();
   syncTaskSolutionOverlay();
   syncInkLayer();
+  fieldPreview.render(); renderPointer();
 }
 
 function hasCapability(capability: BoardEmbedCapability) {
@@ -2694,6 +2782,7 @@ function sendBoardState() {
 }
 
 function sendCursor(point: Point, drawing = false, strokeStart = false) {
+  lastLocalCursor = point;
   if (savedLive) { savedLive.sendCursor(point, drawing, strokeStart); return; }
   collaboration.sendCursor(point, drawing, strokeStart);
 }
@@ -2721,7 +2810,8 @@ function setConnectionStatus(state: "offline" | "waiting" | "online" | "error", 
   if (!statusPill) return;
   presence.setSessionActive(state === "waiting" || state === "online");
   statusPill.dataset.state = state;
-  statusPill.innerHTML = `<span></span>${escapeHtml(text)}`;
+  statusPill.setAttribute("role", "status");
+  statusPill.innerHTML = state === "waiting" ? `<span class="loading loading-dots loading-xs" aria-hidden="true"></span>${escapeHtml(text)}` : `<span></span>${escapeHtml(text)}`;
 }
 
 function setDialogStatus(text: string, isError = false) {
