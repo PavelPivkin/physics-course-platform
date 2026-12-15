@@ -1,5 +1,6 @@
 import { KonvaBoardRenderer } from "./physics/konva-board-renderer";
 import { CollaborationController } from "./physics/collaboration-controller";
+import { buildLiveRoomUrl, resolveBoardSignalUrl } from "./physics/board-signal-url";
 import { BoardPresence } from "./physics/board-presence";
 import { getStore } from "../lib/gamification/client";
 import { contextPanelState } from "./physics/context-panel";
@@ -93,7 +94,6 @@ const toast = document.querySelector<HTMLElement>("[data-board-toast]");
 const zoomOutput = document.querySelector<HTMLOutputElement>("[data-zoom-value]");
 const statusPill = document.querySelector<HTMLElement>("[data-connection-status]");
 const dialog = document.querySelector<HTMLDialogElement>("[data-collaboration-dialog]");
-const signalInput = document.querySelector<HTMLInputElement>("[data-signal-url]");
 const dialogStatus = document.querySelector<HTMLElement>("[data-dialog-status]");
 const shareResult = document.querySelector<HTMLElement>("[data-share-result]");
 const shareInput = document.querySelector<HTMLInputElement>("[data-share-link]");
@@ -297,11 +297,11 @@ const catalogFilter = tasksDialog
   : null;
 
 let roomId = params.get("room") || "";
-
-const savedSignal = params.get("signal");
-if (signalInput) {
-  signalInput.value = savedSignal || (isLocalHost() ? `ws://${window.location.hostname}:8787` : "");
-}
+const signalUrl = resolveBoardSignalUrl({
+  configured: import.meta.env.PUBLIC_SIGNAL_URL as string | undefined,
+  pageSignal: params.get("signal"),
+  hostname: window.location.hostname,
+});
 if (vectorAngleStepInput) vectorAngleStepInput.value = String(boardSettings.vectorAngleStep);
 if (physicsEpsilonInput) physicsEpsilonInput.value = String(physicsEpsilonLevel(boardSettings.physicsEpsilon));
 if (simulationSpeedInput) simulationSpeedInput.value = String(boardSettings.simulationSpeed);
@@ -523,7 +523,7 @@ function downloadWorkingCopy() {
   window.setTimeout(() => URL.revokeObjectURL(url), 1000);
 }
 
-if (roomId && signalInput?.value) {
+if (roomId) {
   window.setTimeout(() => connectToRoom(roomId), 350);
 }
 
@@ -946,20 +946,12 @@ document.addEventListener("keyup", (event) => {
   if (event.code === "Space") spacePressed = false;
 });
 
-document.querySelector("[data-open-collaboration]")?.addEventListener("click", () => dialog?.showModal());
-document.querySelector("[data-create-room]")?.addEventListener("click", () => {
-  roomId = createRoomId();
-  connectToRoom(roomId, true);
+document.querySelector("[data-open-collaboration]")?.addEventListener("click", () => {
+  void shareLiveRoom();
 });
-document.querySelector("[data-connect-room]")?.addEventListener("click", () => {
-  roomId = roomId || params.get("room") || "";
-  if (!roomId) {
-    setDialogStatus("В ссылке нет идентификатора комнаты. Попросите преподавателя прислать приглашение.", true);
-    return;
-  }
-  connectToRoom(roomId);
+document.querySelector("[data-copy-link]")?.addEventListener("click", () => {
+  void copyShareLink();
 });
-document.querySelector("[data-copy-link]")?.addEventListener("click", copyShareLink);
 
 function handlePointerDown(event: PointerEvent) {
   snapGuides = [];
@@ -2673,9 +2665,27 @@ function isFrameAnchor(value: unknown): value is FrameAnchor {
   return typeof value === "string" && ["top-left", "top", "top-right", "left-top", "left", "left-bottom", "right-top", "right", "right-bottom", "bottom-left", "bottom", "bottom-right"].includes(value);
 }
 
+async function shareLiveRoom() {
+  dialog?.showModal();
+  if (!hasCapability("collaboration")) return;
+  if (!signalUrl) {
+    if (shareResult) shareResult.hidden = true;
+    setDialogStatus("Совместная доска сейчас недоступна.", true);
+    return;
+  }
+  if (!roomId) roomId = createRoomId();
+  exposeShareLink(roomId);
+  if (!collaboration.active()) connectToRoom(roomId, true);
+  await copyShareLink();
+}
+
 function connectToRoom(room: string, creating = false) {
   if (!hasCapability("collaboration")) return;
-  const signalUrl = signalInput?.value.trim() || "";
+  if (!signalUrl) {
+    setDialogStatus("Совместная доска сейчас недоступна.", true);
+    dialog?.showModal();
+    return;
+  }
   if (!collaboration.connect(room, signalUrl, creating)) dialog?.showModal();
 }
 
@@ -2688,15 +2698,11 @@ function sendCursor(point: Point, drawing = false, strokeStart = false) {
   collaboration.sendCursor(point, drawing, strokeStart);
 }
 
-function exposeShareLink(room: string, signalUrl: string) {
-  const url = new URL(window.location.href);
-  url.search = "";
-  url.hash = "";
-  url.searchParams.set("room", room);
-  url.searchParams.set("signal", signalUrl);
-  if (shareInput) shareInput.value = url.toString();
+function exposeShareLink(room: string) {
+  const href = buildLiveRoomUrl(window.location.href, room);
+  if (shareInput) shareInput.value = href;
   if (shareResult) shareResult.hidden = false;
-  window.history.replaceState({}, "", url);
+  window.history.replaceState({}, "", href);
 }
 
 async function copyShareLink() {
@@ -2738,10 +2744,6 @@ function createId() {
 
 function createRoomId() {
   return (crypto.randomUUID?.() || Math.random().toString(36).slice(2)).replace(/-/g, "").slice(0, 10);
-}
-
-function isLocalHost() {
-  return ["localhost", "127.0.0.1", "0.0.0.0"].includes(window.location.hostname);
 }
 
 function escapeHtml(value: string) {

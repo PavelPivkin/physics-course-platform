@@ -10,7 +10,7 @@ type CollaborationOptions = {
   onConnectionStatus: (state: ConnectionState, text: string) => void;
   onDialogStatus: (text: string, isError?: boolean) => void;
   onConnected: () => void;
-  onShareLink: (room: string, signalUrl: string) => void;
+  onShareLink: (room: string) => void;
   /** Сообщения чернил (`ink-op`, `ink-state`): контроллер лишь передаёт их, формат знает доска. */
   onInk?: (message: Record<string, unknown>) => void;
   /** Канал открылся и мы — хозяин комнаты: можно отправить гостю чернила. */
@@ -37,33 +37,38 @@ export class CollaborationController {
 
   constructor(private readonly options: CollaborationOptions) {}
 
+  active() {
+    const state = this.socket?.readyState;
+    return state === WebSocket.OPEN || state === WebSocket.CONNECTING;
+  }
+
   connect(room: string, signalUrl: string, creating = false) {
     if (!signalUrl || !/^wss?:\/\//i.test(signalUrl)) {
-      this.options.onDialogStatus("Укажите адрес signaling-сервера в формате ws:// или wss://.", true);
+      this.options.onDialogStatus("Совместная доска сейчас недоступна.", true);
       return false;
     }
 
     this.disconnect();
     this.options.onConnectionStatus("waiting", "Подключение");
-    this.options.onDialogStatus("Соединяемся с signaling-сервером…");
+    this.options.onDialogStatus(creating ? "Создаём ссылку…" : "Подключаемся…");
 
     try {
       this.socket = new WebSocket(signalUrl);
     } catch {
-      this.options.onDialogStatus("Не удалось открыть WebSocket. Проверьте адрес сервера.", true);
+      this.options.onDialogStatus("Не удалось связаться с сервером знакомства. Проверьте сеть и попробуйте ещё раз.", true);
       this.options.onConnectionStatus("error", "Ошибка");
       return false;
     }
 
     this.socket.addEventListener("open", () => {
       this.socket?.send(JSON.stringify({ type: "join", room }));
-      this.options.onDialogStatus("Комната создана. Ждём второго участника…");
-      if (creating) this.options.onShareLink(room, signalUrl);
+      this.options.onDialogStatus(creating ? "Ждём ученика" : "Подключаемся…");
+      if (creating) this.options.onShareLink(room);
     });
 
     this.socket.addEventListener("message", (event) => void this.handleSignalMessage(event));
     this.socket.addEventListener("error", () => {
-      this.options.onDialogStatus("Signaling-сервер недоступен. Запустите npm run signal или укажите публичный WSS-адрес.", true);
+      this.options.onDialogStatus("Не удалось связаться с сервером знакомства. Проверьте сеть и попробуйте ещё раз.", true);
       this.options.onConnectionStatus("error", "Нет сервера");
     });
     return true;
@@ -137,7 +142,7 @@ export class CollaborationController {
     this.peer.addEventListener("connectionstatechange", () => {
       if (this.peer?.connectionState === "connected") {
         this.options.onConnectionStatus("online", "Ученик на доске");
-        this.options.onDialogStatus("Соединение установлено. Доска синхронизируется напрямую.");
+        this.options.onDialogStatus("Ученик на доске");
         this.options.onConnected();
       } else if (["failed", "disconnected", "closed"].includes(this.peer?.connectionState || "")) {
         this.options.onConnectionStatus("error", "Связь потеряна");

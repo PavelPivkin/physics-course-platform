@@ -289,17 +289,7 @@ const homeUrl = import.meta.env.BASE_URL.replace(/\/?$/, "/");
 
         <div class="connection-explainer">
           <span class="p2p-mark">P2P</span>
-          <p>После подключения изменения идут напрямую между браузерами. Небольшой сервер нужен только для знакомства участников.</p>
-        </div>
-
-        <label class="dialog-field">
-          <span>Адрес signaling-сервера</span>
-          <input type="url" data-signal-url placeholder="ws://127.0.0.1:8787" autocomplete="off" />
-        </label>
-
-        <div class="dialog-actions">
-          <button class="dialog-primary" type="button" data-create-room>Создать комнату</button>
-          <button class="dialog-secondary" type="button" data-connect-room>Подключиться</button>
+          <p>После подключения правки идут напрямую между браузерами.</p>
         </div>
 
         <div class="share-result" data-share-result hidden>
@@ -307,13 +297,13 @@ const homeUrl = import.meta.env.BASE_URL.replace(/\/?$/, "/");
             <span>Ссылка для ученика</span>
             <div>
               <input type="text" readonly data-share-link />
-              <button type="button" data-copy-link>Копировать</button>
+              <button type="button" data-copy-link>Скопировать</button>
             </div>
           </label>
         </div>
 
         <p class="dialog-status" data-dialog-status>
-          Для локального урока запустите <code>npm run signal</code>. Для соединения через интернет сервер понадобится опубликовать с HTTPS/WSS.
+          Отправьте ссылку ученику — после открытия доска синхронизируется.
         </p>
       </form>
     </dialog>

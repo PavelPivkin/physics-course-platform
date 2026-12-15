@@ -447,6 +447,8 @@ Matter.js смешивает динамическое трение пары че
 
 - состояние доски и курсоры передаются через WebRTC DataChannel;
 - WebSocket-сервер используется только для signaling;
+- кнопка «Поделиться» создаёт временную комнату и копирует `/canvas/?room=…`; адрес signaling берётся из параметра `signal` в уже открытой ссылке, иначе из `PUBLIC_SIGNAL_URL`, иначе на localhost из `ws://<хост>:8787`; пользователь адрес не вводит;
+- гость с `?room=` подключается сам; старый параметр `signal` в ссылке продолжает работать;
 - локальная сессия запускается командами `npm run dev` и `npm run signal`;
 - в dev-режиме Canvas намеренно выполняет полный reload вместо частичного HMR:
   Konva stage, DOM-overlay, физический движок и обработчики событий должны
@@ -734,6 +736,7 @@ Canvas
 | `src/scripts/physics/object-factory.ts` | чистая фабрика объектов палитры и физического фрейма |
 | `src/scripts/physics/snap-controller.ts` | привязка группы к сетке, центрам и краям; расчёт временных направляющих |
 | `src/scripts/physics/collaboration-controller.ts` | WebSocket signaling, WebRTC-канал и синхронизация сцены/курсора |
+| `src/scripts/physics/board-signal-url.ts` | адрес signaling и ссылка временной комнаты `/canvas/?room=…` |
 | `src/scripts/physics/model.ts` | `BoardObject`, сущности, границы, связи и перемещения |
 | `src/scripts/physics/board-settings.ts` | настройки редактора, угловая привязка и уровни физической погрешности |
 | `src/scripts/physics/embed-config.ts` | белый список возможностей и разбор embed-конфигурации |
