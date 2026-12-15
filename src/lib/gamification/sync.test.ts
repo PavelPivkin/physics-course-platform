@@ -1,6 +1,7 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 import type { PlayerState } from "../../types/gamification.ts";
+import type { LoginSession } from "../../types/social.ts";
 import { Account } from "./account.ts";
 import { ApiClientError, createApiClient, SESSION_KEY } from "./api.ts";
 import { OUTBOX_KEY, ServerSync, type OutboxStorage } from "./serverSync.ts";
@@ -228,8 +229,8 @@ function fakeLoginApi() {
       return polls < 2 ? { status: "pending" as const } : { status: "ready" as const, sessionToken: "session-1", isNew: true, expiresAt: "2999-01-01T00:00:00Z" };
     },
     logout: async () => ({ ok: true }),
-    me: async () => ({ id: "u1", displayName: "Аня", role: "student", friendCode: "ABC123", leagueTier: 1, notifyChannel: "telegram", notifyEnabled: true, invite: { telegram: null, max: null, site: null } }),
-    updateMe: async (patch: { notifyEnabled?: boolean }) => ({ id: "u1", displayName: "Аня", role: "student", friendCode: "ABC123", leagueTier: 1, notifyChannel: "telegram", notifyEnabled: patch.notifyEnabled ?? true }),
+    me: async () => ({ id: "u1", displayName: "Аня", role: "student", friendCode: "ABC123", leagueTier: 1, notifyChannel: "max", notifyEnabled: true, invite: { telegram: null, max: null, site: null } }),
+    updateMe: async (patch: { notifyEnabled?: boolean }) => ({ id: "u1", displayName: "Аня", role: "student", friendCode: "ABC123", leagueTier: 1, notifyChannel: "max", notifyEnabled: patch.notifyEnabled ?? true }),
     state: async () => ({ state: state(10) }),
     importGuest: async () => ({ state: state(11), imported: true }),
     sendEvents: async () => ({ state: state(12), results: [] }),
@@ -237,13 +238,42 @@ function fakeLoginApi() {
   return { api, unauthorized };
 }
 
+test("аккаунт: вход сразу ставит creating, отмена отбрасывает поздний ответ сервера", async () => {
+  const { api } = fakeLoginApi();
+  let finish: (session: LoginSession) => void = () => {};
+  api.startLogin = (() => new Promise<LoginSession>((resolve) => {
+    finish = resolve;
+  })) as typeof api.startLogin;
+  const account = new Account({ api: api as never, store: fakeStore().store, storage: new MemoryStorage() });
+  const pending = account.beginLogin();
+  assert.equal(account.getState().login?.state, "creating");
+  account.cancelLogin();
+  assert.equal(account.getState().login, null);
+  finish({ token: "late", expiresAt: "2999-01-01T00:00:00Z", links: { telegram: "https://t.me/bot", max: null } });
+  await pending;
+  assert.equal(account.getState().login, null, "ответ после отмены не открывает сессию входа");
+});
+
+test("аккаунт: ошибка создания ссылки остаётся в окне входа", async () => {
+  const { api } = fakeLoginApi();
+  api.startLogin = async () => {
+    throw new Error("Сервер недоступен");
+  };
+  const account = new Account({ api: api as never, store: fakeStore().store, storage: new MemoryStorage() });
+  await account.beginLogin();
+  assert.equal(account.getState().login?.state, "failed");
+  assert.match(account.getState().login!.message, /недоступен/i);
+});
+
 test("аккаунт: вход через бота — ссылка, ожидание, перенос гостевого прогресса, выход очищает локальные данные", async () => {
   const { api } = fakeLoginApi();
   const fake = fakeStore(state(3));
   const account = new Account({ api: api as never, store: fake.store, storage: new MemoryStorage(), pollMs: 5 });
 
   assert.equal(account.getState().status, "guest");
-  await account.beginLogin();
+  const started = account.beginLogin();
+  assert.equal(account.getState().login?.state, "creating");
+  await started;
   assert.equal(account.getState().login?.state, "waiting");
   assert.match(account.getState().login!.links.telegram!, /login_login-1/);
 
@@ -284,7 +314,7 @@ test("аккаунт: при недоступном сервере сессия 
 test("аккаунт: привязка второго мессенджера, смена канала уведомлений и отвязка", async () => {
   const { api } = fakeLoginApi();
   api.setSession({ token: "s" });
-  let me = { id: "u1", displayName: "Аня", role: "student", friendCode: "ABC123", leagueTier: 1, notifyChannel: "telegram", notifyEnabled: true, linked: { max: false, telegram: true }, bots: { max: true, telegram: true }, invite: { telegram: null, max: null, site: null } };
+  let me = { id: "u1", displayName: "Аня", role: "student", friendCode: "ABC123", leagueTier: 1, notifyChannel: null as "max" | "telegram" | null, notifyEnabled: true, linked: { max: false, telegram: true }, bots: { max: true, telegram: true }, invite: { telegram: null, max: null, site: null } };
   const calls: string[] = [];
   let polls = 0;
   Object.assign(api, {
@@ -293,7 +323,7 @@ test("аккаунт: привязка второго мессенджера, с
     pollLink: async () => {
       polls += 1;
       if (polls < 2) return { status: "pending" };
-      me = { ...me, linked: { max: true, telegram: true } };
+      me = { ...me, linked: { max: true, telegram: true }, notifyChannel: "max" };
       return { status: "linked", channel: "max" };
     },
     updateMe: async (patch: { notifyChannel?: string }) => {
@@ -303,10 +333,10 @@ test("аккаунт: привязка второго мессенджера, с
     },
     unlink: async (channel: string) => {
       calls.push(`unlink:${channel}`);
-      me = { ...me, linked: { ...me.linked, [channel]: false }, notifyChannel: "telegram" };
+      me = { ...me, linked: { ...me.linked, [channel]: false }, notifyChannel: channel === "max" ? null : me.notifyChannel };
       return me;
     },
-    notifyTest: async () => ({ ok: true, channel: "telegram" }),
+    notifyTest: async () => ({ ok: true, channel: "max" }),
   });
   const account = new Account({ api: api as never, store: fakeStore().store, storage: new MemoryStorage(), pollMs: 5 });
   await account.init();
@@ -318,21 +348,21 @@ test("аккаунт: привязка второго мессенджера, с
   for (let i = 0; i < 50 && account.getState().link; i += 1) await new Promise((resolve) => setTimeout(resolve, 10));
   assert.equal(account.getState().link, null);
   assert.deepEqual(account.getState().me?.linked, { max: true, telegram: true });
-  assert.equal(account.getState().me?.notifyChannel, "telegram", "канал уведомлений не меняется сам");
+  assert.equal(account.getState().me?.notifyChannel, "max", "привязка MAX включает напоминания");
 
   await account.setNotifyChannel("max");
   assert.equal(account.getState().me?.notifyChannel, "max");
   await account.unlinkMessenger("max");
   assert.deepEqual(calls, ["updateMe:max", "unlink:max"]);
-  assert.equal(account.getState().me?.notifyChannel, "telegram");
-  assert.match((await account.sendNotifyTest()).message, /Telegram/);
+  assert.equal(account.getState().me?.notifyChannel, null);
+  assert.match((await account.sendNotifyTest()).message, /MAX/);
 });
 
 test("аккаунт: привязка не удалась — причина с сервера показывается пользователю; без настроенного бота ссылки нет", async () => {
   const { api } = fakeLoginApi();
   api.setSession({ token: "s" });
   Object.assign(api, {
-    me: async () => ({ id: "u1", displayName: "Аня", role: "student", friendCode: "A", leagueTier: 1, notifyChannel: "telegram", notifyEnabled: true, linked: { max: false, telegram: true }, bots: { max: true, telegram: true }, invite: { telegram: null, max: null, site: null } }),
+    me: async () => ({ id: "u1", displayName: "Аня", role: "student", friendCode: "A", leagueTier: 1, notifyChannel: null, notifyEnabled: true, linked: { max: false, telegram: true }, bots: { max: true, telegram: true }, invite: { telegram: null, max: null, site: null } }),
     startLink: async () => ({ token: "link-2", expiresAt: "2999-01-01T00:00:00Z", links: { telegram: null, max: "https://max.ru/bot?start=link_link-2" } }),
     pollLink: async () => ({ status: "failed", channel: "max", reason: "Этот аккаунт MAX уже связан с другим профилем" }),
   });

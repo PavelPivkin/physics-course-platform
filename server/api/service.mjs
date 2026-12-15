@@ -130,10 +130,9 @@ export async function getMe(pool, userId) {
 
 export async function updateSettings(pool, userId, { displayName, notifyEnabled, notifyChannel }) {
   if (notifyChannel !== undefined) {
-    assertChannel(notifyChannel);
-    // Уведомления можно слать только в мессенджер, где пользователь уже нажал «Запустить» (то есть привязанный).
-    const changed = await pool.query(`UPDATE users SET notify_channel = $2 WHERE id = $1 AND ${PROVIDER_COLUMN[notifyChannel]} IS NOT NULL`, [userId, notifyChannel]);
-    if (!changed.rowCount) throw new ApiError(409, `Сначала привяжите ${CHANNEL_LABEL[notifyChannel]}`);
+    if (notifyChannel !== "max") throw new ApiError(400, "Напоминания приходят только в MAX");
+    const changed = await pool.query("UPDATE users SET notify_channel = 'max' WHERE id = $1 AND max_user_id IS NOT NULL", [userId]);
+    if (!changed.rowCount) throw new ApiError(409, "Сначала привяжите MAX");
   }
   if (typeof displayName === "string") {
     const clean = displayName.replace(/\s+/g, " ").trim().slice(0, 24);
@@ -158,8 +157,7 @@ async function upsertBotUser(client, channel, providerUserId, name, config) {
   const existing = await client.query(`SELECT id FROM users WHERE ${column} = $1 FOR UPDATE`, [providerUserId]);
   if (existing.rowCount) {
     const id = existing.rows[0].id;
-    // Выбранный пользователем канал уведомлений не трогаем; заполняем его, только если он ещё не выбран.
-    await client.query("UPDATE users SET notify_channel = COALESCE(notify_channel, $2) WHERE id = $1", [id, channel]);
+    if (channel === "max") await client.query("UPDATE users SET notify_channel = 'max' WHERE id = $1", [id]);
     if (cleanName) await client.query("UPDATE users SET display_name = $2 WHERE id = $1 AND display_name = 'Гость'", [id, cleanName]);
     await promoteUserIfCreator(client, id, channel, providerUserId, config);
     return { id, isNew: false };
@@ -169,7 +167,7 @@ async function upsertBotUser(client, channel, providerUserId, name, config) {
     const inserted = await client.query(
       `INSERT INTO users (display_name, ${column}, notify_channel, friend_code)
        VALUES ($1, $2, $3, $4) ON CONFLICT (friend_code) DO NOTHING RETURNING id`,
-      [cleanName || "Гость", providerUserId, channel, code],
+      [cleanName || "Гость", providerUserId, channel === "max" ? "max" : null, code],
     );
     if (inserted.rowCount) {
       await promoteUserIfCreator(client, inserted.rows[0].id, channel, providerUserId, config);
@@ -294,21 +292,26 @@ export async function completeBotLink(pool, parsed, config) {
       if (!absorbed) return fail(`Этот аккаунт ${label} уже связан с другим профилем, где есть прогресс. Войдите на сайте через ${label}, если хотите пользоваться им, или привяжите другой аккаунт.`);
     }
 
-    const updated = await client.query(
-      `UPDATE users SET ${column} = $2, notify_channel = COALESCE(notify_channel, $3) WHERE id = $1 RETURNING notify_channel`,
-      [userId, parsed.providerUserId, parsed.channel],
-    );
+    const updated = parsed.channel === "max"
+      ? await client.query(
+          `UPDATE users SET ${column} = $2, notify_channel = 'max' WHERE id = $1 RETURNING notify_channel`,
+          [userId, parsed.providerUserId],
+        )
+      : await client.query(
+          `UPDATE users SET ${column} = $2 WHERE id = $1 RETURNING notify_channel`,
+          [userId, parsed.providerUserId],
+        );
     await promoteUserIfCreator(client, userId, parsed.channel, parsed.providerUserId, config);
     await client.query("UPDATE bot_link_tokens SET status = 'done', channel = $2 WHERE token_hash = $1", [tokenHash, parsed.channel]);
     return { ok: true, channel: parsed.channel, notifyChannel: updated.rows[0].notify_channel };
   });
 }
 
-/** Отвязывает мессенджер. Последний способ входа убрать нельзя; канал уведомлений переключается на оставшийся. */
+/** Отвязывает мессенджер. Последний способ входа убрать нельзя; отвязка MAX снимает канал напоминаний. */
 export async function unlinkMessenger(pool, userId, channel) {
   assertChannel(channel);
   await withTransaction(pool, async (client) => {
-    const { rows } = await client.query("SELECT max_user_id, telegram_user_id, notify_channel FROM users WHERE id = $1 FOR UPDATE", [userId]);
+    const { rows } = await client.query("SELECT max_user_id, telegram_user_id FROM users WHERE id = $1 FOR UPDATE", [userId]);
     if (!rows.length) throw new ApiError(404, "Пользователь не найден");
     const row = rows[0];
     const other = channel === "max" ? "telegram" : "max";
@@ -316,21 +319,24 @@ export async function unlinkMessenger(pool, userId, channel) {
     if (!row[PROVIDER_COLUMN[other]]) throw new ApiError(409, "Это единственный способ входа: сначала привяжите второй мессенджер");
     await client.query(
       `UPDATE users SET ${PROVIDER_COLUMN[channel]} = NULL,
-              notify_channel = CASE WHEN notify_channel = $2 THEN $3 ELSE notify_channel END
+              notify_channel = CASE WHEN $2 = 'max' THEN NULL ELSE notify_channel END
         WHERE id = $1`,
-      [userId, channel, other],
+      [userId, channel],
     );
   });
   return getMe(pool, userId);
 }
 
-/** Куда сейчас слать уведомления пользователю (или null, если канал не выбран). */
+/** Напоминания уходят только в MAX. Telegram — способ входа, не канал уведомлений. */
+export function notifyTargetOf(row) {
+  if (!row || row.notify_channel !== "max" || !row.max_user_id) return null;
+  return { channel: "max", target: String(row.max_user_id) };
+}
+
+/** Куда сейчас слать уведомления пользователю (или null, если MAX не выбран). */
 export async function getNotifyTarget(pool, userId) {
-  const { rows } = await pool.query("SELECT notify_channel, max_user_id, telegram_user_id FROM users WHERE id = $1", [userId]);
-  const row = rows[0];
-  if (!row?.notify_channel) return null;
-  const target = row.notify_channel === "max" ? row.max_user_id : row.telegram_user_id;
-  return target ? { channel: row.notify_channel, target } : null;
+  const { rows } = await pool.query("SELECT notify_channel, max_user_id FROM users WHERE id = $1", [userId]);
+  return rows[0] ? notifyTargetOf(rows[0]) : null;
 }
 
 export async function findSession(pool, token) {

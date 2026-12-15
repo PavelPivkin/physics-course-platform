@@ -378,7 +378,6 @@
 .shop-row .secondary-button { min-height: 2.8rem; }
 
 .report-link { width: 100%; padding: 0.7rem; border: 1px solid var(--line); border-radius: 0.25rem; background: var(--navy); color: var(--blue-text); font-size: 0.8rem; overflow-wrap: anywhere; word-break: break-all; }
-.dev-panel { border-style: dashed; }
 .mode-switch { display: flex; flex-wrap: wrap; gap: 0.4rem; }
 .mode-switch button { min-height: 2.6rem; padding: 0.4rem 0.9rem; border: 1px solid var(--line); border-radius: 999px; background: transparent; color: var(--muted); cursor: pointer; font-size: 0.85rem; }
 .mode-switch button.is-active { border-color: var(--light-blue); background: var(--deep-blue); color: #fff; }

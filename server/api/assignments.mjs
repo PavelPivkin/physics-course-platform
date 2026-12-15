@@ -12,7 +12,7 @@ import { sendBotMessage } from "./bots.mjs";
 import { withTransaction } from "./db.mjs";
 import { requireGroupMember, requireGroupTeacher } from "./groups.mjs";
 import { claimNotification, releaseNotification } from "./notify-log.mjs";
-import { ApiError } from "./service.mjs";
+import { ApiError, notifyTargetOf } from "./service.mjs";
 
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 const SOURCE_KINDS = ["question", "board_task", "offline"];
@@ -147,10 +147,10 @@ function dueText(config, assignment) {
 
 async function notifyStudents(pool, config, assignment, kind, text, send, now = new Date()) {
   const { rows } = await pool.query(
-    `SELECT u.id, u.notify_channel, u.max_user_id, u.telegram_user_id
+    `SELECT u.id, u.notify_channel, u.max_user_id
        FROM group_members m JOIN users u ON u.id = m.user_id
       WHERE m.group_id = $1 AND m.role = 'student' AND m.left_at IS NULL
-        AND u.notify_enabled AND u.notify_channel IS NOT NULL`,
+        AND u.notify_enabled AND u.notify_channel = 'max' AND u.max_user_id IS NOT NULL`,
     [assignment.group_id],
   );
   const day = dateKey(now);
@@ -158,9 +158,9 @@ async function notifyStudents(pool, config, assignment, kind, text, send, now = 
   for (const row of rows) {
     const claimed = await claimNotification(pool, { userId: row.id, kind, day, subjectId: assignment.id });
     if (!claimed) continue;
-    const target = row.notify_channel === "max" ? row.max_user_id : row.telegram_user_id;
+    const target = notifyTargetOf(row);
     try {
-      const delivered = target ? await send(config, row.notify_channel, target, text) : false;
+      const delivered = target ? await send(config, target.channel, target.target, text) : false;
       if (delivered) sent += 1;
       else await releaseNotification(pool, { userId: row.id, kind, day, subjectId: assignment.id });
     } catch {
@@ -447,10 +447,10 @@ export async function sendHomeworkDueReminders(pool, config, now = new Date(), s
   for (const assignment of due) {
     const items = await loadItems(pool, assignment.id);
     const { rows: students } = await pool.query(
-      `SELECT u.id, u.notify_channel, u.max_user_id, u.telegram_user_id
+      `SELECT u.id, u.notify_channel, u.max_user_id
          FROM group_members m JOIN users u ON u.id = m.user_id
         WHERE m.group_id = $1 AND m.role = 'student' AND m.left_at IS NULL
-          AND u.notify_enabled AND u.notify_channel IS NOT NULL`,
+          AND u.notify_enabled AND u.notify_channel = 'max' AND u.max_user_id IS NOT NULL`,
       [assignment.group_id],
     );
     const { rows: progressRows } = await pool.query(
@@ -469,9 +469,9 @@ export async function sendHomeworkDueReminders(pool, config, now = new Date(), s
         userId: row.id, kind: HOMEWORK_DUE_KIND, day, subjectId: assignment.id,
       });
       if (!claimed) continue;
-      const target = row.notify_channel === "max" ? row.max_user_id : row.telegram_user_id;
+      const target = notifyTargetOf(row);
       try {
-        const delivered = target ? await send(config, row.notify_channel, target, dueText(config, assignment)) : false;
+        const delivered = target ? await send(config, target.channel, target.target, dueText(config, assignment)) : false;
         if (delivered) sent += 1;
         else await releaseNotification(pool, { userId: row.id, kind: HOMEWORK_DUE_KIND, day, subjectId: assignment.id });
       } catch {

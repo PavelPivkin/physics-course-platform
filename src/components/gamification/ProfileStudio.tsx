@@ -1,6 +1,6 @@
 import { useEffect, useState } from "react";
 import { avatarItemById } from "../../data/avatarCatalog.ts";
-import { devModeOf, streakStatus, type DevMode } from "../../lib/gamification/economy.ts";
+import { streakStatus } from "../../lib/gamification/economy.ts";
 import { hasFeatureAccess, resolveEntitlementConfig } from "../../lib/gamification/entitlements.ts";
 import { composeLiveParentReport, parentReportHref } from "../../lib/gamification/liveParentReport.ts";
 import { AccountPanel, FriendCodeChip, LogoutLink } from "./AccountPanel.tsx";
@@ -31,12 +31,6 @@ function CheckIcon() {
     </svg>
   );
 }
-
-const modeLabels: Array<{ mode: DevMode; label: string }> = [
-  { mode: "guest", label: "Гость" },
-  { mode: "subscriber", label: "Подписка" },
-  { mode: "teacher", label: "Учитель" },
-];
 
 /** Профиль: аватар (по клику открывается сборка образа), имя, показатели, аккаунт и отчёт для родителей. */
 export default function ProfileStudio({ base }: { base: string }) {
@@ -77,7 +71,6 @@ export default function ProfileStudio({ base }: { base: string }) {
     }
   };
 
-  const mode = devModeOf(profile);
   const audience = useProfileAudience();
 
   return (
@@ -142,31 +135,6 @@ export default function ProfileStudio({ base }: { base: string }) {
           )}
         </div>
       </section>
-
-      {entitlementConfig.intensiveOpenBeta && accountState.status !== "online" && (
-        <section className="profile-panel dev-panel" aria-label="Режим тестирования">
-          <header className="panel-heading">
-            <p className="eyebrow">Режим тестирования</p>
-            <h2>Роль и подписка</h2>
-          </header>
-          <p className="panel-text small">
-            Пока идёт открытое тестирование, доступ не ограничивается: переключатель лишь меняет роль и тариф профиля. Чтобы увидеть сайт глазами пользователя без подписки, добавьте к адресу страницы <code>?paywall=1</code>.
-          </p>
-          <div className="mode-switch" role="group" aria-label="Режим тестирования">
-            {modeLabels.map((item) => (
-              <button
-                key={item.mode}
-                type="button"
-                className={mode === item.mode ? "is-active" : ""}
-                aria-pressed={mode === item.mode}
-                onClick={() => store.setDevMode(item.mode)}
-              >
-                {item.label}
-              </button>
-            ))}
-          </div>
-        </section>
-      )}
 
       <LogoutLink />
     </>

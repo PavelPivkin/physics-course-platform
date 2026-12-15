@@ -16,8 +16,8 @@ export interface PendingLogin {
   token: string;
   links: LoginSession["links"];
   expiresAt: string;
-  /** Что сейчас происходит: ждём нажатия «Запустить» или вход не удался. */
-  state: "waiting" | "failed";
+  /** creating — ждём ссылку с сервера; waiting — ждём «Запустить» в боте; failed — ошибка или ссылка устарела. */
+  state: "creating" | "waiting" | "failed";
   message: string;
 }
 
@@ -60,6 +60,7 @@ export class Account {
   private pollTimer: ReturnType<typeof setInterval> | null = null;
   private linkTimer: ReturnType<typeof setInterval> | null = null;
   private initPromise: Promise<void> | null = null;
+  private loginRequest = 0;
 
   constructor(deps: AccountDeps) {
     this.deps = deps;
@@ -134,25 +135,41 @@ export class Account {
   /** Создаёт одноразовую ссылку входа и ждёт, пока пользователь нажмёт «Запустить» в боте. */
   async beginLogin(): Promise<void> {
     if (!this.api) return;
+    if (this.state.login?.state === "creating") return;
     this.stopPolling();
-    this.patch({ error: "" });
+    const requestId = ++this.loginRequest;
+    this.patch({
+      error: "",
+      login: { token: "", links: { max: null, telegram: null }, expiresAt: "", state: "creating", message: "" },
+    });
     try {
       const session = await this.api.startLogin();
+      if (requestId !== this.loginRequest) return;
       this.patch({ login: { token: session.token, links: session.links, expiresAt: session.expiresAt, state: "waiting", message: "" } });
       this.pollTimer = setInterval(() => void this.pollOnce(), this.deps.pollMs ?? POLL_MS);
     } catch (error) {
-      this.patch({ error: error instanceof Error ? error.message : "Не удалось начать вход" });
+      if (requestId !== this.loginRequest) return;
+      this.patch({
+        login: {
+          token: "",
+          links: { max: null, telegram: null },
+          expiresAt: "",
+          state: "failed",
+          message: error instanceof Error ? error.message : "Не удалось начать вход",
+        },
+      });
     }
   }
 
   cancelLogin() {
+    this.loginRequest += 1;
     this.stopPolling();
     this.patch({ login: null });
   }
 
   private async pollOnce() {
     const login = this.state.login;
-    if (!login || !this.api || !this.sync) return;
+    if (!login || login.state !== "waiting" || !login.token || !this.api || !this.sync) return;
     try {
       const result = await this.api.pollLogin(login.token);
       if (result.status === "pending") return;
@@ -266,8 +283,8 @@ export class Account {
   async sendNotifyTest(): Promise<{ ok: boolean; message: string }> {
     if (!this.api) return { ok: false, message: "Сервер не подключён" };
     try {
-      const result = await this.api.notifyTest();
-      return { ok: true, message: `Сообщение отправлено в ${result.channel === "max" ? "MAX" : "Telegram"}. Проверьте чат с ботом.` };
+      await this.api.notifyTest();
+      return { ok: true, message: "Сообщение отправлено в MAX. Проверьте чат с ботом." };
     } catch (error) {
       return { ok: false, message: error instanceof Error ? error.message : "Не удалось отправить" };
     }

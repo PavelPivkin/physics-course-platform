@@ -61,7 +61,7 @@ function HomeworkContent({ id, base }: { id: string; base: string }) {
   const [problem, setProblem] = useState("");
   const assignment = loaded.data;
   const me = state.me;
-  const needsNotify = me && (!me.notifyEnabled || !me.notifyChannel);
+  const needsNotify = me && (!me.notifyEnabled || me.notifyChannel !== "max");
 
   const submit = async (itemId: string) => {
     setBusy(true);

@@ -243,7 +243,7 @@ test("Борьба умов: срок хода, техническая побе�
   const anna = await login(2201, "Анна");
   const boris = await login(2202, "Борис");
   await befriend(anna, boris);
-  await boris.call("PUT", "/api/me", { notifyEnabled: true, notifyChannel: "telegram" });
+  await boris.call("PUT", "/api/me", { notifyEnabled: true });
   const start = new Date("2026-12-05T10:00:00Z");
   const { id: battleId } = await createBattle(pool, anna.id, boris.id, { now: start });
 

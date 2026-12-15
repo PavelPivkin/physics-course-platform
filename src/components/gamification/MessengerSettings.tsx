@@ -75,7 +75,7 @@ export function MessengerSettings() {
   return (
     <section className="messenger-settings" aria-label="Мессенджеры">
       <h3>Мессенджеры</h3>
-      <p className="profile-note">Привяжите оба: тогда можно входить любым из них, а {duelsEnabled() ? "напоминания и вызовы на дуэль" : "напоминания"} приходить туда, где вам удобнее.</p>
+      <p className="profile-note">Напоминания приходят в MAX. Telegram — второй способ входа: через него тоже можно открыть тот же аккаунт.</p>
 
       <ul className="list">
         {CHANNELS.map((item) => {
@@ -89,11 +89,12 @@ export function MessengerSettings() {
               </div>
               <div className="messenger-info">
                 {!linked && <span className="social-chip">Не привязан</span>}
-                {isTarget && <span className="social-chip is-notify">Основной</span>}
+                {item.id === "max" && isTarget && <span className="social-chip is-notify">Напоминания</span>}
+                {item.id === "telegram" && linked && <span className="social-chip">Без напоминаний</span>}
               </div>
               <div className="list-col-grow messenger-actions">
-                {linked && !isTarget && (
-                  <button className="btn btn-outline btn-sm btn-quiet" type="button" onClick={() => void account.setNotifyChannel(item.id)}>Присылать сюда</button>
+                {item.id === "max" && linked && !isTarget && (
+                  <button className="btn btn-outline btn-sm btn-quiet" type="button" onClick={() => void account.setNotifyChannel("max")}>Присылать сюда</button>
                 )}
                 {!linked && me.bots[item.id] && (
                   <button className="primary-button" type="button" disabled={Boolean(state.link)} onClick={() => void account.beginLink(item.id)}>Привязать</button>
@@ -125,7 +126,7 @@ export function MessengerSettings() {
                 onChange={(event) => void account.updateNotifications(event.target.checked)}
               />
             </span>
-            <span>Присылать напоминания о серии, домашних работах{duelsEnabled() ? " и вызовы на дуэль" : ""}</span>
+            <span>Присылать напоминания в MAX о серии, домашних работах{duelsEnabled() ? " и вызовы на дуэль" : ""}</span>
           </label>
         </li>
       </ul>

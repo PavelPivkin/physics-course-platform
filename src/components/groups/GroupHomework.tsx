@@ -54,7 +54,7 @@ function statusChip(status: AssignmentStatus): string {
 function NotifyHint({ base }: { base: string }) {
   const { state } = useAccount();
   const me = state.me;
-  if (!me || (me.notifyEnabled && me.notifyChannel)) return null;
+  if (!me || (me.notifyEnabled && me.notifyChannel === "max")) return null;
   return (
     <p className="social-hint">
       Чтобы не пропустить новую работу и срок, <a href={`${base}profile/`}>включите уведомления в боте</a> в профиле.

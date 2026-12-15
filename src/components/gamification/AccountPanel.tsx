@@ -1,7 +1,11 @@
-import { useEffect, useState, type ReactNode } from "react";
-import { MessengerSettings } from "./MessengerSettings.tsx";
+import { useEffect, useId, useRef, useState, type ReactNode } from "react";
 import { duelsEnabled } from "../../lib/gamification/features.ts";
+import { IconX } from "../tasks/icons.tsx";
+import { MessengerSettings } from "./MessengerSettings.tsx";
+import { OrbitLoader } from "./OrbitLoader.tsx";
 import { useAccount } from "./useAccount.ts";
+
+const ICONS_BASE = `${import.meta.env.BASE_URL.replace(/\/?$/, "/")}icons/messengers`;
 
 function secondsUntil(iso: string): number {
   return Math.max(0, Math.round((new Date(iso).getTime() - Date.now()) / 1000));
@@ -11,39 +15,106 @@ function formatLeft(seconds: number): string {
   return `${Math.floor(seconds / 60)}:${String(seconds % 60).padStart(2, "0")}`;
 }
 
-/** Ожидание нажатия «Запустить» в боте: две настоящие ссылки (чтобы браузер не блокировал открытие) и отсчёт. */
-function LoginWaiting() {
+function MessengerLoginButton({
+  href,
+  icon,
+  label,
+  note,
+}: {
+  href: string;
+  icon: string;
+  label: string;
+  note: string;
+}) {
+  return (
+    <a className="btn btn-block h-auto min-h-12 flex-col gap-1 whitespace-normal py-3" href={href} target="_blank" rel="noreferrer noopener">
+      <span className="flex items-center gap-2">
+        <img src={`${ICONS_BASE}/${icon}.svg`} alt="" width={24} height={24} className="size-6" draggable={false} />
+        {label}
+      </span>
+      <span className="text-xs font-normal">{note}</span>
+    </a>
+  );
+}
+
+/** Окно входа: сразу показывает загрузку, затем ссылки на ботов и срок действия. */
+function LoginDialog() {
   const { account, state } = useAccount();
   const login = state.login!;
-  const [left, setLeft] = useState(() => secondsUntil(login.expiresAt));
+  const ref = useRef<HTMLDialogElement>(null);
+  const titleId = useId();
+  const [left, setLeft] = useState(() => (login.expiresAt ? secondsUntil(login.expiresAt) : 0));
 
   useEffect(() => {
+    const dialog = ref.current!;
+    const previous = document.activeElement as HTMLElement | null;
+    dialog.showModal();
+    return () => {
+      dialog.close();
+      previous?.focus();
+    };
+  }, []);
+
+  useEffect(() => {
+    if (!login.expiresAt) return;
+    setLeft(secondsUntil(login.expiresAt));
     const timer = window.setInterval(() => setLeft(secondsUntil(login.expiresAt)), 1000);
     return () => window.clearInterval(timer);
   }, [login.expiresAt]);
 
-  if (login.state === "failed") {
-    return (
-      <div className="account-card">
-        <p className="room-error" role="alert">{login.message}</p>
-        <div className="account-actions">
-          <button className="primary-button" type="button" onClick={() => void account.beginLogin()}>Попробовать снова</button>
-          <button className="secondary-button" type="button" onClick={() => account.cancelLogin()}>Отмена</button>
-        </div>
-      </div>
-    );
-  }
+  const close = () => account.cancelLogin();
 
   return (
-    <div className="account-card">
-      <p><strong>Откройте бота и нажмите «Запустить»</strong>: сайт сам заметит вход. Ссылка одноразовая и действует {formatLeft(left)}.</p>
-      <div className="account-actions">
-        {login.links.max && <a className="primary-button" href={login.links.max} target="_blank" rel="noreferrer noopener">Открыть MAX</a>}
-        {login.links.telegram && <a className="primary-button" href={login.links.telegram} target="_blank" rel="noreferrer noopener">Открыть Telegram</a>}
-        <button className="secondary-button" type="button" onClick={() => account.cancelLogin()}>Отмена</button>
+    <dialog ref={ref} className="modal" aria-labelledby={titleId} onCancel={(event) => { event.preventDefault(); close(); }}>
+      <div className="modal-box w-[calc(100%-1rem)] max-w-md">
+        <header className="mb-4 flex items-start justify-between gap-3">
+          <h2 id={titleId} className="text-lg font-bold">Вход</h2>
+          <button className="btn btn-ghost btn-square shrink-0" type="button" onClick={close} aria-label="Закрыть окно">
+            <IconX className="size-5" />
+          </button>
+        </header>
+
+        {login.state === "creating" && (
+          <div className="grid justify-items-center gap-4 py-4 text-center" role="status" aria-live="polite">
+            <OrbitLoader size="lg" label="Создаём ссылку для входа" />
+            <p>Создаём ссылку для входа…</p>
+          </div>
+        )}
+
+        {login.state === "waiting" && (
+          <div className="grid gap-4">
+            <p>
+              Откройте бота и нажмите «Запустить». Сайт сам заметит вход.
+            </p>
+            <p className="text-sm text-base-content/70">Ссылка одноразовая, осталось {formatLeft(left)}.</p>
+            <div className="grid gap-3">
+              {login.links.max && (
+                <MessengerLoginButton href={login.links.max} icon="max" label="Открыть MAX" note="Сюда приходят напоминания" />
+              )}
+              {login.links.telegram && (
+                <MessengerLoginButton href={login.links.telegram} icon="telegram" label="Открыть Telegram" note="Напоминаний здесь нет" />
+              )}
+            </div>
+            <p className="text-sm text-base-content/70" role="status">Ждём подтверждения в боте…</p>
+          </div>
+        )}
+
+        {login.state === "failed" && (
+          <div className="grid gap-4">
+            <div role="alert" className="alert alert-error">
+              <span>{login.message}</span>
+            </div>
+            <div className="modal-action">
+              <button className="btn" type="button" onClick={close}>Закрыть</button>
+              <button className="btn" type="button" onClick={() => void account.beginLogin()}>Попробовать снова</button>
+            </div>
+          </div>
+        )}
       </div>
-      <p className="account-wait" role="status">Ждём подтверждения в боте…</p>
-    </div>
+      <form method="dialog" className="modal-backdrop" onSubmit={(event) => { event.preventDefault(); close(); }}>
+        <button aria-label="Закрыть окно" tabIndex={-1}>Закрыть</button>
+      </form>
+    </dialog>
   );
 }
 
@@ -102,11 +173,12 @@ export function FriendCodeChip() {
 
 export function LoginButton({ label = "Войти через MAX или Telegram" }: { label?: string }) {
   const { account, state } = useAccount();
-  if (state.login) return <LoginWaiting />;
+  const open = Boolean(state.login);
   return (
     <div className="account-card">
-      <button className="primary-button" type="button" onClick={() => void account.beginLogin()}>{label}</button>
-      {state.error && <p className="room-error" role="alert">{state.error}</p>}
+      <button className="primary-button" type="button" disabled={open} onClick={() => void account.beginLogin()}>{label}</button>
+      {state.error && !open && <p className="room-error" role="alert">{state.error}</p>}
+      {open && <LoginDialog />}
     </div>
   );
 }

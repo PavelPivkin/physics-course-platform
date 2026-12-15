@@ -6,6 +6,7 @@ import { sendBotMessage } from "./bots.mjs";
 import { withTransaction } from "./db.mjs";
 import { reminderKind, reminderText, settleLeagueGroup } from "./logic.mjs";
 import { claimNotification, releaseNotification } from "./notify-log.mjs";
+import { notifyTargetOf } from "./service.mjs";
 
 /** Планировщик: напоминания о серии через ботов, итоги недельных лиг, закрытие просроченных дуэлей. */
 
@@ -14,9 +15,9 @@ export async function sendStreakReminders(pool, config, now = new Date(), send =
   const yesterday = addDays(today, -1);
   const window = { from: config.scheduler.reminderFromHour, to: config.scheduler.reminderToHour };
   const candidates = await pool.query(
-    `SELECT u.id, u.notify_channel, u.max_user_id, u.telegram_user_id, ps.state
+    `SELECT u.id, u.notify_channel, u.max_user_id, ps.state
        FROM users u JOIN player_state ps ON ps.user_id = u.id
-      WHERE u.notify_enabled AND u.notify_channel IS NOT NULL
+      WHERE u.notify_enabled AND u.notify_channel = 'max' AND u.max_user_id IS NOT NULL
         AND ps.state->'progress'->>'lastCompletedOn' = $1`,
     [yesterday],
   );
@@ -27,9 +28,9 @@ export async function sendStreakReminders(pool, config, now = new Date(), send =
     if (!kind) continue;
     const claimed = await claimNotification(pool, { userId: row.id, kind, day: today });
     if (!claimed) continue;
-    const target = row.notify_channel === "max" ? row.max_user_id : row.telegram_user_id;
+    const target = notifyTargetOf(row);
     try {
-      const delivered = target ? await send(config, row.notify_channel, target, reminderText(kind, state.progress.currentStreak)) : false;
+      const delivered = target ? await send(config, target.channel, target.target, reminderText(kind, state.progress.currentStreak)) : false;
       if (delivered) sent += 1;
       else await releaseNotification(pool, { userId: row.id, kind, day: today });
     } catch {
@@ -47,19 +48,18 @@ export async function sendBattleReminders(pool, config, now = new Date(), send =
   let sent = 0;
   for (const item of due) {
     const target = await pool.query(
-      "SELECT notify_channel, notify_enabled, max_user_id, telegram_user_id FROM users WHERE id = $1",
+      "SELECT notify_channel, notify_enabled, max_user_id FROM users WHERE id = $1",
       [item.userId],
     );
     const row = target.rows[0];
-    if (!row?.notify_enabled || !row.notify_channel) continue;
+    if (!row?.notify_enabled) continue;
+    const chat = notifyTargetOf(row);
+    if (!chat) continue;
     const claim = { userId: item.userId, kind: "battle_due", day, subjectId: item.battleId };
     if (!(await claimNotification(pool, claim))) continue;
-    const chat = row.notify_channel === "max" ? row.max_user_id : row.telegram_user_id;
     try {
       const hours = Math.max(1, Math.round((item.deadlineAt.getTime() - now.getTime()) / 3_600_000));
-      const delivered = chat
-        ? await send(config, row.notify_channel, chat, `Борьба умов с ${item.opponent}: твой ход, на него осталось около ${hours} ч. Иначе засчитаем техническое поражение.`)
-        : false;
+      const delivered = await send(config, chat.channel, chat.target, `Борьба умов с ${item.opponent}: твой ход, на него осталось около ${hours} ч. Иначе засчитаем техническое поражение.`);
       if (delivered) sent += 1;
       else await releaseNotification(pool, claim);
     } catch {
@@ -108,11 +108,11 @@ export async function expireDuelsAndSessions(pool) {
 }
 
 async function notifyUser(pool, config, userId, text) {
-  const { rows } = await pool.query("SELECT notify_channel, notify_enabled, max_user_id, telegram_user_id FROM users WHERE id = $1", [userId]);
+  const { rows } = await pool.query("SELECT notify_channel, notify_enabled, max_user_id FROM users WHERE id = $1", [userId]);
   const row = rows[0];
-  if (!row?.notify_enabled || !row.notify_channel) return;
-  const target = row.notify_channel === "max" ? row.max_user_id : row.telegram_user_id;
-  if (target) await sendBotMessage(config, row.notify_channel, target, text).catch(() => false);
+  if (!row?.notify_enabled) return;
+  const target = notifyTargetOf(row);
+  if (target) await sendBotMessage(config, target.channel, target.target, text).catch(() => false);
 }
 
 export function startScheduler(pool, config, log) {
