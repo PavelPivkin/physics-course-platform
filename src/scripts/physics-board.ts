@@ -38,8 +38,9 @@ import { openBoardWorkspace } from "../lib/boards/workspace";
 import { openBankEdit, saveBankEditDraft, type BankEditSession } from "../lib/boards/bank-edit";
 import { getAccount } from "../lib/gamification/account";
 import { createBankRepository } from "../lib/bank/repository";
+import type { BankItemCard } from "../lib/bank/types";
 import { SavedBoardLive } from "../lib/boards/live";
-import { catalogFilterTopics, catalogItems, formatTitle } from "../data/itemCatalog";
+import { catalogFilterTopics, catalogItems, formatTitle, mergeCatalogWithBank, type CatalogItem } from "../data/itemCatalog";
 import { visualNeedLabel } from "../data/catalogTaxonomy";
 import { boardTaskById, displayedBoardTaskId } from "../data/boardTasks";
 import { formulaPaletteSections, parseFormulaPaletteSection } from "../data/boardFormulas";
@@ -296,6 +297,7 @@ const inkPanel = new InkSelectionPanel(inkOverlayRoot, {
 });
 inkLayer.setFrameCallback(syncInkPanel);
 
+let taskPickerItems: CatalogItem[] = catalogItems;
 const catalogFilter = tasksDialog
   ? bindCatalogFilter(tasksDialog, { topics: catalogFilterTopics, onChange: (state) => renderTasks(state) })
   : null;
@@ -817,6 +819,7 @@ document.querySelectorAll<HTMLButtonElement>("[data-template]").forEach((button)
 document.querySelector("[data-open-tasks]")?.addEventListener("click", () => {
   renderTasks();
   tasksDialog?.showModal();
+  void refreshTaskPicker();
 });
 document.querySelector("[data-open-board-settings]")?.addEventListener("click", () => boardSettingsDialog?.showModal());
 vectorAngleStepInput?.addEventListener("change", () => {
@@ -884,7 +887,7 @@ taskResults?.addEventListener("click", (event) => {
   if (!taskId) return;
   pendingTaskId = taskId;
   if (taskHintsTitle) {
-    taskHintsTitle.textContent = catalogItems.find((item) => item.id === taskId)?.title
+    taskHintsTitle.textContent = taskPickerItems.find((item) => item.id === taskId)?.title
       || boardTaskById.get(taskId)?.title
       || "Задача на доске";
   }
@@ -1919,10 +1922,28 @@ function insertTemplate(template: string) {
   selection.replace(objects.at(-1)?.id ? [objects.at(-1)!.id] : []);
 }
 
+async function refreshTaskPicker() {
+  try {
+    const account = getAccount();
+    await account.init();
+    const repo = createBankRepository(account.client, import.meta.env.BASE_URL);
+    const cards: BankItemCard[] = [];
+    let cursor = "";
+    for (let page = 0; page < 30; page += 1) {
+      const result = await repo.list({ cursor, limit: 100 });
+      cards.push(...result.items);
+      if (!result.nextCursor) break;
+      cursor = result.nextCursor;
+    }
+    taskPickerItems = mergeCatalogWithBank(catalogItems, cards);
+    renderTasks();
+  } catch { /* банк недоступен: остаётся статический каталог */ }
+}
+
 function renderTasks(state = catalogFilter?.getState() ?? { section: "", format: "", topicIds: [], ogeTask: "" as const }) {
   if (!taskResults) return;
   const query = taskSearch?.value.trim().toLowerCase() || "";
-  const items = catalogItems.filter((item) => {
+  const items = taskPickerItems.filter((item) => {
     if (!matchesCatalogFilter(item, state)) return false;
     if (!query) return true;
     return `${item.title} ${item.statement} ${item.topicTitles.join(" ")}`.toLowerCase().includes(query);
@@ -1940,6 +1961,7 @@ function attachTask(taskId: string, mode: TaskPlacementMode) {
     let scene: BoardDocument | null = null;
     let statement: string | undefined;
     let title: string | undefined;
+    let sceneKind: "friction-spring" | "momentum-skater-recoil" | "statement" | null | undefined;
     try {
       const account = getAccount();
       await account.init();
@@ -1948,8 +1970,9 @@ function attachTask(taskId: string, mode: TaskPlacementMode) {
       scene = await repo.scene(taskId);
       statement = item?.statement;
       title = item?.title;
+      sceneKind = item?.sceneKind;
     } catch { /* snapshot or catalog fallback */ }
-    const prepared = objectsForCatalogItem(taskId, { mode, idFactory: createId, scene, statement, title });
+    const prepared = objectsForCatalogItem(taskId, { mode, idFactory: createId, scene, statement, title, sceneKind });
     if (!prepared.length) return;
     const placed = cloneTaskGroup(prepared, boardCenter(), createId);
     const added = commit(() => { objects.push(...placed); });

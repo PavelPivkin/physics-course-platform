@@ -162,6 +162,7 @@ export function objectsForCatalogItem(itemId: string, options: TaskDocumentOptio
   const task = boardTaskById.get(itemId);
   if (task?.scene || scene?.objects?.length) return createTaskDocument(itemId, { mode, idFactory, scene, statement, title, sceneKind }).objects;
   const item = catalogItemById.get(itemId);
+  if (!item && (statement || title || sceneKind)) return createTaskDocument(itemId, { mode, idFactory, scene, statement, title, sceneKind: sceneKind ?? "statement" }).objects;
   if (!item) return [];
   const card: BoardObject = {
     id: idFactory(), kind: "task-card", color: "#ffffff", label: item.title, text: catalogCardText(item),

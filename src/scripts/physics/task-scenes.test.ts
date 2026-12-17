@@ -1,5 +1,6 @@
 import assert from "node:assert/strict";
 import test from "node:test";
+import { mergeCatalogWithBank, type CatalogItem } from "../../data/itemCatalog.ts";
 import { cloneTaskGroup, createTaskDocument, objectsForCatalogItem } from "./task-scenes.ts";
 
 test("cloneTaskGroup: новые id, сохранённые связи, карточка у заданной точки, исходник не меняется", () => {
@@ -20,6 +21,34 @@ test("cloneTaskGroup: новые id, сохранённые связи, карт
   assert.equal(template?.parentId, card?.id);
   const frame = cloned.find((object) => object.kind === "frame");
   assert.equal(frame?.parentId, template?.id);
+});
+
+test("mergeCatalogWithBank ставит новую задачу банка перед статическим каталогом", () => {
+  const staticItems = [{ id: "old", title: "Старая", statement: "", sectionId: "mechanics", topicIds: [], topicTitles: [], formatId: "written", solveKind: "board" }] as CatalogItem[];
+  const merged = mergeCatalogWithBank(staticItems, [{
+    id: "board-mxrcqc6b", kind: "board", revision: 1, status: "published", title: "Нагрев льда", statement: "Нагреть лёд",
+    sectionId: "thermal", topicIds: [], skillIds: [], tags: [], sourceTitle: "", sceneKind: "statement", hasScene: false, node: "",
+  }]);
+  assert.equal(merged[0]?.id, "board-mxrcqc6b");
+  assert.equal(merged[1]?.id, "old");
+  const duplicate = mergeCatalogWithBank(staticItems, [{
+    id: "old", kind: "board", revision: 1, status: "published", title: "Старая", statement: "",
+    sectionId: "mechanics", topicIds: [], skillIds: [], tags: [], sourceTitle: "", sceneKind: "statement", hasScene: false, node: "",
+  }]);
+  assert.equal(duplicate.length, 1);
+});
+
+test("objectsForCatalogItem: задача только из банка кладётся по условию", () => {
+  const objects = objectsForCatalogItem("board-mxrcqc6b", {
+    mode: "guided",
+    idFactory: () => "new-card",
+    statement: "Нагреть лёд",
+    title: "Нагрев льда",
+    sceneKind: "statement",
+  });
+  assert.equal(objects[0]?.kind, "task-card");
+  assert.equal(objects[0]?.label, "Нагрев льда");
+  assert.match(objects[0]?.text ?? "", /Нагреть лёд/);
 });
 
 test("objectsForCatalogItem: вопрос без сцены даёт карточку условия", () => {

@@ -12,6 +12,7 @@ import {
 } from "./catalogTaxonomy.ts";
 import { tests } from "./tests.ts";
 import type { QuestionKind, QuestionLevel } from "../types/assessment.ts";
+import type { BankItemCard } from "../lib/bank/types.ts";
 import { parseOgeTaskNumber, type OgeTaskNumber } from "./ogeExam.ts";
 import { VARIANT_02_TEST_ID, variant02QuestionIds } from "./variant02.ts";
 
@@ -113,6 +114,41 @@ const boardItems: CatalogItem[] = publishedBoardTasks.map((task) => ({
 
 export const catalogItems: CatalogItem[] = [...questionItems, ...boardItems];
 export const catalogItemById = new Map(catalogItems.map((item) => [item.id, item]));
+
+function catalogFormatOfBankKind(kind: BankItemCard["kind"]): CatalogFormatId {
+  if (kind === "number") return "number";
+  if (kind === "cloze") return "cloze";
+  if (kind === "match") return "match";
+  if (kind === "board") return "written";
+  return "choice";
+}
+
+export function catalogItemFromBankCard(card: BankItemCard): CatalogItem {
+  return {
+    id: card.id,
+    title: card.title,
+    statement: card.statement,
+    sectionId: card.sectionId,
+    topicIds: card.topicIds,
+    topicTitles: card.topicIds.map(topicTitle),
+    formatId: catalogFormatOfBankKind(card.kind),
+    solveKind: card.kind === "board" ? "board" : "test",
+    level: card.level,
+    timeLimitSec: card.timeLimitSec,
+    needsVisual: card.needsVisual,
+    source: card.sourceTitle,
+    ogeTask: parseOgeTaskNumber(card.ogeTask),
+  };
+}
+
+/** Задачи, созданные в банке после сборки каталога, добавляются в начало списка. */
+export function mergeCatalogWithBank(staticItems: CatalogItem[], cards: BankItemCard[]): CatalogItem[] {
+  const known = new Set(staticItems.map((item) => item.id));
+  const extra = cards
+    .filter((card) => card.status !== "archived" && !known.has(card.id))
+    .map(catalogItemFromBankCard);
+  return extra.length ? [...extra, ...staticItems] : staticItems;
+}
 
 export function catalogCardText(item: CatalogItem): string {
   const note = visualNeedLabel(item.needsVisual);
