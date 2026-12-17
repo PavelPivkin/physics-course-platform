@@ -86,7 +86,7 @@ async function publishedSnapshot(pool) {
   return snapshotCache;
 }
 
-function listFilterSql(query, isCreator) {
+export function listFilterSql(query, isCreator) {
   const conds = [];
   const params = [];
   const add = (sql, value) => {
@@ -112,9 +112,10 @@ function listFilterSql(query, isCreator) {
   }
   const q = query.q?.trim();
   if (q) {
-    params.push(q, q, q, q);
-    const a = params.length - 3, b = params.length - 2, c = params.length - 1, d = params.length;
-    conds.push(`(id ILIKE '%' || $${a} || '%' OR title ILIKE '%' || $${b} || '%' OR statement ILIKE '%' || $${c} || '%' OR to_tsvector('russian', coalesce(title,'') || ' ' || coalesce(statement,'')) @@ plainto_tsquery('russian', $${d}))`);
+    params.push(q, q, q, q, q);
+    const a = params.length - 4, b = params.length - 3, c = params.length - 2, d = params.length - 1, e = params.length;
+    // Теги и source.documentStatus в карточке не рисуются, но по ним ищут аналог разобранного задания.
+    conds.push(`(id ILIKE '%' || $${a} || '%' OR title ILIKE '%' || $${b} || '%' OR statement ILIKE '%' || $${c} || '%' OR EXISTS (SELECT 1 FROM unnest(tags) AS tag WHERE tag ILIKE '%' || $${e} || '%') OR COALESCE(source->>'documentStatus', '') ILIKE '%' || $${e} || '%' OR to_tsvector('russian', coalesce(title,'') || ' ' || coalesce(statement,'')) @@ plainto_tsquery('russian', $${d}))`);
   }
   return { where: conds.length ? conds.join(" AND ") : "TRUE", params };
 }

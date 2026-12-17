@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 import { legacyBankItems } from "./fromLegacy.ts";
-import { bankQueryToSearch, compareBankCards, emptyBankQuery, parseBankQuery, toBankCard } from "./query.ts";
+import { bankQueryToSearch, compareBankCards, emptyBankQuery, matchesBankQuery, parseBankQuery, toBankCard } from "./query.ts";
 import { facetsFrom } from "./repository.ts";
 
 test("запрос: пагинация попадает в адрес API, но не в адрес страницы", () => {
@@ -28,4 +28,15 @@ test("фасеты: у каждого измерения счётчики счи
   const withKind = facetsFrom(items, { ...emptyBankQuery(), kind: items[0]!.kind });
   assert.deepEqual(withKind.kinds, all.kinds);
   assert.ok(toBankCard(items[0]!).id);
+});
+
+test("поиск находит скрытую метку источника и в тегах, и в documentStatus", () => {
+  const item = {
+    id: "a-lift", kind: "number" as const, status: "published" as const, title: "Ящик в кабине", statement: "Кабина едет вверх.",
+    sectionId: "mechanics" as const, topicIds: ["forces"], skillIds: ["forces.newton"], tags: ["src:v29-21"],
+    level: 2 as const, ogeTask: 21, sceneKind: null, source: { documentStatus: "src:v29-21" },
+  };
+  assert.equal(matchesBankQuery(item, { ...emptyBankQuery(), q: "src:v29-21" }), true);
+  assert.equal(matchesBankQuery({ ...item, tags: [], source: { documentStatus: "src:v18-20" } }, { ...emptyBankQuery(), q: "src:v18-20" }), true);
+  assert.equal(matchesBankQuery({ ...item, tags: [], source: {} }, { ...emptyBankQuery(), q: "src:v29-21" }), false);
 });

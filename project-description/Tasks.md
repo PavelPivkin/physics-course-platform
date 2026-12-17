@@ -335,6 +335,10 @@ type GuidedSolutionStep = {
 
 ## 11. Как добавить задачу
 
+Авторский аналог из разобранного варианта (`docs/fipi/Variants/parsed/variant-NN.md`)
+публикует навык `.agents/skills/publish-variant-analogs/`. Для этого прохода PDF,
+снимок банка и TS-реестры не открывать.
+
 Источник истины для задач — PostgreSQL. Новую задачу автор заводит в интерфейсе
 `/tasks/` (роль `creator`) или через API: `POST /api/bank/items` для карточки,
 `PUT /api/bank/items/:id/scene` для готовой сцены доски; пакет карточек — через

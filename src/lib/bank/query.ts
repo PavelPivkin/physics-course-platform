@@ -21,12 +21,12 @@ export function compareBankCards(a: Pick<BankItemCard, "id" | "sectionId" | "lev
 /** Порядок разделов для SQL `array_position`. */
 export const BANK_SECTION_ORDER: string[] = catalogSections.map((section) => section.id);
 
-function textHaystack(item: Pick<BankItem, "id" | "title" | "statement" | "tags">): string {
-  return `${item.id} ${item.title} ${item.statement} ${item.tags.join(" ")}`.toLowerCase();
+function textHaystack(item: Pick<BankItem, "id" | "title" | "statement" | "tags"> & { source?: { documentStatus?: string } }): string {
+  return `${item.id} ${item.title} ${item.statement} ${item.tags.join(" ")} ${item.source?.documentStatus ?? ""}`.toLowerCase();
 }
 
 export function matchesBankQuery(
-  item: Pick<BankItem, "id" | "kind" | "status" | "title" | "statement" | "sectionId" | "topicIds" | "skillIds" | "tags" | "level" | "ogeTask" | "sceneKind"> & { hasScene?: boolean },
+  item: Pick<BankItem, "id" | "kind" | "status" | "title" | "statement" | "sectionId" | "topicIds" | "skillIds" | "tags" | "level" | "ogeTask" | "sceneKind"> & { hasScene?: boolean; source?: { documentStatus?: string } },
   query: BankQuery,
 ): boolean {
   if (query.status && item.status !== query.status) return false;
