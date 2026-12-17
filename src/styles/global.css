@@ -1,8 +1,8 @@
 @import "tailwindcss";
-/* DaisyUI грузим не целиком: кнопки/join, вкладки, статистика, подсказки, списки, поля, бейджи, алерты, лоадеры, переключатели, футер и ссылки. */
+/* DaisyUI грузим не целиком: кнопки/join, вкладки, статистика, подсказки, списки, поля, бейджи, алерты, лоадеры, переключатели, футер, ссылки и скроллбар. */
 @plugin "daisyui" {
   themes: false;
-  include: properties, button, join, tab, stat, tooltip, list, toggle, input, badge, alert, loading, filter, footer, link, modal, dropdown, menu, select, textarea, checkbox, fieldset, label, collapse, skeleton, progress, radio, table;
+  include: properties, button, join, tab, stat, tooltip, list, toggle, input, badge, alert, loading, filter, footer, link, modal, dropdown, menu, select, textarea, checkbox, fieldset, label, collapse, skeleton, progress, radio, table, scrollbar;
 }
 
 /* Rubik Light / 300 — единственный текстовый шрифт по STYLE_GUIDE.md */
@@ -110,6 +110,13 @@
 }
 
 * { box-sizing: border-box; }
+
+/* Модуль scrollbar в daisyUI красит только :root. То же сочетание — на каждом контейнере,
+   чтобы тонкий ползунок был у меню доски, модалок и остальных списков. */
+:where(*) {
+  scrollbar-width: thin;
+  scrollbar-color: color-mix(in oklch, currentColor 35%, #0000) #0000;
+}
 
 html {
   height: 100%;
