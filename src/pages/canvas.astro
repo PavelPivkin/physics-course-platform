@@ -1,11 +1,10 @@
 ---
 import BaseLayout from "../layouts/BaseLayout.astro";
-import CatalogFilter from "../components/catalog/CatalogFilter.astro";
 import "../styles/canvas.css";
 import { INK_COLORS } from "../scripts/physics/ink/ink-model";
 import BoardSpeakers from "../components/gamification/BoardSpeakers.tsx";
 import BankEditPanel from "../components/tasks/BankEditPanel.tsx";
-import { catalogFilterFormats, catalogFilterSections, catalogFilterTopics } from "../data/itemCatalog";
+import BoardTaskPicker from "../components/tasks/BoardTaskPicker.tsx";
 import { formulaPaletteFilterSections } from "../data/boardFormulas";
 
 const homeUrl = import.meta.env.BASE_URL.replace(/\/?$/, "/");
@@ -347,9 +346,7 @@ const homeUrl = import.meta.env.BASE_URL.replace(/\/?$/, "/");
       <form method="dialog" class="tasks-card">
         <div class="dialog-heading"><div><p>Банк заданий</p><h2>Выбрать задачу</h2></div><button class="dialog-close" value="cancel" aria-label="Закрыть">×</button></div>
         <p>Задание добавится на эту доску.</p>
-        <CatalogFilter sections={catalogFilterSections} topics={catalogFilterTopics} formats={catalogFilterFormats} showOge emptyText="По этому фильтру заданий пока нет." />
-        <input class="task-search" type="search" data-task-search placeholder="Поиск: сила, механика, ОГЭ…" />
-        <div class="task-results" data-task-results></div>
+        <BoardTaskPicker client:only="react" base={homeUrl} />
       </form>
     </dialog>
 

@@ -1,8 +1,14 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 import { legacyBankItems } from "./fromLegacy.ts";
-import { bankQueryToSearch, compareBankCards, emptyBankQuery, matchesBankQuery, parseBankQuery, toBankCard } from "./query.ts";
+import { bankQueryToSearch, compareBankCards, emptyBankQuery, hasBankFilters, matchesBankQuery, parseBankQuery, toBankCard } from "./query.ts";
 import { facetsFrom } from "./repository.ts";
+
+test("активные фильтры: пустой запрос не считается выбранным", () => {
+  assert.equal(hasBankFilters(emptyBankQuery()), false);
+  assert.equal(hasBankFilters({ ...emptyBankQuery(), q: "сила" }), true);
+  assert.equal(hasBankFilters({ ...emptyBankQuery(), topicIds: ["forces"] }), true);
+});
 
 test("запрос: пагинация попадает в адрес API, но не в адрес страницы", () => {
   const query = { ...emptyBankQuery(), kind: "number" as const, cursor: "40", limit: 40 };

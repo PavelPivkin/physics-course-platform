@@ -38,15 +38,11 @@ import { openBoardWorkspace } from "../lib/boards/workspace";
 import { openBankEdit, saveBankEditDraft, type BankEditSession } from "../lib/boards/bank-edit";
 import { getAccount } from "../lib/gamification/account";
 import { createBankRepository } from "../lib/bank/repository";
-import type { BankItemCard } from "../lib/bank/types";
 import { SavedBoardLive } from "../lib/boards/live";
 import { fetchIceServers } from "../lib/boards/ice";
 import { resolveApiBase } from "../lib/gamification/api";
-import { catalogFilterTopics, catalogItems, formatTitle, mergeCatalogWithBank, type CatalogItem } from "../data/itemCatalog";
-import { visualNeedLabel } from "../data/catalogTaxonomy";
 import { boardTaskById, displayedBoardTaskId } from "../data/boardTasks";
 import { formulaPaletteSections, parseFormulaPaletteSection } from "../data/boardFormulas";
-import { bindCatalogFilter, matchesCatalogFilter } from "../lib/catalog/filter";
 import { cloneTaskGroup, createTaskDocument, objectsForCatalogItem, type TaskPlacementMode } from "./physics/task-scenes";
 import { pointerDownIntent } from "./physics/pointer-intent";
 
@@ -107,8 +103,6 @@ const properties = document.querySelector<HTMLElement>("[data-object-properties]
 const tasksDialog = document.querySelector<HTMLDialogElement>("[data-tasks-dialog]");
 const taskHintsDialog = document.querySelector<HTMLDialogElement>("[data-task-hints-dialog]");
 const taskHintsTitle = document.querySelector<HTMLElement>("[data-task-hints-title]");
-const taskSearch = document.querySelector<HTMLInputElement>("[data-task-search]");
-const taskResults = document.querySelector<HTMLElement>("[data-task-results]");
 let pendingTaskId = "";
 const forceScale = document.querySelector<HTMLSelectElement>("[data-force-scale]");
 const simulationState = document.querySelector<HTMLElement>("[data-simulation-state]");
@@ -298,11 +292,6 @@ const inkPanel = new InkSelectionPanel(inkOverlayRoot, {
   onGroup: groupInk,
 });
 inkLayer.setFrameCallback(syncInkPanel);
-
-let taskPickerItems: CatalogItem[] = catalogItems;
-const catalogFilter = tasksDialog
-  ? bindCatalogFilter(tasksDialog, { topics: catalogFilterTopics, onChange: (state) => renderTasks(state) })
-  : null;
 
 let roomId = params.get("room") || "";
 const signalUrl = resolveBoardSignalUrl({
@@ -820,9 +809,7 @@ document.querySelectorAll<HTMLButtonElement>("[data-template]").forEach((button)
 });
 
 document.querySelector("[data-open-tasks]")?.addEventListener("click", () => {
-  renderTasks();
   tasksDialog?.showModal();
-  void refreshTaskPicker();
 });
 document.querySelector("[data-open-board-settings]")?.addEventListener("click", () => boardSettingsDialog?.showModal());
 vectorAngleStepInput?.addEventListener("change", () => {
@@ -880,17 +867,16 @@ importBoardButton?.addEventListener("click", () => {
 });
 exportBoardButton?.addEventListener("click", exportBoardJson);
 importBoardFile?.addEventListener("change", importBoardJson);
-taskSearch?.addEventListener("input", () => renderTasks());
 tasksDialog?.querySelector("form")?.addEventListener("keydown", (event) => {
   if ((event as KeyboardEvent).key === "Enter") event.preventDefault();
 });
-taskResults?.addEventListener("click", (event) => {
+tasksDialog?.addEventListener("click", (event) => {
   const task = (event.target as HTMLElement).closest<HTMLButtonElement>("[data-task-id]");
   const taskId = task?.dataset.taskId || "";
-  if (!taskId) return;
+  if (!task || !taskId) return;
   pendingTaskId = taskId;
   if (taskHintsTitle) {
-    taskHintsTitle.textContent = taskPickerItems.find((item) => item.id === taskId)?.title
+    taskHintsTitle.textContent = task.dataset.taskTitle
       || boardTaskById.get(taskId)?.title
       || "Задача на доске";
   }
@@ -1923,39 +1909,6 @@ function insertTemplate(template: string) {
     (presets[template] || []).forEach((preset) => objects.push({ id: createId(), color: "#ffffff", parentId: workspace.id, ...preset } as BoardObject));
   });
   selection.replace(objects.at(-1)?.id ? [objects.at(-1)!.id] : []);
-}
-
-async function refreshTaskPicker() {
-  try {
-    const account = getAccount();
-    await account.init();
-    const repo = createBankRepository(account.client, import.meta.env.BASE_URL);
-    const cards: BankItemCard[] = [];
-    let cursor = "";
-    for (let page = 0; page < 30; page += 1) {
-      const result = await repo.list({ cursor, limit: 100 });
-      cards.push(...result.items);
-      if (!result.nextCursor) break;
-      cursor = result.nextCursor;
-    }
-    taskPickerItems = mergeCatalogWithBank(catalogItems, cards);
-    renderTasks();
-  } catch { /* банк недоступен: остаётся статический каталог */ }
-}
-
-function renderTasks(state = catalogFilter?.getState() ?? { section: "", format: "", topicIds: [], ogeTask: "" as const }) {
-  if (!taskResults) return;
-  const query = taskSearch?.value.trim().toLowerCase() || "";
-  const items = taskPickerItems.filter((item) => {
-    if (!matchesCatalogFilter(item, state)) return false;
-    if (!query) return true;
-    return `${item.title} ${item.statement} ${item.topicTitles.join(" ")}`.toLowerCase().includes(query);
-  });
-  taskResults.innerHTML = items.map((item) => {
-    const note = visualNeedLabel(item.needsVisual);
-    const meta = [...(item.ogeTask ? [`№ ${item.ogeTask}`] : []), ...item.topicTitles.slice(0, 2), formatTitle(item.formatId)].join(" · ");
-    return `<button type="button" data-task-id="${escapeHtml(item.id)}"><span>${escapeHtml(meta)}</span><strong>${escapeHtml(item.title)}</strong><small>${escapeHtml(item.statement)}</small>${note ? `<small>${escapeHtml(note)}</small>` : ""}</button>`;
-  }).join("") || "<p class=\"panel-hint\">Ничего не найдено.</p>";
 }
 
 function attachTask(taskId: string, mode: TaskPlacementMode) {

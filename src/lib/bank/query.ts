@@ -5,6 +5,10 @@ export function emptyBankQuery(): BankQuery {
   return { q: "", kind: "", section: "", topicIds: [], skill: "", level: "", oge: "", hasScene: "", status: "", sort: "" };
 }
 
+export function hasBankFilters(query: BankQuery): boolean {
+  return Boolean(query.topicIds?.length || query.q?.trim() || query.kind || query.section || query.level || query.oge || query.status);
+}
+
 const SECTION_ORDER = new Map<string, number>(catalogSections.map((section, index) => [section.id, index]));
 
 /** Порядок каталога: раздел → уровень → номер ОГЭ → короткие id раньше длинных (`v2-2` перед `v2-10`). */

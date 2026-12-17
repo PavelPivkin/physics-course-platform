@@ -1,13 +1,8 @@
 import { useEffect, useMemo, useState } from "react";
-import {
-  catalogFilterFormats,
-  catalogFilterSections,
-  catalogFilterTopics,
-  catalogItems,
-  formatTitle,
-} from "../../data/itemCatalog.ts";
-import { emptyCatalogFilter, matchesCatalogFilter, type CatalogFilterState } from "../../lib/catalog/filter.ts";
-import { ogeTaskLabel } from "../../data/ogeExam.ts";
+import { formatTitle } from "../../data/itemCatalog.ts";
+import { bankKindTitle } from "../../lib/bank/format.ts";
+import { hasBankFilters, toBankCard } from "../../lib/bank/query.ts";
+import type { BankItemCard, BankKind } from "../../lib/bank/types.ts";
 import {
   describeHomeworkSource,
   formatHomeworkDue,
@@ -27,7 +22,8 @@ import type {
 } from "../../types/social.ts";
 import { plural, useLoad } from "../gamification/socialShared.tsx";
 import { useAccount } from "../gamification/useAccount.ts";
-import HomeworkCatalogFilter from "./HomeworkCatalogFilter.tsx";
+import BankFilters from "../tasks/BankFilters.tsx";
+import { usePublishedBankList } from "../tasks/usePublishedBankList.ts";
 
 type HomeworkTarget = Pick<Group, "role" | "archived"> & (
   | { groupId: string; studentId?: never }
@@ -160,18 +156,24 @@ function AssignmentList({
   );
 }
 
+function homeworkSourceKind(kind: BankKind): "board_task" | "question" {
+  return kind === "board" ? "board_task" : "question";
+}
+
 function Constructor({
-  id, target, onBack, onPublished,
+  id, target, base, onBack, onPublished,
 }: {
   id: string;
   target: HomeworkTarget;
+  base: string;
   onBack: () => void;
   onPublished: (id: string) => void;
 }) {
   const { account } = useAccount();
   const api = account.client!;
   const loaded = useLoad(() => api.assignment(id));
-  const [filter, setFilter] = useState<CatalogFilterState>(() => emptyCatalogFilter());
+  const bank = usePublishedBankList({ base });
+  const [knownCards, setKnownCards] = useState<Record<string, BankItemCard>>({});
   const [title, setTitle] = useState("");
   const [dueAt, setDueAt] = useState("");
   const [offline, setOffline] = useState("");
@@ -191,17 +193,41 @@ function Constructor({
     setDraftItems(null);
   }, [assignment?.id]);
 
-  const visibleCatalog = useMemo(
-    () => catalogItems.filter((item) => matchesCatalogFilter(item, filter)),
-    [filter],
-  );
+  useEffect(() => {
+    setKnownCards((prev) => {
+      let changed = false;
+      const next = { ...prev };
+      for (const item of bank.items) {
+        if (next[item.id] !== item) {
+          next[item.id] = item;
+          changed = true;
+        }
+      }
+      return changed ? next : prev;
+    });
+  }, [bank.items]);
+
+  useEffect(() => {
+    const ids = (assignment?.items ?? []).filter((item) => item.sourceKind !== "offline").map((item) => item.sourceId);
+    if (!ids.length) return;
+    let gone = false;
+    void bank.repo.getMany(ids).then((found) => {
+      if (gone) return;
+      setKnownCards((prev) => {
+        const next = { ...prev };
+        for (const item of found) next[item.id] = toBankCard(item);
+        return next;
+      });
+    });
+    return () => { gone = true; };
+  }, [assignment?.id, bank.repo]);
 
   const selected = new Set(items.map((item) => `${item.sourceKind}:${item.sourceId}`));
 
   const sync = (next: AssignmentItemDraft[]) => setDraftItems(sortHomeworkDraftItems(next));
 
-  const toggleCatalog = (item: (typeof catalogItems)[number]) => {
-    const sourceKind = item.solveKind === "board" ? "board_task" as const : "question" as const;
+  const toggleCatalog = (item: BankItemCard) => {
+    const sourceKind = homeworkSourceKind(item.kind);
     const key = `${sourceKind}:${item.id}`;
     if (selected.has(key)) sync(items.filter((entry) => `${entry.sourceKind}:${entry.sourceId}` !== key));
     else sync([...items, { sourceKind, sourceId: item.id, required: true, points: 1 }]);
@@ -259,12 +285,20 @@ function Constructor({
         <ul className="homework-item-list">
           {items.map((item, index) => {
             const extra = describeHomeworkSource(item);
+            const card = knownCards[item.sourceId];
+            const kindLabel = item.sourceKind === "offline"
+              ? "Офлайн"
+              : item.sourceKind === "board_task"
+                ? "Доска"
+                : card
+                  ? bankKindTitle(card.kind)
+                  : formatTitle(extra.formatId === "offline" ? "written" : extra.formatId);
             return (
               <li key={`${item.sourceKind}:${item.sourceId}`} className="homework-item-row">
                 <div>
-                  <strong>{index + 1}. {extra.title}</strong>
+                  <strong>{index + 1}. {card?.title ?? extra.title}</strong>
                   <p className="friend-meta">
-                    <span>{item.sourceKind === "offline" ? "Офлайн" : item.sourceKind === "board_task" ? "Доска" : formatTitle(extra.formatId === "offline" ? "written" : extra.formatId)}</span>
+                    <span>{kindLabel}</span>
                     <span>{item.required ? "обязательный" : "необязательный"}</span>
                   </p>
                 </div>
@@ -298,18 +332,20 @@ function Constructor({
       </form>
 
       <h3 className="homework-subhead">Банк заданий</h3>
-      <HomeworkCatalogFilter sections={catalogFilterSections} formats={catalogFilterFormats} topics={catalogFilterTopics} state={filter} onChange={setFilter} />
+      <BankFilters query={bank.query} facets={bank.facets} onChange={bank.patchQuery} onReset={bank.resetQuery} panelId="homework-task-filter-panel" />
+      {bank.error && <p className="room-error" role="alert">{bank.error}</p>}
+      {bank.loading && !bank.items.length && <p className="social-empty" role="status">Подбираем задания…</p>}
       <ul className="homework-catalog">
-        {visibleCatalog.slice(0, 80).map((item) => {
-          const sourceKind = item.solveKind === "board" ? "board_task" : "question";
+        {bank.items.map((item) => {
+          const sourceKind = homeworkSourceKind(item.kind);
           const on = selected.has(`${sourceKind}:${item.id}`);
           return (
             <li key={item.id}>
               <button type="button" className={`homework-catalog-card${on ? " is-selected" : ""}`} onClick={() => toggleCatalog(item)} aria-pressed={on}>
                 <span className="friend-badges">
-                  {item.ogeTask && <span className="social-chip">{ogeTaskLabel(item.ogeTask)}</span>}
-                  <span className="social-chip">{formatTitle(item.formatId)}</span>
-                  <span className="social-chip">{item.solveKind === "board" ? "Доска" : "Автопроверка"}</span>
+                  {item.ogeTask && <span className="social-chip">№ {item.ogeTask}</span>}
+                  <span className="social-chip">{bankKindTitle(item.kind)}</span>
+                  <span className="social-chip">{item.kind === "board" ? "Доска" : "Автопроверка"}</span>
                 </span>
                 <strong>{item.title}</strong>
                 <p>{item.statement}</p>
@@ -318,8 +354,17 @@ function Constructor({
           );
         })}
       </ul>
-      {visibleCatalog.length > 80 && <p className="social-hint">Показаны первые 80 по фильтру. Сузьте тему, если нужного задания не видно.</p>}
-      {visibleCatalog.length === 0 && <p className="tag-filter-empty">По этому фильтру записей пока нет.</p>}
+      {bank.hasMore && (
+        <div className="flex flex-col items-center gap-2">
+          <p className="social-hint">Показано {bank.items.length} из {bank.total}</p>
+          <button className="btn btn-outline" type="button" disabled={bank.loading} onClick={() => void bank.loadMore()}>
+            {bank.loading ? <span className="loading loading-spinner loading-sm" /> : null} Показать ещё
+          </button>
+        </div>
+      )}
+      {!bank.loading && !bank.items.length && !bank.error && (
+        <p className="tag-filter-empty">{hasBankFilters(bank.query) ? "По этому фильтру записей пока нет." : "В банке пока нет задач."}</p>
+      )}
 
       {problem && <p className="room-error" role="alert">{problem}</p>}
       <div className="member-actions">
@@ -589,7 +634,7 @@ function ProgressView({ id, target, base, onBack }: { id: string; target: Homewo
 function HomeworkWorkspace({ target, base }: { target: HomeworkTarget; base: string }) {
   const [view, setView] = useState<View>({ kind: "list" });
   if (view.kind === "edit") {
-    return <Constructor key={view.id} id={view.id} target={target} onBack={() => setView({ kind: "list" })} onPublished={(id) => setView({ kind: "progress", id })} />;
+    return <Constructor key={view.id} id={view.id} target={target} base={base} onBack={() => setView({ kind: "list" })} onPublished={(id) => setView({ kind: "progress", id })} />;
   }
   if (view.kind === "progress") {
     return <ProgressView key={view.id} id={view.id} target={target} base={base} onBack={() => setView({ kind: "list" })} />;
