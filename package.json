@@ -11,6 +11,7 @@
     "signal": "./scripts/node24 server/signaling.mjs",
     "api": "NODE_EXTRA_CA_CERTS=server/certs/russian_trusted_bundle.pem ./scripts/node24 node --env-file-if-exists=server/.env server/api/index.mjs",
     "api:check": "NODE_EXTRA_CA_CERTS=server/certs/russian_trusted_bundle.pem ./scripts/node24 node --env-file-if-exists=server/.env server/api/check-bots.mjs",
+    "tg:relay": "./scripts/node24 node --env-file-if-exists=server/.env server/api/tg-relay.mjs",
     "db:setup": "./scripts/db-setup",
     "db:set-role": "./scripts/node24 node --env-file-if-exists=server/.env server/api/set-role.mjs",
     "bank:seed": "./scripts/node24 node --env-file-if-exists=server/.env server/api/seed-bank.mjs",

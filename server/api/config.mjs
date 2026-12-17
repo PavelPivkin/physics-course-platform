@@ -34,6 +34,8 @@ export function loadConfig(env = process.env) {
       token: env.TELEGRAM_BOT_TOKEN || "",
       username: env.TELEGRAM_BOT_USERNAME || "",
       webhookSecret: env.TELEGRAM_WEBHOOK_SECRET || "",
+      // true — сообщения в Telegram кладутся в очередь, а отправляет их ретранслятор (`npm run tg:relay`).
+      relay: env.TELEGRAM_RELAY === "true",
     },
     max: {
       token: env.MAX_BOT_TOKEN || "",

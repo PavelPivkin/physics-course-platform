@@ -226,7 +226,29 @@ secret_token=<TELEGRAM_WEBHOOK_SECRET>
 ```
 
 С этого VPS вызов не доходит. Делать его с машины, где `api.telegram.org`
-открывается. Сейчас вебхук уже стоит, `getWebhookInfo` без ошибки.
+открывается.
+
+С 17.12.2026 Telegram не достучится и до VPS: `getWebhookInfo` показывает
+`Connection timed out`, в логе nginx запросов от Telegram нет. Поэтому Telegram
+в обе стороны идёт через ретранслятор `npm run tg:relay` на компьютере с
+доступом к Telegram (сейчас Mac автора):
+
+- входящие: снимает вебхук, забирает обновления `getUpdates` и пересылает их
+  как есть на `/webhooks/telegram`;
+- исходящие: на VPS в `.env` стоит `TELEGRAM_RELAY=true`, и `sendBotMessage`
+  кладёт сообщения в таблицу `telegram_outbox`. Ретранслятор забирает их долгим
+  опросом `GET /relay/telegram/outbox?wait=25`, шлёт `sendMessage` и
+  подтверждает `POST /relay/telegram/outbox/ack`.
+
+Оба эндпоинта и пересылка проверяют `TELEGRAM_WEBHOOK_SECRET` в заголовке
+`X-Telegram-Bot-Api-Secret-Token`; локальный секрет совпадает с продовым.
+Сообщения старше суток не выдаются, записи старше 7 дней удаляются.
+
+Пока ретранслятор выключен, вход через Telegram не работает, а сообщения ждут
+в очереди до суток. Вернуть прямой вебхук, когда маршрут заработает:
+`npm run tg:relay -- --restore` и убрать `TELEGRAM_RELAY` на VPS. Локальный API
+с `BOT_MODE=polling` одновременно с ретранслятором не запускать: они будут
+забирать одни и те же обновления.
 
 MAX, только `bot_started`, заголовок секрета `X-Max-Bot-Api-Secret`. Нужен
 сертификат Минцифры:

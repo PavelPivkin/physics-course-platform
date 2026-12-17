@@ -7,7 +7,6 @@ import { battleFromBot, befriendDevBots, challengeFromBot, createDevGroup, isDev
 import {
   acceptInvite,
   ApiError,
-  notifyTargetOf,
   createDuel,
   createLinkToken,
   createLoginSession,
@@ -29,6 +28,7 @@ import {
   updateSettings,
 } from "./service.mjs";
 import { secretsMatch } from "./tokens.mjs";
+import { registerTelegramRelay } from "./telegram-outbox.mjs";
 import { createBoard, getBoard, listBoards, updateBoard, listBoardMembers, setBoardAccess, deleteBoard, listBoardContacts, getBoardLink, setBoardLink, joinBoardLink, setBoardGroup } from "./boards.mjs";
 import { registerBoardLive } from "./board-live.mjs";
 import { createGroup, getGroup, joinInvite, leaveGroup, listGroupBoards, listGroups, listMembers, previewInvite, removeMember, setInvite, setMemberLabel, updateGroup } from "./groups.mjs";
@@ -120,6 +120,8 @@ export function buildApp({ pool, config, send = sendBotMessage, logger = true })
     await handleBotStart(parseTelegramUpdate(request.body));
     return { ok: true };
   });
+
+  registerTelegramRelay(app, pool, config);
 
   app.post("/webhooks/max", async (request, reply) => {
     if (!secretsMatch(config.max.webhookSecret, request.headers["x-max-bot-api-secret"])) {
@@ -249,13 +251,13 @@ export function buildApp({ pool, config, send = sendBotMessage, logger = true })
   /** Сообщение игроку в тот бот, где он подключил уведомления. Ботам-тестерам ничего не отправляется. */
   async function notifyUser(userId, text) {
     const { rows } = await pool.query(
-      "SELECT notify_channel, notify_enabled, max_user_id FROM users WHERE id = $1",
+      "SELECT notify_channel, notify_enabled, max_user_id, telegram_user_id FROM users WHERE id = $1",
       [userId],
     );
     const row = rows[0];
-    if (!row?.notify_enabled) return;
-    const target = notifyTargetOf(row);
-    if (target) await send(config, target.channel, target.target, text);
+    if (!row?.notify_enabled || !row.notify_channel) return;
+    const target = row.notify_channel === "max" ? row.max_user_id : row.telegram_user_id;
+    if (target) await send(config, row.notify_channel, target, text);
   }
   const battleNotify = (request) => (userId, text) =>
     notifyUser(userId, text).catch((error) => request.log.warn(error, "battle notification failed"));
@@ -335,14 +337,14 @@ export function buildApp({ pool, config, send = sendBotMessage, logger = true })
   /** Вызов на дуэль приходит другу в тот же бот, где он нажал «Запустить». */
   async function notifyOpponent(opponentId, challengerId) {
     const { rows } = await pool.query(
-      `SELECT o.notify_channel, o.notify_enabled, o.max_user_id, c.display_name
+      `SELECT o.notify_channel, o.notify_enabled, o.max_user_id, o.telegram_user_id, c.display_name
          FROM users o, users c WHERE o.id = $1 AND c.id = $2`,
       [opponentId, challengerId],
     );
     const row = rows[0];
-    if (!row?.notify_enabled) return;
-    const target = notifyTargetOf(row);
-    if (target) await send(config, target.channel, target.target, `${row.display_name} зовёт тебя на дуэль: 5 вопросов по физике. Открой сайт и прими вызов.`);
+    if (!row?.notify_enabled || !row.notify_channel) return;
+    const target = row.notify_channel === "max" ? row.max_user_id : row.telegram_user_id;
+    if (target) await send(config, row.notify_channel, target, `${row.display_name} зовёт тебя на дуэль: 5 вопросов по физике. Открой сайт и прими вызов.`);
   }
 
   return app;

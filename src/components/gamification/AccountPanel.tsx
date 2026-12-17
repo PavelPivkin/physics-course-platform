@@ -19,20 +19,15 @@ function MessengerLoginButton({
   href,
   icon,
   label,
-  note,
 }: {
   href: string;
   icon: string;
   label: string;
-  note: string;
 }) {
   return (
-    <a className="btn btn-block h-auto min-h-12 flex-col gap-1 whitespace-normal py-3" href={href} target="_blank" rel="noreferrer noopener">
-      <span className="flex items-center gap-2">
-        <img src={`${ICONS_BASE}/${icon}.svg`} alt="" width={24} height={24} className="size-6" draggable={false} />
-        {label}
-      </span>
-      <span className="text-xs font-normal">{note}</span>
+    <a className="btn btn-block min-h-12 gap-2" href={href} target="_blank" rel="noreferrer noopener">
+      <img src={`${ICONS_BASE}/${icon}.svg`} alt="" width={24} height={24} className="size-6" draggable={false} />
+      {label}
     </a>
   );
 }
@@ -89,10 +84,10 @@ function LoginDialog() {
             <p className="text-sm text-base-content/70">Ссылка одноразовая, осталось {formatLeft(left)}.</p>
             <div className="grid gap-3">
               {login.links.max && (
-                <MessengerLoginButton href={login.links.max} icon="max" label="Открыть MAX" note="Сюда приходят напоминания" />
+                <MessengerLoginButton href={login.links.max} icon="max" label="Открыть MAX" />
               )}
               {login.links.telegram && (
-                <MessengerLoginButton href={login.links.telegram} icon="telegram" label="Открыть Telegram" note="Напоминаний здесь нет" />
+                <MessengerLoginButton href={login.links.telegram} icon="telegram" label="Открыть Telegram" />
               )}
             </div>
             <p className="text-sm text-base-content/70" role="status">Ждём подтверждения в боте…</p>

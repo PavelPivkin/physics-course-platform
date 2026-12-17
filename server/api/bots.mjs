@@ -76,6 +76,10 @@ async function postJson(url, init, fetchImpl) {
 /** Отправка текста пользователю через его бот. Возвращает false, если канал не настроен. */
 export async function sendBotMessage(config, channel, target, text, fetchImpl = fetch) {
   if (channel === "telegram" && config.telegram.token) {
+    if (config.telegram.enqueue) {
+      await config.telegram.enqueue(target, text);
+      return true;
+    }
     await postJson(
       `https://api.telegram.org/bot${config.telegram.token}/sendMessage`,
       { body: { chat_id: target, text } },

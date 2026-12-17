@@ -16,9 +16,7 @@ export function createBotHandler({ pool, config, send = sendBotMessage, onNewUse
       if (result.ok && result.isNew && onNewUser) await onNewUser(result.userId);
       await reply(
         result.ok
-          ? parsed.channel === "max"
-            ? "Готово! Вернись на сайт — вход выполнен. Здесь я буду напоминать о серии и звать на дуэли."
-            : "Готово! Вернись на сайт — вход выполнен. Напоминания приходят в MAX — его можно привязать в профиле."
+          ? "Готово! Вернись на сайт — вход выполнен. Здесь я буду напоминать о серии и звать на дуэли."
           : "Эта ссылка входа устарела. Открой сайт и нажми «Войти» ещё раз.",
       );
       return;
@@ -27,10 +25,10 @@ export function createBotHandler({ pool, config, send = sendBotMessage, onNewUse
       const result = await completeBotLink(pool, parsed, config);
       if (!result.ok) {
         await reply(result.reason);
-      } else if (parsed.channel === "max") {
-        await reply(`Готово! MAX привязан к твоему профилю. Напоминания и вызовы на дуэль будут приходить сюда.`);
+      } else if (result.notifyChannel === parsed.channel) {
+        await reply(`Готово! ${CHANNEL_LABEL[parsed.channel]} привязан к твоему профилю. Напоминания и вызовы на дуэль будут приходить сюда.`);
       } else {
-        await reply(`Готово! ${CHANNEL_LABEL[parsed.channel]} привязан к твоему профилю. Напоминания в Telegram не приходят — они идут в MAX.`);
+        await reply(`Готово! ${CHANNEL_LABEL[parsed.channel]} привязан к твоему профилю. Напоминания пока приходят в ${CHANNEL_LABEL[result.notifyChannel] ?? "другой мессенджер"}; поменять можно в профиле на сайте.`);
       }
       return;
     }

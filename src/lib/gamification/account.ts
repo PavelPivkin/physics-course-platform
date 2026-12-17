@@ -283,8 +283,8 @@ export class Account {
   async sendNotifyTest(): Promise<{ ok: boolean; message: string }> {
     if (!this.api) return { ok: false, message: "Сервер не подключён" };
     try {
-      await this.api.notifyTest();
-      return { ok: true, message: "Сообщение отправлено в MAX. Проверьте чат с ботом." };
+      const result = await this.api.notifyTest();
+      return { ok: true, message: `Сообщение отправлено в ${result.channel === "max" ? "MAX" : "Telegram"}. Проверьте чат с ботом.` };
     } catch (error) {
       return { ok: false, message: error instanceof Error ? error.message : "Не удалось отправить" };
     }

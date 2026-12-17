@@ -4,6 +4,7 @@ import test from "node:test";
 import { WebSocket } from "ws";
 import { questionBank, questionById } from "../../src/data/questionBank.ts";
 import { buildApp } from "./app.mjs";
+import { sendBotMessage } from "./bots.mjs";
 import { loadConfig } from "./config.mjs";
 import { createPool, migrate } from "./db.mjs";
 import { seedBank } from "./seed-bank.mjs";
@@ -591,7 +592,7 @@ test("полный сценарий: вход через бота, событи�
   const tomorrowEvening = new Date(evening.getTime() + 86_400_000);
   sent.length = 0;
   const reminders = await sendStreakReminders(pool, config, tomorrowEvening, send);
-  assert.equal(reminders, 1, "напоминание только в MAX, не в Telegram");
+  assert.equal(reminders, 2, "обоим пользователям, у которых серия под угрозой");
   assert.ok(sent.every((item) => /под угрозой/.test(item.text)));
   assert.equal(await sendStreakReminders(pool, config, tomorrowEvening, send), 0, "второй раз за день не отправляем");
 
@@ -611,10 +612,9 @@ test("привязка второго мессенджера, выбор кан�
   const me = (await call(anna, "GET", "/api/me")).body;
   assert.deepEqual(me.linked, { max: false, telegram: true });
   assert.deepEqual(me.bots, { max: true, telegram: true });
-  assert.equal(me.notifyChannel, null, "вход через Telegram не включает напоминания");
+  assert.equal(me.notifyChannel, "telegram");
 
   assert.equal((await call(anna, "PUT", "/api/me", { notifyChannel: "max" })).status, 409, "нельзя выбрать непривязанный мессенджер");
-  assert.equal((await call(anna, "PUT", "/api/me", { notifyChannel: "telegram" })).status, 400, "напоминания только в MAX");
   assert.equal((await call(anna, "PUT", "/api/me", { notifyChannel: "icq" })).status, 400);
   assert.equal((await call(anna, "POST", "/api/me/unlink", { channel: "telegram" })).status, 409, "единственный способ входа не отвязать");
 
@@ -631,16 +631,16 @@ test("привязка второго мессенджера, выбор кан�
   sent.length = 0;
   const linked = await link(anna, "max", 3003);
   assert.deepEqual(linked, { status: "linked", channel: "max" });
-  assert.ok(sent.some((item) => item.channel === "max" && /приходить сюда/.test(item.text)), "бот обещает напоминания в MAX");
+  assert.ok(sent.some((item) => item.channel === "max" && /приходят в Telegram/.test(item.text)), "бот объясняет, куда идут уведомления");
   const afterLink = (await call(anna, "GET", "/api/me")).body;
   assert.deepEqual(afterLink.linked, { max: true, telegram: true });
-  assert.equal(afterLink.notifyChannel, "max", "привязка MAX включает напоминания");
+  assert.equal(afterLink.notifyChannel, "telegram", "выбранный канал не меняется сам");
 
   // Теперь вход через MAX открывает тот же аккаунт.
   const viaMax = await login("max", 3003, "Анна");
   assert.equal(viaMax.isNew, false);
   assert.equal((await call(viaMax, "GET", "/api/me")).body.id, me.id);
-  assert.equal((await call(viaMax, "GET", "/api/me")).body.notifyChannel, "max", "повторный вход не сбрасывает MAX");
+  assert.equal((await call(viaMax, "GET", "/api/me")).body.notifyChannel, "telegram", "повторный вход не перебивает выбор");
 
   // Токен привязки одноразовый и принадлежит создавшему.
   const stray = (await call(anna, "POST", "/api/me/link")).body;
@@ -656,11 +656,11 @@ test("привязка второго мессенджера, выбор кан�
   assert.deepEqual(sent.map((item) => [item.channel, item.target]), [["max", "3003"]], "проверка уходит в выбранный мессенджер");
   assert.equal((await call(anna, "POST", "/api/me/notify-test")).status, 429, "частые проверки ограничены");
 
-  /* --- Отвязка MAX снимает канал напоминаний, на Telegram не переключает --- */
+  /* --- Отвязка: канал уведомлений переключается на оставшийся --- */
   const unlinked = await call(anna, "POST", "/api/me/unlink", { channel: "max" });
   assert.equal(unlinked.status, 200);
   assert.deepEqual(unlinked.body.linked, { max: false, telegram: true });
-  assert.equal(unlinked.body.notifyChannel, null);
+  assert.equal(unlinked.body.notifyChannel, "telegram");
   assert.equal((await call(anna, "POST", "/api/me/unlink", { channel: "max" })).status, 409, "повторная отвязка");
 
   /* --- Конфликт: этот MAX принадлежит профилю с прогрессом --- */
@@ -758,8 +758,8 @@ test("журнал попыток: сервер сам проверяет отв
 test("домашние работы: черновик, публикация, чужая группа 404, сдача, проверка и одно due-напоминание", { skip }, async (t) => {
   const { call, login, pool, config, sent, send } = await createHarness(t, { PUBLIC_SITE_URL: "https://example.test" });
   const teacher = await login("telegram", 7101, "Учитель");
-  const masha = await login("max", 7102, "Маша");
-  const vanya = await login("max", 7103, "Ваня");
+  const masha = await login("telegram", 7102, "Маша");
+  const vanya = await login("telegram", 7103, "Ваня");
   const stranger = await login("telegram", 7104, "Чужой");
   const me = async (auth) => (await call(auth, "GET", "/api/me")).body;
   const [teacherMe, mashaMe, vanyaMe] = [await me(teacher), await me(masha), await me(vanya)];
@@ -809,7 +809,7 @@ test("домашние работы: черновик, публикация, ч�
   assert.equal(sent[0].target, "7102");
   assert.match(sent[0].text, /Рычаг/);
   assert.match(sent[0].text, /https:\/\/example.test\/homework\/\?id=/);
-  await pool.query("UPDATE users SET notify_channel='max' WHERE id=$1", [vanyaMe.id]);
+  await pool.query("UPDATE users SET notify_channel='telegram' WHERE id=$1", [vanyaMe.id]);
   assert.equal((await call(masha, "GET", `/api/groups/${group.id}/assignments`)).body.assignments.length, 1);
   assert.equal((await call(masha, "GET", path)).status, 200);
 
@@ -962,3 +962,22 @@ test("банк задач: публичное чтение, права creator, 
 
 
 
+test("очередь Telegram для ретранслятора: постановка, секрет, выдача и подтверждение", { skip }, async (t) => {
+  const { app, config } = await createHarness(t, { TELEGRAM_RELAY: "true", TELEGRAM_BOT_TOKEN: "x" });
+  const outbox = (headers = { "x-telegram-bot-api-secret-token": "tg" }) =>
+    app.inject({ method: "GET", url: "/relay/telegram/outbox", headers });
+
+  assert.equal(await sendBotMessage(config, "telegram", 42, "Привет"), true, "в режиме ретранслятора сообщение уходит в очередь");
+  assert.equal((await outbox({ "x-telegram-bot-api-secret-token": "чужой" })).statusCode, 401);
+  const { messages } = (await outbox()).json();
+  assert.deepEqual(messages.map(({ chatId, text }) => ({ chatId, text })), [{ chatId: "42", text: "Привет" }]);
+
+  const ack = await app.inject({
+    method: "POST",
+    url: "/relay/telegram/outbox/ack",
+    headers: { "x-telegram-bot-api-secret-token": "tg" },
+    payload: { results: [{ id: messages[0].id, ok: true }] },
+  });
+  assert.equal(ack.statusCode, 200);
+  assert.deepEqual((await outbox()).json().messages, [], "подтверждённое сообщение второй раз не выдаётся");
+});
