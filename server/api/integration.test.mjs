@@ -981,3 +981,110 @@ test("очередь Telegram для ретранслятора: постано�
   assert.equal(ack.statusCode, 200);
   assert.deepEqual((await outbox()).json().messages, [], "подтверждённое сообщение второй раз не выдаётся");
 });
+
+test("ученики без группы: личное имя, аналитика, персональная домашка и изоляция получателя", { skip }, async (t) => {
+  const { call, login, pool, config, sent, send } = await createHarness(t);
+  const teacher = await login("telegram", 8201, "Учитель");
+  const otherTeacher = await login("telegram", 8202, "Другой учитель");
+  const student = await login("telegram", 8203, "Маша");
+  const stranger = await login("telegram", 8204, "Ваня");
+  const me = async (auth) => (await call(auth, "GET", "/api/me")).body;
+  const [teacherMe, otherMe, studentMe, strangerMe] = await Promise.all([me(teacher), me(otherTeacher), me(student), me(stranger)]);
+  await pool.query("UPDATE users SET role='teacher' WHERE id = ANY($1::uuid[])", [[teacherMe.id, otherMe.id]]);
+  const path = `/api/students/${studentMe.id}`;
+  assert.equal((await call(student, "GET", "/api/students")).status, 403);
+  assert.equal((await call(teacher, "GET", `${path}/oge-progress`)).status, 404);
+  assert.equal((await call(teacher, "PATCH", path, { label: "Чужое имя" })).status, 404);
+  assert.equal((await call(teacher, "POST", `${path}/assignments`, { title: "Чужая" })).status, 404);
+  await call(teacher, "POST", "/api/friends/accept", { code: studentMe.friendCode });
+  await call(otherTeacher, "POST", "/api/friends/accept", { code: studentMe.friendCode });
+  await call(teacher, "POST", "/api/friends/accept", { code: otherMe.friendCode });
+  assert.equal((await call(teacher, "GET", "/api/students")).body.students.length, 1, "учителя не попадают в ученики");
+  assert.equal((await call(student, "PATCH", path, { label: "Имя" })).status, 403);
+  assert.equal((await call(teacher, "PATCH", path, { label: "а".repeat(41) })).status, 400);
+  assert.equal((await call(teacher, "PATCH", path, { label: 17 })).status, 400);
+  assert.equal((await call(teacher, "PATCH", path, { label: "  Мария   К.  " })).body.label, "Мария К.");
+  assert.equal((await call(teacher, "GET", "/api/students")).body.students[0].label, "Мария К.");
+  assert.equal((await call(otherTeacher, "GET", "/api/students")).body.students[0].label, null);
+  assert.equal((await me(student)).displayName, "Маша", "личное имя не меняет профиль ученика");
+  const emptyProgress = (await call(teacher, "GET", `${path}/oge-progress`)).body;
+  assert.equal(emptyProgress.tasks.length, 22);
+  assert.equal(emptyProgress.student.label, "Мария К.");
+  assert.equal(emptyProgress.student.hasAutoAttempts, false);
+  assert.equal((await call(stranger, "GET", `${path}/oge-progress`)).status, 403);
+  assert.equal((await call(student, "POST", `${path}/assignments`, { title: "Нельзя" })).status, 403);
+  assert.equal((await call(teacher, "POST", `${path}/assignments`, { title: " " })).status, 400);
+  const created = await call(teacher, "POST", `${path}/assignments`, { title: "Личная практика" });
+  assert.equal(created.status, 200);
+  assert.equal(created.body.groupId, null);
+  assert.equal(created.body.studentId, studentMe.id);
+  assert.equal((await pool.query("SELECT count(*)::int AS count FROM groups")).rows[0].count, 0, "скрытая группа не создаётся");
+  const homework = `/api/assignments/${created.body.id}`;
+  assert.equal((await call(teacher, "GET", `${path}/assignments`)).body.assignments.length, 1);
+  assert.equal((await call(otherTeacher, "GET", `${path}/assignments`)).body.assignments.length, 0);
+  assert.equal((await call(student, "GET", "/api/me/assignments")).body.assignments.length, 0);
+  assert.equal((await call(student, "GET", homework)).status, 404);
+  assert.equal((await call(teacher, "POST", `${homework}/publish`)).status, 400);
+  const prepared = await call(teacher, "PUT", `${homework}/items`, { items: [
+    { sourceKind: "question", sourceId: "v2-06" },
+    { sourceKind: "board_task", sourceId: "v2-21" },
+    { sourceKind: "offline", sourceId: "Измерить объём воды" },
+  ] });
+  assert.equal(prepared.status, 200);
+  const [auto, board, offline] = prepared.body.items;
+  for (const auth of [otherTeacher, stranger]) {
+    assert.equal((await call(auth, "GET", homework)).status, 404);
+    assert.equal((await call(auth, "PATCH", homework, { title: "Чужая правка" })).status, 404);
+    assert.equal((await call(auth, "PUT", `${homework}/items`, { items: [] })).status, 404);
+    assert.equal((await call(auth, "POST", `${homework}/publish`)).status, 404);
+  }
+  sent.length = 0;
+  assert.equal((await call(teacher, "POST", `${homework}/publish`)).status, 200);
+  assert.deepEqual(sent.map((message) => message.target), ["8203"], "публикация отправляется только получателю");
+  assert.equal((await call(teacher, "POST", `${homework}/publish`)).status, 409);
+  assert.equal((await call(teacher, "PUT", `${homework}/items`, { items: [] })).status, 409);
+  assert.equal((await call(student, "GET", homework)).status, 200);
+  assert.equal((await call(student, "GET", "/api/me/assignments")).body.assignments.length, 1);
+  assert.equal((await call(stranger, "GET", "/api/me/assignments")).body.assignments.length, 0);
+  assert.equal((await call(student, "PATCH", homework, { dueAt: null })).status, 403);
+  for (const auth of [otherTeacher, stranger]) {
+    assert.equal((await call(auth, "GET", `${homework}/progress`)).status, 404);
+    assert.equal((await call(auth, "POST", `${homework}/items/${offline.id}/submit`)).status, 404);
+    assert.equal((await call(auth, "POST", `${homework}/items/${offline.id}/review`, { action: "confirm", userId: studentMe.id })).status, 404);
+  }
+  const now = new Date();
+  now.setHours(19, 0, 0, 0);
+  const due = new Date(now.getTime() + 86_400_000);
+  assert.equal((await call(teacher, "PATCH", homework, { dueAt: due.toISOString() })).status, 200);
+  sent.length = 0;
+  assert.equal(await sendHomeworkDueReminders(pool, config, now, send), 1);
+  assert.deepEqual(sent.map((message) => message.target), ["8203"]);
+  assert.equal(await sendHomeworkDueReminders(pool, config, now, send), 0);
+  assert.equal((await call(student, "POST", `${homework}/items/${offline.id}/submit`)).status, 200);
+  assert.equal((await call(teacher, "POST", `${homework}/items/${offline.id}/review`, { action: "confirm", userId: strangerMe.id })).status, 404);
+  assert.equal((await call(teacher, "POST", `${homework}/items/${offline.id}/review`, { action: "return", userId: studentMe.id, note: "Укажи единицы" })).status, 200);
+  assert.equal((await call(student, "GET", homework)).body.items.find((item) => item.id === offline.id).reviewNote, "Укажи единицы");
+  assert.equal((await call(student, "POST", `${homework}/items/${offline.id}/submit`)).status, 200);
+  assert.equal((await call(teacher, "POST", `${homework}/items/${offline.id}/review`, { action: "confirm", userId: studentMe.id })).status, 200);
+  assert.equal((await call(student, "POST", `${homework}/items/${board.id}/submit`)).status, 200);
+  assert.equal((await call(teacher, "POST", `${homework}/items/${board.id}/review`, { action: "confirm", userId: studentMe.id })).status, 200);
+  const event = { type: "answer", payload: { source: "homework", questionId: "v2-06", instanceId: "base", response: "30", sessionId: "personal-hw", context: `homework:${created.body.id}:${auto.id}`, durationMs: 1200 } };
+  await call(stranger, "POST", "/api/events", { events: [{ ...event, id: "forged-personal-hw" }] });
+  assert.equal((await pool.query("SELECT count(*)::int AS count FROM assignment_progress WHERE user_id = $1", [strangerMe.id])).rows[0].count, 0, "чужая попытка не подтверждает личное ДЗ");
+  assert.equal((await call(student, "POST", "/api/events", { events: [{ ...event, id: "personal-hw" }] })).body.results[0].status, "applied");
+  assert.equal((await call(student, "GET", `${homework}/progress`)).body.completed, true);
+  const progress = (await call(teacher, "GET", `${homework}/progress`)).body;
+  assert.equal(progress.students.length, 1);
+  assert.equal(progress.students[0].completed, true);
+  assert.equal(progress.students[0].label, "Мария К.");
+  assert.equal((await call(student, "GET", "/api/me/assignments")).body.assignments[0].myCompleted, true);
+  const analytics = (await call(teacher, "GET", `${path}/oge-progress`)).body;
+  assert.ok(analytics.tasks.some((task) => task.total > 0));
+  assert.ok(analytics.tasks.flatMap((task) => task.items).some((item) => item.id === "v2-21" && item.status === "submitted_ungraded"));
+  await pool.query("DELETE FROM notification_log WHERE kind='homework_due'");
+  assert.equal(await sendHomeworkDueReminders(pool, config, now, send), 0, "завершённую работу не напоминаем");
+  assert.equal((await call(teacher, "PATCH", homework, { status: "closed" })).status, 200);
+  assert.equal((await call(student, "POST", `${homework}/items/${offline.id}/submit`)).status, 409);
+  assert.equal((await call(teacher, "PATCH", path, { label: null })).body.label, null);
+  assert.equal((await call(teacher, "GET", "/api/students")).body.students[0].label, null);
+});

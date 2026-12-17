@@ -39,6 +39,8 @@ export type LoginPoll =
   | { status: "ready"; sessionToken: string; isNew: boolean; expiresAt: string };
 
 export interface Friend {
+  /** Личное имя ученика, видимое только текущему преподавателю. */
+  label?: string | null;
   id: string;
   displayName: string;
   avatar: Partial<AvatarConfig> | null;
@@ -217,7 +219,8 @@ export interface AssignmentItem {
 
 export interface AssignmentSummary {
   id: string;
-  groupId: string;
+  groupId: string | null;
+  studentId?: string | null;
   title: string;
   status: AssignmentStatus;
   dueAt: string | null;

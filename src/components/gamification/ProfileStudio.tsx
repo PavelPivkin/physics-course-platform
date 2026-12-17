@@ -106,6 +106,7 @@ export default function ProfileStudio({ base }: { base: string }) {
           </label>
           <ProfileStats progress={progress} streak={streak} now={now} />
           <AccountPanel />
+          {audience === "student" && <a className="btn btn-outline" href={`${base}homework/`}>Мои домашние работы</a>}
           {audience === "student" && (
             <section className="parent-report-settings" aria-label="Отчёт для родителей">
               <h3>Для родителей</h3>

@@ -193,6 +193,12 @@ export function createApiClient({ base, fetchImpl, storage = null, timeoutMs = 1
     importGuest: (state: PlayerState) => request<{ state: PlayerState; imported: boolean }>("POST", "/api/state/import", { state }),
     sendEvents: (events: Array<ServerEvent & { id: string }>) => request<EventsResponse>("POST", "/api/events", { events }),
 
+    students: () => request<{ students: Friend[] }>("GET", "/api/students"),
+    setStudentLabel: (id: string, label: string | null) => request<{ label: string | null }>("PATCH", `/api/students/${encodeURIComponent(id)}`, { label }),
+    rosterStudentOgeProgress: (id: string) => request<{ student: GroupOgeStudentSummary; tasks: OgeTaskProgress[] }>("GET", `/api/students/${encodeURIComponent(id)}/oge-progress`),
+    studentAssignments: (id: string) => request<{ assignments: AssignmentSummary[] }>("GET", `/api/students/${encodeURIComponent(id)}/assignments`),
+    createStudentAssignment: (id: string, input: { title: string; dueAt?: string | null }) => request<Assignment>("POST", `/api/students/${encodeURIComponent(id)}/assignments`, input),
+    myPersonalAssignments: () => request<{ assignments: AssignmentSummary[] }>("GET", "/api/me/assignments"),
     friends: () => request<{ friends: Friend[] }>("GET", "/api/friends"),
     acceptInvite: (code: string) => request<{ friendId: string; created: boolean }>("POST", "/api/friends/accept", { code }),
     duels: () => request<{ duels: Duel[] }>("GET", "/api/duels"),

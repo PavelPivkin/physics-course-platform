@@ -32,7 +32,8 @@ import { registerTelegramRelay } from "./telegram-outbox.mjs";
 import { createBoard, getBoard, listBoards, updateBoard, listBoardMembers, setBoardAccess, deleteBoard, listBoardContacts, getBoardLink, setBoardLink, joinBoardLink, setBoardGroup } from "./boards.mjs";
 import { registerBoardLive } from "./board-live.mjs";
 import { createGroup, getGroup, joinInvite, leaveGroup, listGroupBoards, listGroups, listMembers, previewInvite, removeMember, setInvite, setMemberLabel, updateGroup } from "./groups.mjs";
-import { groupOgeProgress, myOgeReport, studentOgeProgress } from "./oge-progress.mjs";
+import { listStudents, setStudentLabel } from "./students.mjs";
+import { rosterStudentOgeProgress, groupOgeProgress, myOgeReport, studentOgeProgress } from "./oge-progress.mjs";
 import {
   createAssignment,
   getAssignment,
@@ -43,6 +44,7 @@ import {
   setAssignmentItems,
   submitAssignmentItem,
   updateAssignment,
+  createStudentAssignment, listStudentAssignments, listMyPersonalAssignments,
 } from "./assignments.mjs";
 import { registerBankRoutes } from "./bank.mjs";
 
@@ -219,6 +221,13 @@ export function buildApp({ pool, config, send = sendBotMessage, logger = true })
   app.post("/api/invites/:token/join", authed, async (request) => joinInvite(pool, request.userId, request.params.token, request.body ?? {}));
 
   /* ----- Друзья, дуэли, лиги ----- */
+  app.get("/api/students", authed, async (request) => ({ students: await listStudents(pool, request.userId) }));
+  app.patch("/api/students/:id", authed, async (request) => setStudentLabel(pool, request.userId, request.params.id, request.body ?? {}));
+  app.get("/api/students/:id/oge-progress", authed, async (request) => rosterStudentOgeProgress(pool, request.userId, request.params.id));
+  app.get("/api/students/:id/assignments", authed, async (request) => ({ assignments: await listStudentAssignments(pool, request.userId, request.params.id) }));
+  app.post("/api/students/:id/assignments", authed, async (request) => createStudentAssignment(pool, request.userId, request.params.id, request.body ?? {}));
+  app.get("/api/me/assignments", authed, async (request) => ({ assignments: await listMyPersonalAssignments(pool, request.userId) }));
+
   app.get("/api/friends", authed, async (request) => ({ friends: await listFriends(pool, request.userId) }));
 
   app.post("/api/friends/accept", authed, async (request) => {

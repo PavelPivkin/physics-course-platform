@@ -4,6 +4,11 @@ import { AuthGate } from "./AccountPanel.tsx";
 import { Currency } from "./Currency.tsx";
 import { plural, SocialAvatar, useLoad } from "./socialShared.tsx";
 import { duelsEnabled } from "../../lib/gamification/features.ts";
+import { isTeachingRole } from "../../lib/account/roles.ts";
+import { IconChart, IconEllipsis, IconPencil, IconPlus } from "../tasks/icons.tsx";
+import { closeDropdown } from "../tasks/ui.tsx";
+import { StudentDetails, StudentNameDialog, type StudentAction } from "./StudentDetails.tsx";
+import { OrbitLoader } from "./OrbitLoader.tsx";
 import { useAccount } from "./useAccount.ts";
 
 const PENDING_INVITE_KEY = "physics-pending-invite";
@@ -63,17 +68,19 @@ function FriendCard({
   mode,
   busy,
   onChallenge,
+  onStudentAction,
 }: {
   friend: Friend;
   mode: RosterMode;
   busy: boolean;
   onChallenge: (friend: Friend) => void;
+  onStudentAction: (friend: Friend, action: StudentAction) => void;
 }) {
   return (
     <li className="list-row">
       <SocialAvatar avatar={friend.avatar} name={friend.displayName} size={48} />
-      <div className="friend-main">
-        <strong className="friend-name">{friend.displayName}</strong>
+      <div className="friend-main list-col-grow">
+        <strong className="friend-name">{(mode === "students" && friend.label) || friend.displayName}</strong>
         <p className="friend-meta">
           <Currency kind="streak" amount={friend.streak} />
           <Currency kind="impulse" amount={friend.totalImpulse} />
@@ -90,11 +97,18 @@ function FriendCard({
         )}
       </div>
       {(mode === "students" || duelsEnabled()) && (
-        <div className="list-col-grow friend-actions">
+        <div className="friend-actions">
           {mode === "students" ? (
-            <button className="btn btn-outline btn-quiet btn-sm" type="button">
-              Аналитика
-            </button>
+            <div className="dropdown dropdown-end">
+              <button className="btn btn-outline btn-square btn-sm" type="button" aria-label={`Действия: ${friend.label || friend.displayName}`}>
+                <IconEllipsis className="size-6" />
+              </button>
+              <ul tabIndex={0} className="dropdown-content menu z-30 w-56 max-w-[calc(100vw-2rem)] rounded-box border border-base-content/20 bg-base-200 p-2 shadow-lg">
+                <li><button type="button" onClick={() => { closeDropdown(); onStudentAction(friend, "analytics"); }}><IconChart className="size-5" />Аналитика</button></li>
+                <li><button type="button" onClick={() => { closeDropdown(); onStudentAction(friend, "homework"); }}><IconPlus className="size-5" />Задать ДЗ</button></li>
+                <li><button type="button" onClick={() => { closeDropdown(); onStudentAction(friend, "rename"); }}><IconPencil className="size-5" />Редактировать имя</button></li>
+              </ul>
+            </div>
           ) : (
             <button className="btn btn-outline btn-quiet btn-sm" type="button" disabled={busy} onClick={() => onChallenge(friend)}>
               Вызвать на дуэль
@@ -111,12 +125,18 @@ function FriendsContent({ base, mode }: { base: string; mode: RosterMode }) {
   const { account, state } = useAccount();
   const api = account.client!;
   const me = state.me!;
-  const list = useLoad(() => api.friends().then((result) => result.friends), 30_000);
+  const list = useLoad(() => mode === "students" ? api.students().then((result) => result.students) : api.friends().then((result) => result.friends), 30_000);
   const [notice, setNotice] = useState("");
   const [problem, setProblem] = useState("");
   const [code, setCode] = useState("");
   const [busyId, setBusyId] = useState("");
   const [copied, setCopied] = useState("");
+  const [selected, setSelected] = useState<{ student: Friend; action: "analytics" | "homework" } | null>(null);
+  const [renaming, setRenaming] = useState<Friend | null>(null);
+  const studentAction = (student: Friend, action: StudentAction) => {
+    if (action === "rename") setRenaming(student);
+    else { setSelected({ student, action }); window.scrollTo({ top: 0 }); }
+  };
 
   const report = (message: string, isError = false) => {
     setNotice(isError ? "" : message);
@@ -185,6 +205,7 @@ function FriendsContent({ base, mode }: { base: string; mode: RosterMode }) {
   ].filter((item): item is { key: string; label: string; value: string } => Boolean(item.value));
 
   const friends = list.data ?? [];
+  if (selected) return <StudentDetails key={selected.student.id} student={friends.find((student) => student.id === selected.student.id) ?? selected.student} initialView={selected.action} base={base} onBack={() => setSelected(null)} />;
 
   return (
     <>
@@ -242,7 +263,7 @@ function FriendsContent({ base, mode }: { base: string; mode: RosterMode }) {
         </div>
         {list.loading && friends.length === 0 && (
           <p className="social-empty" role="status">
-            <span className="loading loading-spinner loading-sm" /> Загружаем…
+            <OrbitLoader size="sm" /> Загружаем…
           </p>
         )}
         {list.error && <div className="alert alert-error" role="alert"><span>{list.error}</span></div>}
@@ -252,20 +273,27 @@ function FriendsContent({ base, mode }: { base: string; mode: RosterMode }) {
         {friends.length > 0 && (
           <ul className="list friend-list">
             {friends.map((friend) => (
-              <FriendCard key={friend.id} friend={friend} mode={mode} busy={busyId === friend.id} onChallenge={challenge} />
+              <FriendCard key={friend.id} friend={friend} mode={mode} busy={busyId === friend.id} onChallenge={challenge} onStudentAction={studentAction} />
             ))}
           </ul>
         )}
       </section>
+      {renaming && <StudentNameDialog key={renaming.id} student={renaming} onClose={() => setRenaming(null)} onSaved={list.reload} />}
     </>
   );
+}
+
+function RosterAccess({ base, mode }: { base: string; mode: RosterMode }) {
+  const { state } = useAccount();
+  if (mode === "students" && !isTeachingRole(state.me?.role)) return <p className="social-empty">Список учеников доступен преподавателю.</p>;
+  return <FriendsContent base={base} mode={mode} />;
 }
 
 export default function FriendsPage({ base, mode = "friends" }: { base: string; mode?: RosterMode }) {
   useEffect(rememberInviteFromUrl, []);
   return (
     <AuthGate title={ROSTER_COPY[mode].gate}>
-      <FriendsContent base={base} mode={mode} />
+      <RosterAccess base={base} mode={mode} />
     </AuthGate>
   );
 }

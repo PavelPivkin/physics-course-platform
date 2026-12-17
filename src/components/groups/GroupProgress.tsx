@@ -30,7 +30,7 @@ function ItemList({ items, base }: { items: OgeItemProgress[]; base: string }) {
   );
 }
 
-function TaskRows({
+export function TaskRows({
   tasks,
   mode,
   studentsNever,

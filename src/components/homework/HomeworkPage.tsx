@@ -1,3 +1,4 @@
+import { OrbitLoader } from "../gamification/OrbitLoader.tsx";
 import { useState } from "react";
 import { formatTitle } from "../../data/itemCatalog.ts";
 import { formatHomeworkDue, homeworkProgressLabel, homeworkStatusLabel } from "../../lib/groups/homework.ts";
@@ -82,7 +83,9 @@ function HomeworkContent({ id, base }: { id: string; base: string }) {
 
   return (
     <>
-      <p className="social-hint"><a href={`${base}groups/?g=${encodeURIComponent(assignment.groupId)}`}>← К группе</a></p>
+      <p className="social-hint">{assignment.groupId
+        ? <a href={`${base}groups/?g=${encodeURIComponent(assignment.groupId)}`}>← К группе</a>
+        : <a href={`${base}homework/`}>← К моим домашним работам</a>}</p>
       <header className="social-head">
         <h1>{assignment.title}</h1>
         <p className="friend-badges">
@@ -105,6 +108,29 @@ function HomeworkContent({ id, base }: { id: string; base: string }) {
   );
 }
 
+export function PersonalHomeworkList({ base }: { base: string }) {
+  const { account } = useAccount();
+  const loaded = useLoad(() => account.client!.myPersonalAssignments().then((result) => result.assignments), 30_000);
+  return (
+    <section className="social-card min-w-0" aria-label="Персональные домашние работы">
+      <h2>Мои домашние работы</h2>
+      <p className="social-lead">Задания, которые преподаватель назначил лично вам.</p>
+      {loaded.loading && <div role="status"><OrbitLoader label="Загружаем работы…" /></div>}
+      {loaded.error && <p className="text-error" role="alert">{loaded.error}</p>}
+      {!loaded.loading && !loaded.error && !loaded.data?.length && <p className="social-empty">Персональных домашних работ пока нет.</p>}
+      <ul className="list">
+        {loaded.data?.map((work) => <li className="list-row min-w-0" key={work.id}>
+          <div className="list-col-grow min-w-0">
+            <a className="link [overflow-wrap:anywhere]" href={`${base}homework/?id=${encodeURIComponent(work.id)}`}>{work.title}</a>
+            <p className="text-sm text-base-content/70">{homeworkStatusLabel(work.status)} · Срок: {formatHomeworkDue(work.dueAt)}</p>
+            <p className="text-sm">{work.myCompleted ? "Все обязательные пункты приняты" : `Принято ${work.myConfirmedCount ?? 0} из ${work.myRequiredCount ?? 0}`}</p>
+          </div>
+        </li>)}
+      </ul>
+    </section>
+  );
+}
+
 export default function HomeworkPage({ base }: { base: string }) {
   const id = new URLSearchParams(window.location.search).get("id")?.trim() ?? "";
   return (
@@ -113,7 +139,8 @@ export default function HomeworkPage({ base }: { base: string }) {
         {id ? <HomeworkContent id={id} base={base} /> : (
           <>
             <header className="social-head"><h1>Домашняя работа</h1></header>
-            <p className="room-error" role="alert">В ссылке нет номера работы. Откройте её из группы.</p>
+            <p><a className="btn btn-ghost" href={`${base}profile/`}>← К профилю</a></p>
+            <PersonalHomeworkList base={base} />
           </>
         )}
       </AuthGate>

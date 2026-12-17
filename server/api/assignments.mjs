@@ -12,6 +12,7 @@ import { sendBotMessage } from "./bots.mjs";
 import { withTransaction } from "./db.mjs";
 import { requireGroupMember, requireGroupTeacher } from "./groups.mjs";
 import { claimNotification, releaseNotification } from "./notify-log.mjs";
+import { requireStudent } from "./students.mjs";
 import { ApiError } from "./service.mjs";
 
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
@@ -57,7 +58,20 @@ async function loadAssignment(client, userId, id) {
   assignmentId(id);
   const { rows } = await client.query("SELECT * FROM assignments WHERE id = $1", [id]);
   if (!rows[0]) throw new ApiError(404, "Работа не найдена или доступ закрыт");
-  const group = await requireGroupMember(client, userId, rows[0].group_id);
+  const row = rows[0];
+  let group;
+  if (row.student_id) {
+    if (userId === row.created_by) {
+      await requireStudent(client, userId, row.student_id);
+      group = { member_role: "teacher", archived_at: null };
+    } else if (userId === row.student_id) {
+      group = { member_role: "student", archived_at: null };
+    } else {
+      throw new ApiError(404, "Работа не найдена или доступ закрыт");
+    }
+  } else {
+    group = await requireGroupMember(client, userId, row.group_id);
+  }
   if (hiddenFromStudent(group, rows[0])) throw new ApiError(404, "Работа не найдена или доступ закрыт");
   return { assignment: rows[0], group };
 }
@@ -92,6 +106,7 @@ function presentAssignment(row, items, extra = {}) {
   return {
     id: row.id,
     groupId: row.group_id,
+    studentId: row.student_id ?? null,
     title: row.title,
     status: row.status,
     dueAt: row.due_at,
@@ -145,14 +160,19 @@ function dueText(config, assignment) {
   return `Завтра срок домашней работы «${assignment.title}». Ещё не все обязательные пункты закрыты — загляни: ${homeworkUrl(config, assignment.id)}`;
 }
 
-async function notifyStudents(pool, config, assignment, kind, text, send, now = new Date()) {
+async function notificationRecipients(pool, assignment) {
   const { rows } = await pool.query(
-    `SELECT u.id, u.notify_channel, u.max_user_id, u.telegram_user_id
-       FROM group_members m JOIN users u ON u.id = m.user_id
-      WHERE m.group_id = $1 AND m.role = 'student' AND m.left_at IS NULL
-        AND u.notify_enabled AND u.notify_channel IS NOT NULL`,
-    [assignment.group_id],
-  );
+    `SELECT u.id, u.notify_channel, u.max_user_id, u.telegram_user_id FROM users u
+      WHERE u.notify_enabled AND u.notify_channel IS NOT NULL
+        AND (($2::uuid IS NOT NULL AND u.id = $2) OR ($2::uuid IS NULL AND EXISTS (
+          SELECT 1 FROM group_members m WHERE m.user_id = u.id AND m.group_id = $1
+            AND m.role = 'student' AND m.left_at IS NULL)))`,
+    [assignment.group_id, assignment.student_id ?? null]);
+  return rows;
+}
+
+async function notifyStudents(pool, config, assignment, kind, text, send, now = new Date()) {
+  const rows = await notificationRecipients(pool, assignment);
   const day = dateKey(now);
   let sent = 0;
   for (const row of rows) {
@@ -240,6 +260,7 @@ export async function listAssignments(pool, userId, groupIdValue) {
     result.push({
       id: row.id,
       groupId: row.group_id,
+      studentId: row.student_id ?? null,
       title: row.title,
       status: row.status,
       dueAt: row.due_at,
@@ -280,7 +301,7 @@ export async function getAssignment(pool, userId, id) {
 export async function updateAssignment(pool, userId, id, input) {
   await withTransaction(pool, async (client) => {
     const { assignment, group } = await loadAssignment(client, userId, id);
-    if (group.member_role !== "teacher") throw new ApiError(403, "Это действие доступно только преподавателю группы");
+    if (group.member_role !== "teacher") throw new ApiError(403, "Это действие доступно только преподавателю");
     if (group.archived_at && input.status !== undefined) throw new ApiError(409, "Группа в архиве");
     if (input.title !== undefined) {
       if (assignment.status !== "draft") throw new ApiError(409, "После публикации название уже не меняем");
@@ -303,7 +324,7 @@ export async function setAssignmentItems(pool, userId, id, input) {
   const items = normalizeItems(input.items);
   await withTransaction(pool, async (client) => {
     const { assignment, group } = await loadAssignment(client, userId, id);
-    if (group.member_role !== "teacher") throw new ApiError(403, "Это действие доступно только преподавателю группы");
+    if (group.member_role !== "teacher") throw new ApiError(403, "Это действие доступно только преподавателю");
     if (assignment.status !== "draft") throw new ApiError(409, "После публикации состав пунктов уже не меняется");
     await replaceItems(client, assignment.id, items);
     await client.query("UPDATE assignments SET updated_at = now() WHERE id = $1", [assignment.id]);
@@ -314,7 +335,7 @@ export async function setAssignmentItems(pool, userId, id, input) {
 export async function publishAssignment(pool, config, userId, id, send) {
   const published = await withTransaction(pool, async (client) => {
     const { assignment, group } = await loadAssignment(client, userId, id);
-    if (group.member_role !== "teacher") throw new ApiError(403, "Это действие доступно только преподавателю группы");
+    if (group.member_role !== "teacher") throw new ApiError(403, "Это действие доступно только преподавателю");
     if (group.archived_at) throw new ApiError(409, "Группа в архиве");
     if (assignment.status !== "draft") throw new ApiError(409, "Работа уже опубликована");
     const items = await loadItems(client, assignment.id);
@@ -343,7 +364,10 @@ export async function getAssignmentProgress(pool, userId, id) {
       items: items.map((item) => presentItem(item, progress.get(item.id))),
     };
   }
-  const { rows: students } = await pool.query(
+  const { rows: students } = assignment.student_id ? await pool.query(
+    `SELECT u.id AS user_id, u.display_name, l.label FROM users u
+       LEFT JOIN student_labels l ON l.student_id = u.id AND l.teacher_id = $2
+      WHERE u.id = $1`, [assignment.student_id, assignment.created_by]) : await pool.query(
     `SELECT m.user_id, m.label, u.display_name
        FROM group_members m JOIN users u ON u.id = m.user_id
       WHERE m.group_id = $1 AND m.role = 'student' AND m.left_at IS NULL
@@ -386,7 +410,7 @@ export async function getAssignmentProgress(pool, userId, id) {
 export async function submitAssignmentItem(pool, userId, id, itemIdValue) {
   return withTransaction(pool, async (client) => {
     const { assignment, group } = await loadAssignment(client, userId, id);
-    if (group.member_role !== "student") throw new ApiError(403, "Сдать пункт может только ученик группы");
+    if (group.member_role !== "student") throw new ApiError(403, "Сдать пункт может только ученик");
     if (assignment.status !== "published") throw new ApiError(409, "Работа сейчас не принимает сдачу");
     const { rows } = await client.query(
       "SELECT * FROM assignment_items WHERE id = $1 AND assignment_id = $2", [itemId(itemIdValue), assignment.id]);
@@ -414,7 +438,8 @@ export async function reviewAssignmentItem(pool, userId, id, itemIdValue, input)
   if (!UUID.test(targetId)) throw new ApiError(400, "Некорректный ученик");
   return withTransaction(pool, async (client) => {
     const { assignment, group } = await loadAssignment(client, userId, id);
-    if (group.member_role !== "teacher") throw new ApiError(403, "Это действие доступно только преподавателю группы");
+    if (group.member_role !== "teacher") throw new ApiError(403, "Это действие доступно только преподавателю");
+    if (assignment.student_id && targetId !== assignment.student_id) throw new ApiError(404, "Ученик не является получателем работы");
     const { rows } = await client.query(
       "SELECT * FROM assignment_items WHERE id = $1 AND assignment_id = $2", [itemId(itemIdValue), assignment.id]);
     const item = rows[0];
@@ -446,13 +471,7 @@ export async function sendHomeworkDueReminders(pool, config, now = new Date(), s
   let sent = 0;
   for (const assignment of due) {
     const items = await loadItems(pool, assignment.id);
-    const { rows: students } = await pool.query(
-      `SELECT u.id, u.notify_channel, u.max_user_id, u.telegram_user_id
-         FROM group_members m JOIN users u ON u.id = m.user_id
-        WHERE m.group_id = $1 AND m.role = 'student' AND m.left_at IS NULL
-          AND u.notify_enabled AND u.notify_channel IS NOT NULL`,
-      [assignment.group_id],
-    );
+    const students = await notificationRecipients(pool, assignment);
     const { rows: progressRows } = await pool.query(
       "SELECT user_id, item_id, status FROM assignment_progress WHERE assignment_id = $1",
       [assignment.id],
@@ -484,4 +503,34 @@ export async function sendHomeworkDueReminders(pool, config, now = new Date(), s
 
 function inWindowNow(now, window) {
   return now.getHours() >= window.from && now.getHours() < window.to;
+}
+
+/** Личные работы видны только назначившему преподавателю и получателю. */
+export async function listStudentAssignments(pool, teacherId, studentId) {
+  await requireStudent(pool, teacherId, studentId);
+  const { rows } = await pool.query(
+    "SELECT * FROM assignments WHERE created_by = $1 AND student_id = $2 ORDER BY status = 'draft' DESC, created_at DESC",
+    [teacherId, studentId]);
+  return Promise.all(rows.map(async (row) => presentAssignment(row, await loadItems(pool, row.id))));
+}
+
+export async function createStudentAssignment(pool, teacherId, studentId, input) {
+  await requireStudent(pool, teacherId, studentId);
+  const { rows } = await pool.query(
+    "INSERT INTO assignments (student_id, created_by, title, due_at) VALUES ($1,$2,$3,$4) RETURNING id",
+    [studentId, teacherId, cleanTitle(input.title), parseDueAt(input.dueAt)]);
+  return getAssignment(pool, teacherId, rows[0].id);
+}
+
+export async function listMyPersonalAssignments(pool, userId) {
+  const { rows } = await pool.query(
+    "SELECT * FROM assignments WHERE student_id = $1 AND status <> 'draft' ORDER BY created_at DESC", [userId]);
+  return Promise.all(rows.map(async (row) => {
+    const items = await loadItems(pool, row.id);
+    const progress = await progressMap(pool, row.id, userId);
+    const summary = summaryFor(items, progress);
+    return presentAssignment(row, items, { summary: {
+      myConfirmedCount: summary.confirmedCount, myRequiredCount: summary.requiredCount, myCompleted: summary.completed,
+    } });
+  }));
 }

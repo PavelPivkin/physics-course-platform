@@ -5,6 +5,7 @@ import {
   summarizeStudent,
 } from "../../src/lib/oge/project.ts";
 import { ApiError } from "./service.mjs";
+import { requireStudent } from "./students.mjs";
 import { requireGroupTeacher } from "./groups.mjs";
 
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
@@ -120,4 +121,15 @@ export async function myOgeReport(pool, userId) {
   const now = new Date();
   const [attempts, homework] = await Promise.all([attemptsByUser(pool, [userId]), homeworkByUser(pool, [userId])]);
   return parentOgeSnapshot(projectOf(userId, attempts, homework, now));
+}
+
+/** Личный разбор из списка учеников, включая практику и ДЗ вне групп. */
+export async function rosterStudentOgeProgress(pool, teacherId, studentId) {
+  const student = await requireStudent(pool, teacherId, studentId);
+  const [attempts, homework] = await Promise.all([attemptsByUser(pool, [student.id]), homeworkByUser(pool, [student.id])]);
+  const projection = projectOf(student.id, attempts, homework, new Date());
+  return {
+    student: summarizeStudent(student.id, student.display_name, student.label ?? null, projection),
+    tasks: projection.tasks,
+  };
 }

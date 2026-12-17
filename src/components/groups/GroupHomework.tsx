@@ -29,6 +29,11 @@ import { plural, useLoad } from "../gamification/socialShared.tsx";
 import { useAccount } from "../gamification/useAccount.ts";
 import HomeworkCatalogFilter from "./HomeworkCatalogFilter.tsx";
 
+type HomeworkTarget = Pick<Group, "role" | "archived"> & (
+  | { groupId: string; studentId?: never }
+  | { studentId: string; groupId?: never }
+);
+
 type View = { kind: "list" } | { kind: "edit"; id: string } | { kind: "progress"; id: string };
 
 function toLocalInput(iso: string | null | undefined): string {
@@ -63,9 +68,9 @@ function NotifyHint({ base }: { base: string }) {
 }
 
 function AssignmentList({
-  group, base, onEdit, onProgress, onCreated,
+  target, base, onEdit, onProgress, onCreated,
 }: {
-  group: Group;
+  target: HomeworkTarget;
   base: string;
   onEdit: (id: string) => void;
   onProgress: (id: string) => void;
@@ -73,18 +78,18 @@ function AssignmentList({
 }) {
   const { account } = useAccount();
   const api = account.client!;
-  const list = useLoad(() => api.groupAssignments(group.id).then((result) => result.assignments), 20_000);
+  const list = useLoad(() => (target.studentId ? api.studentAssignments(target.studentId) : api.groupAssignments(target.groupId!)).then((result) => result.assignments), 20_000);
   const [title, setTitle] = useState("");
   const [busy, setBusy] = useState(false);
   const [problem, setProblem] = useState("");
-  const isTeacher = group.role === "teacher";
+  const isTeacher = target.role === "teacher";
   const assignments = list.data ?? [];
 
   const create = async () => {
     setBusy(true);
     setProblem("");
     try {
-      const created = await api.createAssignment(group.id, { title: title.trim() });
+      const created = await (target.studentId ? api.createStudentAssignment(target.studentId, { title: title.trim() }) : api.createAssignment(target.groupId!, { title: title.trim() }));
       setTitle("");
       await list.reload();
       onCreated(created.id);
@@ -107,13 +112,13 @@ function AssignmentList({
           : "Работы группы: решите вопросы, откройте доску или отметьте офлайн-пункт."}
       </p>
       {!isTeacher && <NotifyHint base={base} />}
-      {isTeacher && !group.archived && (
+      {isTeacher && !target.archived && (
         <form className="invite-add" onSubmit={(event) => { event.preventDefault(); void create(); }}>
           <label>
             <span>Название</span>
-            <input value={title} onChange={(event) => setTitle(event.target.value)} maxLength={80} autoComplete="off" placeholder="Например, рычаг и моменты" />
+            <input className="input w-full min-w-0" value={title} onChange={(event) => setTitle(event.target.value)} maxLength={80} autoComplete="off" placeholder="Например, рычаг и моменты" />
           </label>
-          <button className="primary-button" type="submit" disabled={busy || !title.trim()}>Новая работа</button>
+          <button className="btn btn-primary" type="submit" disabled={busy || !title.trim()}>Новая работа</button>
         </form>
       )}
       {problem && <p className="room-error" role="alert">{problem}</p>}
@@ -156,10 +161,10 @@ function AssignmentList({
 }
 
 function Constructor({
-  id, group, onBack, onPublished,
+  id, target, onBack, onPublished,
 }: {
   id: string;
-  group: Group;
+  target: HomeworkTarget;
   onBack: () => void;
   onPublished: (id: string) => void;
 }) {
@@ -234,18 +239,18 @@ function Constructor({
   return (
     <section className="social-card" aria-label="Конструктор домашней работы">
       <div className="social-card-head">
-        <button className="link-button" type="button" onClick={onBack}>← К списку</button>
+        <button className="btn btn-ghost btn-sm" type="button" onClick={onBack}>← К списку</button>
       </div>
       <h2>Собрать работу</h2>
       <p className="social-lead">Сначала короткие вопросы, потом задачи на доске, в конце офлайн. После публикации пункты уже не меняются.</p>
       <form className="invite-add homework-meta" onSubmit={(event) => { event.preventDefault(); void save(); }}>
         <label>
           <span>Название</span>
-          <input value={title} onChange={(event) => setTitle(event.target.value)} maxLength={80} autoComplete="off" />
+          <input className="input w-full min-w-0" value={title} onChange={(event) => setTitle(event.target.value)} maxLength={80} autoComplete="off" />
         </label>
         <label>
           <span>Срок сдачи</span>
-          <input type="datetime-local" value={dueAt} onChange={(event) => setDueAt(event.target.value)} />
+          <input className="input w-full min-w-0" type="datetime-local" value={dueAt} onChange={(event) => setDueAt(event.target.value)} />
         </label>
       </form>
 
@@ -264,10 +269,10 @@ function Constructor({
                   </p>
                 </div>
                 <div className="member-actions">
-                  <button className="secondary-button" type="button" onClick={() => sync(items.map((entry, entryIndex) => entryIndex === index ? { ...entry, required: !entry.required } : entry))}>
+                  <button className="btn btn-outline h-auto min-h-10 max-w-full whitespace-normal" type="button" onClick={() => sync(items.map((entry, entryIndex) => entryIndex === index ? { ...entry, required: !entry.required } : entry))}>
                     {item.required ? "Сделать необязательным" : "Сделать обязательным"}
                   </button>
-                  <button className="link-button" type="button" onClick={() => sync(items.filter((_, entryIndex) => entryIndex !== index))}>Убрать</button>
+                  <button className="btn btn-ghost btn-sm" type="button" onClick={() => sync(items.filter((_, entryIndex) => entryIndex !== index))}>Убрать</button>
                 </div>
               </li>
             );
@@ -287,9 +292,9 @@ function Constructor({
       >
         <label>
           <span>Офлайн-пункт</span>
-          <input value={offline} onChange={(event) => setOffline(event.target.value)} maxLength={300} placeholder="Например, измерить температуру остывающего чая" />
+          <input className="input w-full min-w-0" value={offline} onChange={(event) => setOffline(event.target.value)} maxLength={300} placeholder="Например, измерить температуру остывающего чая" />
         </label>
-        <button className="secondary-button" type="submit" disabled={!offline.trim()}>Добавить офлайн</button>
+        <button className="btn btn-outline" type="submit" disabled={!offline.trim()}>Добавить офлайн</button>
       </form>
 
       <h3 className="homework-subhead">Банк заданий</h3>
@@ -318,8 +323,8 @@ function Constructor({
 
       {problem && <p className="room-error" role="alert">{problem}</p>}
       <div className="member-actions">
-        <button className="secondary-button" type="button" disabled={busy || group.archived} onClick={() => void save()}>Сохранить черновик</button>
-        <button className="primary-button" type="button" disabled={busy || group.archived || items.length === 0} onClick={() => void publish()}>Опубликовать</button>
+        <button className="btn btn-outline" type="button" disabled={busy || target.archived} onClick={() => void save()}>Сохранить черновик</button>
+        <button className="btn btn-primary" type="button" disabled={busy || target.archived || items.length === 0} onClick={() => void publish()}>Опубликовать</button>
       </div>
     </section>
   );
@@ -343,8 +348,8 @@ function ReviewActions({
   if (!open) {
     return (
       <span className="member-actions">
-        <button className="primary-button" type="button" disabled={busy} onClick={onConfirm}>Принять</button>
-        <button className="secondary-button" type="button" disabled={busy} onClick={() => { setNote(""); setOpen(true); }}>Вернуть</button>
+        <button className="btn btn-primary" type="button" disabled={busy} onClick={onConfirm}>Принять</button>
+        <button className="btn btn-outline" type="button" disabled={busy} onClick={() => { setNote(""); setOpen(true); }}>Вернуть</button>
       </span>
     );
   }
@@ -370,8 +375,8 @@ function ReviewActions({
         />
       </label>
       <span className="member-actions">
-        <button className="secondary-button" type="submit" disabled={busy || !note.trim()}>Вернуть с пояснением</button>
-        <button className="link-button" type="button" disabled={busy} onClick={() => setOpen(false)}>Отмена</button>
+        <button className="btn btn-outline" type="submit" disabled={busy || !note.trim()}>Вернуть с пояснением</button>
+        <button className="btn btn-ghost btn-sm" type="button" disabled={busy} onClick={() => setOpen(false)}>Отмена</button>
       </span>
     </form>
   );
@@ -391,7 +396,9 @@ function ProgressTable({
   students,
   busy,
   onReview,
+  personal = false,
 }: {
+  personal?: boolean;
   items: AssignmentItem[];
   students: AssignmentStudentProgress[];
   busy: boolean;
@@ -435,13 +442,13 @@ function ProgressTable({
             </tr>
           </thead>
           <tbody>
-            <tr className="homework-progress-group">
+            {!personal && <tr className="homework-progress-group">
               <th scope="row">Группа</th>
               <td>{summary.completedCount} из {summary.studentCount}</td>
               {summary.itemConfirmed.map((count, index) => (
                 <td key={items[index]?.id ?? index}>{count} из {summary.studentCount}</td>
               ))}
-            </tr>
+            </tr>}
             {students.map((student) => {
               const name = student.label || student.displayName;
               return (
@@ -507,7 +514,7 @@ function ProgressTable({
   );
 }
 
-function ProgressView({ id, group, base, onBack }: { id: string; group: Group; base: string; onBack: () => void }) {
+function ProgressView({ id, target, base, onBack }: { id: string; target: HomeworkTarget; base: string; onBack: () => void }) {
   const { account } = useAccount();
   const api = account.client!;
   const assignmentLoad = useLoad(() => api.assignment(id));
@@ -546,27 +553,28 @@ function ProgressView({ id, group, base, onBack }: { id: string; group: Group; b
   return (
     <section className="social-card" aria-label="Прогресс домашней работы">
       <div className="social-card-head">
-        <button className="link-button" type="button" onClick={onBack}>← К списку</button>
-        <a className="secondary-button" href={`${base}homework/?id=${encodeURIComponent(id)}`}>Открыть как ученик</a>
+        <button className="btn btn-ghost btn-sm" type="button" onClick={onBack}>← К списку</button>
+        <a className="btn btn-outline" href={`${base}homework/?id=${encodeURIComponent(id)}`}>Открыть как ученик</a>
       </div>
       <h2>{assignment.title}</h2>
       <p className="friend-badges">
         <span className={statusChip(assignment.status)}>{homeworkStatusLabel(assignment.status)}</span>
         <span className="social-chip">Срок: {formatHomeworkDue(assignment.dueAt)}</span>
       </p>
-      {assignment.status === "published" && !group.archived && (
+      {assignment.status === "published" && !target.archived && (
         <form className="invite-add" onSubmit={(event) => { event.preventDefault(); void run(() => api.updateAssignment(id, { dueAt: fromLocalInput(dueAt) })); }}>
           <label>
             <span>Срок сдачи</span>
-            <input type="datetime-local" value={dueAt} onChange={(event) => setDueAt(event.target.value)} />
+            <input className="input w-full min-w-0" type="datetime-local" value={dueAt} onChange={(event) => setDueAt(event.target.value)} />
           </label>
-          <button className="secondary-button" type="submit" disabled={busy}>Сдвинуть срок</button>
-          <button className="secondary-button" type="button" disabled={busy} onClick={() => void run(() => api.updateAssignment(id, { status: "closed" }))}>Закрыть работу</button>
+          <button className="btn btn-outline" type="submit" disabled={busy}>Сдвинуть срок</button>
+          <button className="btn btn-outline" type="button" disabled={busy} onClick={() => void run(() => api.updateAssignment(id, { status: "closed" }))}>Закрыть работу</button>
         </form>
       )}
       {progress.students.length === 0 ? <p className="social-empty">В группе пока нет учеников.</p> : (
         <ProgressTable
           items={progress.items}
+          personal={Boolean(target.studentId)}
           students={progress.students}
           busy={busy}
           onReview={(userId, itemId, action, note) => run(() => api.reviewAssignmentItem(id, itemId, { action, userId, note }))}
@@ -577,22 +585,30 @@ function ProgressView({ id, group, base, onBack }: { id: string; group: Group; b
   );
 }
 
-/** Вкладка группы: список работ, конструктор для преподавателя, прогресс сдачи. */
-export default function GroupHomework({ group, base }: { group: Group; base: string }) {
+/** Общий конструктор и проверка для групповой и персональной работы. */
+function HomeworkWorkspace({ target, base }: { target: HomeworkTarget; base: string }) {
   const [view, setView] = useState<View>({ kind: "list" });
   if (view.kind === "edit") {
-    return <Constructor id={view.id} group={group} onBack={() => setView({ kind: "list" })} onPublished={(id) => setView({ kind: "progress", id })} />;
+    return <Constructor key={view.id} id={view.id} target={target} onBack={() => setView({ kind: "list" })} onPublished={(id) => setView({ kind: "progress", id })} />;
   }
   if (view.kind === "progress") {
-    return <ProgressView id={view.id} group={group} base={base} onBack={() => setView({ kind: "list" })} />;
+    return <ProgressView key={view.id} id={view.id} target={target} base={base} onBack={() => setView({ kind: "list" })} />;
   }
   return (
     <AssignmentList
-      group={group}
+      target={target}
       base={base}
       onEdit={(id) => setView({ kind: "edit", id })}
       onProgress={(id) => setView({ kind: "progress", id })}
       onCreated={(id) => setView({ kind: "edit", id })}
     />
   );
+}
+
+export function StudentHomework({ studentId, base }: { studentId: string; base: string }) {
+  return <HomeworkWorkspace target={{ studentId, role: "teacher", archived: false }} base={base} />;
+}
+
+export default function GroupHomework({ group, base }: { group: Group; base: string }) {
+  return <HomeworkWorkspace target={{ groupId: group.id, role: group.role, archived: group.archived }} base={base} />;
 }
