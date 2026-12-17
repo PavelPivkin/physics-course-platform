@@ -122,3 +122,22 @@ export function formatHomeworkDue(iso: string | null | undefined): string {
   if (!iso) return "без срока";
   return new Date(iso).toLocaleString("ru", { day: "numeric", month: "long", hour: "2-digit", minute: "2-digit" });
 }
+
+/** Первый пункт, который ещё нужно сделать: открыт или вернули. «Ждёт проверки» пропускается. */
+export function nextHomeworkResumeIndex(items: Array<{ status?: HomeworkProgressStatus | null }>): number | null {
+  const index = items.findIndex((item) => {
+    const status = item.status ?? "open";
+    return status === "open" || status === "returned";
+  });
+  return index < 0 ? null : index;
+}
+
+/** Кнопка у списка: «Начать», «Продолжить» или скрыть, если обязательное уже принято / решать нечего. */
+export function homeworkResumeAction(
+  items: Array<{ status?: HomeworkProgressStatus | null; required?: boolean }>,
+): "start" | "continue" | null {
+  const required = items.filter((item) => item.required !== false);
+  if (required.length && required.every((item) => (item.status ?? "open") === "confirmed")) return null;
+  if (nextHomeworkResumeIndex(items) === null) return null;
+  return items.some((item) => (item.status ?? "open") !== "open") ? "continue" : "start";
+}

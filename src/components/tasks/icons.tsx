@@ -42,3 +42,15 @@ export const IconChevronDown = (props: SVGProps<SVGSVGElement>) => (
 export const IconChevronUp = (props: SVGProps<SVGSVGElement>) => (
   <Icon {...props}><path strokeLinecap="round" strokeLinejoin="round" d="m4.5 15.75 7.5-7.5 7.5 7.5" /></Icon>
 );
+export const IconCheck = (props: SVGProps<SVGSVGElement>) => (
+  <Icon {...props}><path strokeLinecap="round" strokeLinejoin="round" d="m4.5 12.75 6 6 9-13.5" /></Icon>
+);
+export const IconPlay = (props: SVGProps<SVGSVGElement>) => (
+  <Icon {...props}><path strokeLinecap="round" strokeLinejoin="round" d="M5.25 5.653c0-.856.917-1.398 1.667-.986l11.54 6.347a1.125 1.125 0 0 1 0 1.972l-11.54 6.347a1.125 1.125 0 0 1-1.667-.986V5.653Z" /></Icon>
+);
+export const IconChevronLeft = (props: SVGProps<SVGSVGElement>) => (
+  <Icon {...props}><path strokeLinecap="round" strokeLinejoin="round" d="M15.75 19.5 8.25 12l7.5-7.5" /></Icon>
+);
+export const IconChevronRight = (props: SVGProps<SVGSVGElement>) => (
+  <Icon {...props}><path strokeLinecap="round" strokeLinejoin="round" d="m8.25 4.5 7.5 7.5-7.5 7.5" /></Icon>
+);

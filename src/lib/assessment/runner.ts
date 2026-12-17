@@ -128,10 +128,11 @@ export function mountRunner(root: HTMLElement, config: RunnerConfig) {
     }
   };
   const elapsed = () => activeMs + (resumedAt !== null ? performance.now() - resumedAt : 0);
-  document.addEventListener("visibilitychange", () => {
+  const onVisibility = () => {
     if (document.hidden) pause();
     else if (!locked && shell && !shell.hidden) resume();
-  });
+  };
+  document.addEventListener("visibilitychange", onVisibility);
 
   const startSession = () => {
     const seed = newSeed();
@@ -664,4 +665,10 @@ export function mountRunner(root: HTMLElement, config: RunnerConfig) {
 
   startSession();
   render();
+
+  return () => {
+    document.removeEventListener("visibilitychange", onVisibility);
+    stopTimer();
+    pause();
+  };
 }

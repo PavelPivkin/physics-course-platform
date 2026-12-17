@@ -1,56 +1,127 @@
-import { OrbitLoader } from "../gamification/OrbitLoader.tsx";
-import { useState } from "react";
-import { formatTitle } from "../../data/itemCatalog.ts";
-import { formatHomeworkDue, homeworkProgressLabel, homeworkStatusLabel } from "../../lib/groups/homework.ts";
-import type { AssignmentItem } from "../../types/social.ts";
+import { useEffect, useMemo, useState } from "react";
+import { boardTaskHref } from "../../data/boardTasks.ts";
+import { questionById } from "../../lib/bank/published.ts";
+import {
+  formatHomeworkDue,
+  homeworkAttemptContext,
+  homeworkResumeAction,
+  homeworkStatusLabel,
+  nextHomeworkResumeIndex,
+  parseHomeworkAttemptContext,
+} from "../../lib/groups/homework.ts";
+import type { AnswerEventDetail } from "../../types/gamification.ts";
+import type { Assignment, AssignmentItem, AssignmentItemStatus } from "../../types/social.ts";
 import { AuthGate } from "../gamification/AccountPanel.tsx";
+import { OrbitLoader } from "../gamification/OrbitLoader.tsx";
 import { useLoad } from "../gamification/socialShared.tsx";
 import { useAccount } from "../gamification/useAccount.ts";
+import { IconCheck, IconChevronLeft, IconChevronRight, IconPlay } from "../tasks/icons.tsx";
+import { QuestionRunner } from "../tasks/QuestionRunner.tsx";
+import { TaskListRow } from "../tasks/TaskListRow.tsx";
 
-function itemHref(base: string, assignmentId: string, item: AssignmentItem): string | null {
-  if (item.mode === "auto") {
-    return `${base}homework/q/${encodeURIComponent(item.sourceId)}/?a=${encodeURIComponent(assignmentId)}&i=${encodeURIComponent(item.id)}`;
-  }
-  if (item.mode === "board_guided") return `${base}canvas/?task=${encodeURIComponent(item.sourceId)}`;
-  return null;
+function readItemParam() {
+  return new URLSearchParams(window.location.search).get("item")?.trim() ?? "";
 }
 
-function ItemCard({
-  base, assignmentId, item, canSubmit, busy, onSubmit,
+function writeItemParam(itemId: string | null) {
+  const url = new URL(window.location.href);
+  if (itemId) url.searchParams.set("item", itemId);
+  else url.searchParams.delete("item");
+  window.history.replaceState(null, "", url);
+}
+
+function mergeItemStatus(items: AssignmentItem[], local: Record<string, AssignmentItemStatus>): AssignmentItem[] {
+  return items.map((item) => ({ ...item, status: local[item.id] ?? item.status }));
+}
+
+function HomeworkStep({
+  assignment,
+  items,
+  index,
+  base,
+  canSubmit,
+  busy,
+  problem,
+  onExit,
+  onMove,
+  onSubmit,
 }: {
+  assignment: Assignment;
+  items: AssignmentItem[];
+  index: number;
   base: string;
-  assignmentId: string;
-  item: AssignmentItem;
   canSubmit: boolean;
   busy: boolean;
+  problem: string;
+  onExit: () => void;
+  onMove: (delta: number) => void;
   onSubmit: (itemId: string) => void;
 }) {
-  const href = itemHref(base, assignmentId, item);
+  const item = items[index];
   const status = item.status ?? "open";
-  const format = item.formatId === "offline" ? "Офлайн" : item.mode === "board_guided" ? "Доска" : formatTitle(item.formatId as "choice" | "number" | "cloze" | "match" | "written");
+  const question = item.mode === "auto" ? questionById.get(item.sourceId) : undefined;
+  const waiting = status === "submitted";
+  const accepted = status === "confirmed";
+  const showSubmit = canSubmit && item.mode !== "auto" && (status === "open" || status === "returned");
+
   return (
-    <li className="homework-solve-card">
-      <div>
-        <p className="friend-badges">
-          <span className="social-chip">{format}</span>
-          {item.required ? <span className="social-chip">Обязательный</span> : <span className="social-chip">Необязательный</span>}
-          <span className={`social-chip${status === "confirmed" ? " is-good" : status === "returned" ? " is-them" : ""}`}>{homeworkProgressLabel(status)}</span>
-        </p>
-        <strong>{item.title}</strong>
-        {item.statement && item.statement !== item.title && <p className="social-lead">{item.statement}</p>}
-        {status === "returned" && item.reviewNote && (
-          <p className="homework-return-note"><span>Что поправить</span>{item.reviewNote}</p>
-        )}
+    <div className="grid gap-4">
+      <div className="flex flex-wrap items-center gap-2">
+        <button className="btn btn-ghost btn-sm" type="button" onClick={onExit}>К списку</button>
+        <p className="min-w-0 flex-1 text-sm opacity-70">{assignment.title}</p>
+        <p className="font-mono text-sm tabular-nums opacity-70">{index + 1} / {items.length}</p>
       </div>
-      <div className="member-actions">
-        {href && status !== "confirmed" && <a className="primary-button" href={href}>{item.mode === "auto" ? "Решить" : "Открыть доску"}</a>}
-        {item.mode !== "auto" && canSubmit && (status === "open" || status === "returned") && (
-          <button className="secondary-button" type="button" disabled={busy} onClick={() => onSubmit(item.id)}>
-            {item.mode === "offline" ? "Отметить: сделал" : "Сдал"}
-          </button>
-        )}
-      </div>
-    </li>
+
+      {status === "returned" && item.reviewNote && (
+        <div className="alert alert-warning" role="status">
+          <span><strong className="font-medium">Что поправить. </strong>{item.reviewNote}</span>
+        </div>
+      )}
+      {waiting && <p className="text-sm opacity-70">Ждёт проверки преподавателя.</p>}
+      {accepted && <p className="text-sm text-success">Принято</p>}
+
+      {item.mode === "auto" && question && (
+        <QuestionRunner
+          key={item.id}
+          question={question}
+          trainerId={`homework-${item.id}`}
+          context={homeworkAttemptContext(assignment.id, item.id)}
+          base={base}
+          mode="hosted"
+        />
+      )}
+      {item.mode === "auto" && !question && (
+        <div className="alert" role="alert"><span>Это задание сейчас недоступно: его нет в опубликованном банке.</span></div>
+      )}
+
+      {item.mode !== "auto" && (
+        <div className="grid gap-4">
+          <h2 className="text-xl leading-snug">{item.title}</h2>
+          {item.statement && item.statement !== item.title && (
+            <p className="whitespace-pre-wrap text-base leading-relaxed">{item.statement}</p>
+          )}
+          {item.mode === "board_guided" && (
+            <a className="btn w-fit" href={`${base}${boardTaskHref(item.sourceId)}`}>Открыть доску</a>
+          )}
+          {showSubmit && (
+            <button className="btn w-fit" type="button" disabled={busy} onClick={() => onSubmit(item.id)}>
+              {item.mode === "offline" ? "Сделал" : "Сдал"}
+            </button>
+          )}
+        </div>
+      )}
+
+      {problem && <div className="alert alert-error" role="alert"><span>{problem}</span></div>}
+
+      <nav className="flex items-center justify-between gap-2">
+        <button className="btn shrink-0" type="button" disabled={index === 0} onClick={() => onMove(-1)}>
+          <IconChevronLeft className="size-5" /> Назад
+        </button>
+        <button className="btn shrink-0" type="button" disabled={index >= items.length - 1} onClick={() => onMove(1)}>
+          Дальше <IconChevronRight className="size-5" />
+        </button>
+      </nav>
+    </div>
   );
 }
 
@@ -60,16 +131,52 @@ function HomeworkContent({ id, base }: { id: string; base: string }) {
   const loaded = useLoad(() => api.assignment(id), 15_000);
   const [busy, setBusy] = useState(false);
   const [problem, setProblem] = useState("");
+  const [localStatus, setLocalStatus] = useState<Record<string, AssignmentItemStatus>>({});
+  const [stepId, setStepId] = useState(() => readItemParam());
   const assignment = loaded.data;
   const me = state.me;
   const needsNotify = me && (!me.notifyEnabled || me.notifyChannel !== "max");
+  const items = useMemo(
+    () => (assignment ? mergeItemStatus(assignment.items, localStatus) : []),
+    [assignment, localStatus],
+  );
+  const stepIndex = stepId ? items.findIndex((item) => item.id === stepId) : -1;
+  const action = homeworkResumeAction(items);
+  const required = items.filter((item) => item.required);
+  const confirmedCount = (required.length ? required : items).filter((item) => (item.status ?? "open") === "confirmed").length;
+  const requiredCount = required.length || items.length;
+  const canSubmit = assignment?.status === "published";
+
+  const openStep = (itemId: string) => {
+    setStepId(itemId);
+    writeItemParam(itemId);
+    setProblem("");
+  };
+
+  const exitStep = () => {
+    setStepId("");
+    writeItemParam(null);
+    void loaded.reload();
+  };
+
+  useEffect(() => {
+    const onAnswer = (event: Event) => {
+      const detail = (event as CustomEvent<AnswerEventDetail>).detail;
+      if (!detail?.correct) return;
+      const parsed = parseHomeworkAttemptContext(detail.context);
+      if (!parsed || parsed.assignmentId !== id) return;
+      setLocalStatus((prev) => (prev[parsed.itemId] === "confirmed" ? prev : { ...prev, [parsed.itemId]: "confirmed" }));
+    };
+    window.addEventListener("physics:answer", onAnswer);
+    return () => window.removeEventListener("physics:answer", onAnswer);
+  }, [id]);
 
   const submit = async (itemId: string) => {
     setBusy(true);
     setProblem("");
     try {
       await api.submitAssignmentItem(id, itemId);
-      await loaded.reload();
+      setLocalStatus((prev) => ({ ...prev, [itemId]: "submitted" }));
     } catch (error) {
       setProblem(error instanceof Error ? error.message : "Не удалось отметить пункт");
     } finally {
@@ -77,34 +184,118 @@ function HomeworkContent({ id, base }: { id: string; base: string }) {
     }
   };
 
-  if (loaded.loading) return <p className="social-empty" role="status">Открываем работу…</p>;
-  if (!assignment) return <p className="room-error" role="alert">{loaded.error || "Работа не найдена."}</p>;
-  const canSubmit = assignment.status === "published";
+  if (loaded.loading && !assignment) {
+    return (
+      <p className="flex items-center gap-2" role="status">
+        <span className="loading loading-spinner loading-sm" /> Открываем работу…
+      </p>
+    );
+  }
+  if (!assignment) return <div className="alert alert-error" role="alert"><span>{loaded.error || "Работа не найдена."}</span></div>;
+
+  if (stepIndex >= 0) {
+    return (
+      <HomeworkStep
+        assignment={assignment}
+        items={items}
+        index={stepIndex}
+        base={base}
+        canSubmit={canSubmit}
+        busy={busy}
+        problem={problem}
+        onExit={exitStep}
+        onMove={(delta) => {
+          const next = items[stepIndex + delta];
+          if (next) openStep(next.id);
+        }}
+        onSubmit={(itemId) => void submit(itemId)}
+      />
+    );
+  }
+
+  const resumeIndex = nextHomeworkResumeIndex(items);
 
   return (
-    <>
-      <p className="social-hint">{assignment.groupId
-        ? <a href={`${base}groups/?g=${encodeURIComponent(assignment.groupId)}`}>← К группе</a>
-        : <a href={`${base}homework/`}>← К моим домашним работам</a>}</p>
-      <header className="social-head">
-        <h1>{assignment.title}</h1>
-        <p className="friend-badges">
-          <span className="social-chip">{homeworkStatusLabel(assignment.status)}</span>
-          <span className="social-chip">Срок: {formatHomeworkDue(assignment.dueAt)}</span>
-          {assignment.myCompleted && <span className="social-chip is-good">Все обязательные пункты приняты</span>}
+    <div className="grid gap-4">
+      <p>
+        {assignment.groupId
+          ? <a className="link" href={`${base}groups/?g=${encodeURIComponent(assignment.groupId)}`}>← К группе</a>
+          : <a className="link" href={`${base}homework/`}>← К моим домашним работам</a>}
+      </p>
+      <header className="grid gap-2">
+        <h1 className="text-3xl leading-tight">{assignment.title}</h1>
+        <p className="text-sm opacity-70">
+          {homeworkStatusLabel(assignment.status)} · Срок: {formatHomeworkDue(assignment.dueAt)}
         </p>
+        <p className="text-sm">
+          {requiredCount
+            ? assignment.myCompleted || confirmedCount >= requiredCount
+              ? "Все обязательные пункты приняты"
+              : `Принято ${confirmedCount} из ${requiredCount}`
+            : "Заданий пока нет"}
+        </p>
+        {requiredCount > 0 && (
+          <progress className="progress" value={confirmedCount} max={requiredCount} aria-label="Прогресс домашней работы" />
+        )}
       </header>
       {needsNotify && (
-        <p className="social-hint">Чтобы пришло напоминание накануне срока, <a href={`${base}profile/`}>включите бота в профиле</a>.</p>
+        <p className="text-sm opacity-70">Чтобы пришло напоминание накануне срока, <a className="link" href={`${base}profile/`}>включите бота в профиле</a>.</p>
       )}
-      {assignment.status === "draft" && <p className="social-lead">Это черновик: ученики его ещё не видят.</p>}
-      <ul className="homework-solve-list">
-        {assignment.items.map((item) => (
-          <ItemCard key={item.id} base={base} assignmentId={assignment.id} item={item} canSubmit={canSubmit} busy={busy} onSubmit={(itemId) => void submit(itemId)} />
-        ))}
-      </ul>
-      {problem && <p className="room-error" role="alert">{problem}</p>}
-    </>
+      {assignment.status === "draft" && (
+        <div className="alert" role="status"><span>Это черновик: ученики его ещё не видят.</span></div>
+      )}
+
+      <div className="flex flex-wrap items-end justify-between gap-3">
+        <h2 className="text-lg">Задания</h2>
+        {action && resumeIndex !== null && (
+          <button className="btn btn-primary" type="button" onClick={() => openStep(items[resumeIndex].id)}>
+            {action === "continue" ? "Продолжить" : "Начать"}
+          </button>
+        )}
+      </div>
+
+      {items.length > 0 ? (
+        <ul className="list task-list rounded-box border border-base-content/15 bg-base-200">
+          {items.map((item) => {
+            const status = item.status ?? "open";
+            const statement = item.statement && item.statement !== item.title ? item.statement : undefined;
+            return (
+              <TaskListRow
+                key={item.id}
+                title={item.title}
+                statement={statement}
+                onOpen={() => openStep(item.id)}
+                leading={
+                  <span
+                    className={`mt-1 text-success ${status === "confirmed" ? "" : "invisible"}`}
+                    aria-hidden={status !== "confirmed"}
+                    aria-label={status === "confirmed" ? "Принято" : undefined}
+                  >
+                    <IconCheck className="size-6" />
+                  </span>
+                }
+                extra={status === "returned" && item.reviewNote ? (
+                  <p className="text-sm text-warning">Что поправить: {item.reviewNote}</p>
+                ) : undefined}
+                trailing={
+                  <button
+                    className="btn btn-ghost btn-square btn-sm"
+                    type="button"
+                    aria-label="Решить это задание"
+                    onClick={() => openStep(item.id)}
+                  >
+                    <IconPlay className="size-5" />
+                  </button>
+                }
+              />
+            );
+          })}
+        </ul>
+      ) : (
+        <p className="opacity-70">В этой работе пока нет заданий.</p>
+      )}
+      {problem && <div className="alert alert-error" role="alert"><span>{problem}</span></div>}
+    </div>
   );
 }
 

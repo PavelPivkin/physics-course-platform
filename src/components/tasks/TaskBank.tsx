@@ -11,6 +11,7 @@ import { emptyItem, TaskEditor } from "./TaskEditor.tsx";
 import { TaskAnalytics } from "./TaskAnalytics.tsx";
 import { TaskPlayer } from "./TaskPlayer.tsx";
 import { IconArchive, IconChart, IconDuplicate, IconEllipsis, IconPencil, IconPlus } from "./icons.tsx";
+import { TaskListRow } from "./TaskListRow.tsx";
 import { closeDropdown, ModalShell, pluralRu } from "./ui.tsx";
 
 type Modal =
@@ -309,13 +310,12 @@ function TaskRow({
 }) {
   const note = item.needsVisual ? visualNeedLabel(item.needsVisual) : "";
   return (
-    <li className="list-row task-row items-start">
-      <div className="list-col-grow grid min-w-0 gap-1.5">
-        <h3 className="text-base leading-snug">
-          <button className="task-row-title" type="button" onClick={onOpen}>{item.title}</button>
-        </h3>
-        <p className="line-clamp-2 text-sm opacity-70">{item.statement}</p>
-        <div className="flex flex-wrap items-center gap-1.5">
+    <TaskListRow
+      title={item.title}
+      statement={item.statement}
+      onOpen={onOpen}
+      meta={
+        <>
           <span className="badge badge-sm badge-outline">{bankKindTitle(item.kind)}</span>
           <span className="badge badge-sm badge-ghost">{bankSectionTitle(item.sectionId)}</span>
           {item.level && <span className="badge badge-sm badge-ghost">ур. {item.level}</span>}
@@ -328,9 +328,9 @@ function TaskRow({
             </span>
           )}
           <span className="ml-auto font-mono text-xs opacity-50">{item.id}</span>
-        </div>
-      </div>
-      {creator && (
+        </>
+      }
+      trailing={creator ? (
         <div className="dropdown dropdown-end task-row-menu">
           <button className="btn btn-outline btn-square btn-sm" type="button" tabIndex={0} aria-label={`Действия: ${item.title}`}>
             <IconEllipsis className="size-6" />
@@ -344,7 +344,7 @@ function TaskRow({
               : <li><button type="button" onClick={() => onAction("archive")}><IconArchive className="size-5" /> В архив</button></li>}
           </ul>
         </div>
-      )}
-    </li>
+      ) : undefined}
+    />
   );
 }

@@ -4,7 +4,9 @@ import {
   homeworkAttemptContext,
   homeworkCellLabel,
   homeworkItemSortKey,
+  homeworkResumeAction,
   isHomeworkDueTomorrow,
+  nextHomeworkResumeIndex,
   parseHomeworkAttemptContext,
   shouldSendHomeworkDue,
   sortHomeworkDraftItems,
@@ -68,4 +70,20 @@ test("сводка домашки: сколько сдали и сколько �
   assert.equal(homeworkCellLabel("submitted"), "ждёт");
   assert.equal(homeworkCellLabel("confirmed"), "да");
   assert.equal(homeworkCellLabel("returned"), "вернули");
+});
+
+test("продолжить с первого открытого или возвращённого пункта", () => {
+  assert.equal(nextHomeworkResumeIndex([]), null);
+  assert.equal(nextHomeworkResumeIndex([{ status: "confirmed" }, { status: "submitted" }]), null);
+  assert.equal(nextHomeworkResumeIndex([{ status: "confirmed" }, { status: "open" }, { status: "returned" }]), 1);
+  assert.equal(nextHomeworkResumeIndex([{ status: "submitted" }, { status: "returned" }]), 1);
+  assert.equal(nextHomeworkResumeIndex([{}]), 0);
+});
+
+test("кнопка у списка: начать, продолжить или скрыть", () => {
+  assert.equal(homeworkResumeAction([{ status: "open", required: true }]), "start");
+  assert.equal(homeworkResumeAction([{ status: "confirmed", required: true }, { status: "open", required: true }]), "continue");
+  assert.equal(homeworkResumeAction([{ status: "returned", required: true }]), "continue");
+  assert.equal(homeworkResumeAction([{ status: "confirmed", required: true }, { status: "open", required: false }]), null);
+  assert.equal(homeworkResumeAction([{ status: "confirmed", required: true }, { status: "submitted", required: true }]), null);
 });
