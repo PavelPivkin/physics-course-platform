@@ -44,7 +44,8 @@ class Peer extends EventTarget {
   transceivers: any[] = [];
   ondatachannel: ((event: { channel: Channel }) => void) | null = null;
   onconnectionstatechange: (() => void) | null = null;
-  constructor() { super(); Peer.all.push(this); }
+  config?: RTCConfiguration;
+  constructor(config?: RTCConfiguration) { super(); this.config = config; Peer.all.push(this); }
   createDataChannel(label: string) { const c = new Channel(label); this.channels.push(c); return c; }
   addTransceiver() {
     const item = { direction: "sendrecv", receiver: { track: { kind: "audio" } }, codecs: [] as unknown[], setCodecPreferences(codecs: unknown[]) { this.codecs = codecs; }, sender: { track: null as unknown, async replaceTrack(track: unknown) { this.track = track; } } };
@@ -92,6 +93,39 @@ test("legacy: early ICE is queued; departed guest can rejoin; stale socket canno
   client.connect("new", "wss://example.test"); await tick();
   emit(socket, "error"); socket.close();
   assert.equal(client.active(), true);
+});
+
+test("legacy: ICE servers (TURN) come from the server and peer waits for them", async (t) => {
+  environment(t);
+  const turn: RTCIceServer[] = [{ urls: "stun:s.test:3478" }, { urls: ["turn:s.test:3478?transport=tcp"], username: "u", credential: "c" }];
+  let release!: (value: RTCIceServer[]) => void;
+  const status: string[] = [];
+  const client = new CollaborationController({
+    schemaVersion: 1, getState: () => [], onState() {}, onCursor() {}, onConnectionStatus: (_, value) => status.push(value), onDialogStatus() {}, onConnected() {}, onShareLink() {},
+    getIceServers: () => new Promise((resolve) => { release = resolve; }),
+  });
+  t.after(() => client.disconnect());
+  client.connect("room", "wss://example.test"); await tick();
+  const socket = Socket.all.at(-1)!;
+  socket.receive({ type: "joined", role: "host" }); socket.receive({ type: "ready", role: "host" }); await tick();
+  assert.equal(Peer.all.length, 0, "peer is not created before ICE servers arrive");
+  release(turn); await tick();
+  assert.equal(Peer.all.length, 1);
+  assert.deepEqual(Peer.all[0].config?.iceServers, turn);
+  assert.equal(socket.sent.at(-1).data.description.type, "offer");
+});
+
+test("legacy: failed ICE request falls back to STUN and connection still starts", async (t) => {
+  environment(t);
+  const client = new CollaborationController({
+    schemaVersion: 1, getState: () => [], onState() {}, onCursor() {}, onConnectionStatus() {}, onDialogStatus() {}, onConnected() {}, onShareLink() {},
+    getIceServers: () => Promise.reject(new Error("offline")),
+  });
+  t.after(() => client.disconnect());
+  client.connect("room", "wss://example.test"); await tick();
+  Socket.all.at(-1)!.receive({ type: "joined", role: "host" }); Socket.all.at(-1)!.receive({ type: "ready", role: "host" }); await tick();
+  assert.equal(Peer.all.length, 1);
+  assert.match(JSON.stringify(Peer.all[0].config?.iceServers), /stun:/);
 });
 
 test("legacy: connection timeout is bounded, but waiting alone is not a failure", async (t) => {

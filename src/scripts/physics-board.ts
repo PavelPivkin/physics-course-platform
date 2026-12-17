@@ -40,6 +40,8 @@ import { getAccount } from "../lib/gamification/account";
 import { createBankRepository } from "../lib/bank/repository";
 import type { BankItemCard } from "../lib/bank/types";
 import { SavedBoardLive } from "../lib/boards/live";
+import { fetchIceServers } from "../lib/boards/ice";
+import { resolveApiBase } from "../lib/gamification/api";
 import { catalogFilterTopics, catalogItems, formatTitle, mergeCatalogWithBank, type CatalogItem } from "../data/itemCatalog";
 import { visualNeedLabel } from "../data/catalogTaxonomy";
 import { boardTaskById, displayedBoardTaskId } from "../data/boardTasks";
@@ -388,6 +390,7 @@ window.addEventListener("physics:local-speaking", (event) => {
 
 const collaboration = new CollaborationController({
   audio,
+  getIceServers: () => fetchIceServers(resolveApiBase()),
   onRealtime: handleRealtime,
   schemaVersion: SCENE_SCHEMA_VERSION,
   getState: () => objects,

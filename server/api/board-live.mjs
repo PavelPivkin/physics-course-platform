@@ -3,6 +3,7 @@ import { WebSocketServer, WebSocket } from "ws";
 import { requireBoard, validateBoardDocument } from "./boards.mjs";
 import { ApiError, findSession } from "./service.mjs";
 import { withTransaction } from "./db.mjs";
+import { buildIceServers, createIceLimiter } from "./ice.mjs";
 import { applyBoardPatch, equalValue } from "../../src/lib/boards/operations.ts";
 
 class RejectedOperation extends Error {}
@@ -25,7 +26,14 @@ export function registerBoardLive(app, pool, config, authed) {
     if (tickets.size > 2000) throw new ApiError(429, "Попробуйте подключиться позднее");
     const ticket = randomBytes(32).toString("hex");
     tickets.set(ticket, { userId: request.userId, token: request.sessionToken, boardId: request.params.id, expires: now + 30_000 });
-    return { ticket, iceServers: config.boardIceServers || [{ urls: "stun:stun.l.google.com:19302" }] };
+    return { ticket, iceServers: buildIceServers(config.ice, request.userId) };
+  });
+
+  // Временные комнаты (`/canvas/?room=…`) работают без входа, поэтому выдача открыта, но с лимитом по адресу.
+  const allowIce = createIceLimiter();
+  app.get("/api/rtc/ice", async (request) => {
+    if (!allowIce(request.ip)) throw new ApiError(429, "Слишком много запросов. Подождите минуту.");
+    return { iceServers: buildIceServers(config.ice, "room") };
   });
 
   async function closeRoom(room, reason) {

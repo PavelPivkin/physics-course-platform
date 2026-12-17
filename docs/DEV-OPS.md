@@ -37,8 +37,13 @@ Environment=NODE_OPTIONS=--dns-result-order=ipv4first
 Telegram записывается с компьютера, где Telegram доступен. Пока маршрут не
 заработает, сервер не сможет отправить ответ бота (`sendMessage`).
 
-`ufw` пропускает 22, 80 и 443. Порты 8787 и 8788 снаружи закрыты. Для apt
-включён IPv4: `/etc/apt/apt.conf.d/99force-ipv4`.
+`ufw` пропускает 22, 80 и 443, а для TURN ещё 3478 (UDP и TCP), 5349 (TCP и
+UDP) и relay-диапазон 49152–49252 (UDP). Порты 8787 и 8788 снаружи закрыты. Для
+apt включён IPv4: `/etc/apt/apt.conf.d/99force-ipv4`.
+
+Машина стоит за NAT: на интерфейсе `ens3` адрес `192.168.0.52`, публичный
+`5.63.159.72` подставляется только на стороне провайдера. Поэтому в coturn
+указан `external-ip=5.63.159.72/192.168.0.52`.
 
 ## Что запущено
 
@@ -49,6 +54,7 @@ Telegram записывается с компьютера, где Telegram до�
 | Код | `/opt/physics`, владелец системный пользователь `physics` |
 | API | `systemctl status physics-api`, `127.0.0.1:8788` |
 | Комнаты и сигналинг доски | `systemctl status physics-signal`, порт 8787 |
+| TURN/STUN | `systemctl status coturn`, `/etc/turnserver.conf`, порты 3478 и 5349 |
 | nginx | `/etc/nginx/sites-available/api` |
 | Сертификат | `/etc/letsencrypt/live/api.yasamreshu.online/` |
 
@@ -123,6 +129,31 @@ server {
 }
 ```
 
+## TURN для P2P-досок (coturn)
+
+Без TURN WebRTC соединяет участников только напрямую; за NAT оператора или при
+недоступном `stun.l.google.com` соединение отваливается по таймауту через 30 секунд.
+
+- Пакет `coturn` из Ubuntu, конфиг `/etc/turnserver.conf` (права `640 root:turnserver`),
+  режим `use-auth-secret`: постоянных паролей клиентам не выдаётся.
+- Секрет лежит там же и в `/opt/physics/server/.env` как `BOARD_TURN_SECRET`. API
+  по нему считает логин `<unix-время-окончания>:<id>` и пароль HMAC-SHA1 со сроком
+  `BOARD_TURN_TTL_SECONDS` (6 часов). Секрет в чат и вывод команд не писать.
+- В `.env` также `BOARD_STUN_URL` и `BOARD_TURN_URL` (списки через запятую):
+  `turn:` по UDP и TCP на 3478 и `turns:` на 5349. Сменить секрет: заменить строку
+  `static-auth-secret` и `BOARD_TURN_SECRET`, перезапустить `coturn` и `physics-api`.
+- TLS-сертификат берётся у certbot. Копию для coturn в `/etc/coturn/certs` и
+  перезапуск службы делает `/etc/letsencrypt/renewal-hooks/deploy/coturn.sh`.
+- Квоты в конфиге: `total-quota=30`, `user-quota=6`, `max-bps=512000`,
+  `bps-capacity=4000000`. Журнал — `grep turnserver /var/log/syslog`.
+- Ретранслятор не пускает в приватные подсети (`denied-peer-ip`), исключение —
+  собственный адрес машины, иначе два участника через один TURN не увидят друг друга.
+
+Проверка: `curl -4 -fsS https://api.yasamreshu.online/api/rtc/ice` отдаёт STUN и
+TURN с временными логином и паролем. Сквозная проверка ретранслятора — два
+`RTCPeerConnection` в одной вкладке с `iceTransportPolicy: 'relay'` и списком
+оттуда: DataChannel должен открыться (проверено по UDP, 17.12.2026).
+
 ## Повторная выкладка кода
 
 Архив с macOS собирать так, иначе рядом с миграциями появляются файлы `._*`,
@@ -131,6 +162,10 @@ server {
 ```
 COPYFILE_DISABLE=1 tar -czf /tmp/physics-api.tgz --exclude='server/.env.ssh' package.json package-lock.json server src
 ```
+
+Архив затирает весь `server/`, поэтому с него убирать и локальный `server/.env`:
+добавьте `--exclude='server/.env'` (для точечной правки хватает `scp` нужных
+файлов в `/opt/physics/server/api/` и `chown physics:physics`).
 
 На сервере не затирать `/opt/physics/server/.env` целиком. Там уже продовые
 значения: `BOT_MODE=webhook`, `DEV_BOTS=false`, `HOST=127.0.0.1`,

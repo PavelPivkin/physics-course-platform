@@ -1,6 +1,7 @@
 import type { BoardObject, Point } from "./model.ts";
 import { RealtimeChannel } from "./realtime-channel.ts";
 import type { BoardAudio } from "./rtc-audio.ts";
+import { FALLBACK_ICE_SERVERS, hasRelayServer } from "../../lib/boards/ice.ts";
 
 export type ConnectionState = "offline" | "waiting" | "online" | "error";
 
@@ -25,6 +26,8 @@ type CollaborationOptions = {
   onPresence?: (message: Record<string, unknown>) => void;
   /** Собеседник вышел из комнаты. */
   onPeerLeft?: () => void;
+  /** STUN/TURN с сервера. Без опции используется только публичный STUN. */
+  getIceServers?: () => Promise<RTCIceServer[]>;
 };
 
 type SignalData = {
@@ -47,6 +50,9 @@ export class CollaborationController {
   private connectionTimer: ReturnType<typeof setTimeout> | null = null;
   private slowTimer: ReturnType<typeof setTimeout> | null = null;
   private lostTimer: ReturnType<typeof setTimeout> | null = null;
+  /** Список ICE загружается параллельно с подключением к signaling и ждёт peer. */
+  private ice: Promise<RTCIceServer[]> | null = null;
+  private relayAvailable = false;
 
   private clearTimers() {
     if (this.connectionTimer) clearTimeout(this.connectionTimer);
@@ -56,11 +62,15 @@ export class CollaborationController {
   }
   private startTimer() {
     this.clearTimers();
-    this.slowTimer = setTimeout(() => this.options.onConnectionStatus("waiting", "Соединение занимает больше времени…"), 8000);
+    this.slowTimer = setTimeout(() => this.options.onConnectionStatus("waiting", this.peer && !this.relayAvailable
+      ? "Соединение занимает больше времени · ретранслятор TURN недоступен"
+      : "Соединение занимает больше времени…"), 8000);
     this.connectionTimer = setTimeout(() => {
       this.disconnect();
       this.options.onConnectionStatus("error", "Не удалось подключиться");
-      this.options.onDialogStatus("Нет связи за 30 секунд. Проверьте сеть и подключитесь снова. Для закрытых сетей используйте сохранённую доску с настроенным TURN.", true);
+      this.options.onDialogStatus(this.relayAvailable
+        ? "Нет связи за 30 секунд даже через ретранслятор. Проверьте сеть, отключите VPN или попробуйте другую сеть и подключитесь снова."
+        : "Нет связи за 30 секунд: ретранслятор TURN недоступен, а прямой путь между сетями не открылся. Подключитесь снова или попробуйте другую сеть.", true);
     }, 30000);
   }
   private closePeer() {
@@ -93,6 +103,7 @@ export class CollaborationController {
     this.disconnect();
     this.options.onConnectionStatus("waiting", "Связываемся с сервером…");
     this.startTimer();
+    this.ice = this.options.getIceServers ? this.options.getIceServers().catch(() => FALLBACK_ICE_SERVERS) : null;
     this.options.onDialogStatus(creating ? "Создаём ссылку…" : "Подключаемся…");
 
     try {
@@ -195,7 +206,15 @@ export class CollaborationController {
     if (this.peer) return;
     this.startTimer();
     this.options.onConnectionStatus("waiting", "Устанавливаем защищённое соединение…");
-    this.peer = new RTCPeerConnection({ iceServers: [{ urls: "stun:stun.l.google.com:19302" }] });
+    // Сообщения signaling идут по очереди, поэтому ожидание списка ICE не создаст второй peer.
+    let iceServers = FALLBACK_ICE_SERVERS;
+    if (this.ice) {
+      const socket = this.socket;
+      iceServers = await this.ice;
+      if (this.peer || !socket || this.socket !== socket) return;
+    }
+    this.relayAvailable = hasRelayServer(iceServers);
+    this.peer = new RTCPeerConnection({ iceServers });
     const peer = this.peer;
     this.options.audio?.attach(peer, isHost);
     this.peer.addEventListener("icecandidate", (event) => {

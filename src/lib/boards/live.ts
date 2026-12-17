@@ -159,7 +159,9 @@ export class SavedBoardLive {
     this.slowTimer = setTimeout(() => this.hooks.status(this.pc
       ? `Соединение занимает больше времени. ${this.ice.some((s) => /turns?:/.test(String(s.urls))) ? "Пробуем доступные сетевые маршруты…" : "Ретранслятор TURN не настроен: некоторые сети не пропускают прямую связь."}`
       : "Сервер отвечает дольше обычного…"), 8000);
-    this.connectTimer = setTimeout(() => this.pause("Не удалось подключиться за 30 секунд. Проверьте сеть и нажмите «Переподключиться»."), 30000);
+    this.connectTimer = setTimeout(() => this.pause(this.ice.some((s) => /turns?:/.test(String(s.urls)))
+      ? "Не удалось подключиться за 30 секунд даже через ретранслятор. Отключите VPN или смените сеть и нажмите «Переподключиться»."
+      : "Не удалось подключиться за 30 секунд: ретранслятор TURN не настроен, а прямой путь между сетями не открылся. Нажмите «Переподключиться»."), 30000);
   }
   stop() { this.capture(); this.persist(); this.disconnect(); this.hooks.status("Совместная сессия остановлена. Подтверждённые изменения сохранены."); }
   dispose() { this.stop(); clearInterval(this.timer); }
