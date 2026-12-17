@@ -135,7 +135,81 @@ test("legacy: connection timeout is bounded, but waiting alone is not a failure"
   t.mock.timers.tick(60000); assert.equal(client.active(), true);
   Socket.all.at(-1)!.receive({ type: "ready", role: "host" }); await tick();
   t.mock.timers.tick(8000); assert.match(status.at(-1)!, /больше времени/);
-  t.mock.timers.tick(22000); assert.equal(client.active(), false); assert.match(status.at(-1)!, /Не удалось/);
+  t.mock.timers.tick(22000); assert.equal(client.active(), false); assert.match(status.at(-1)!, /Переподключаемся · попытка 1 из 5/);
+});
+
+/** Ждёт повторное подключение секундными шагами и возвращает паузу в секундах. */
+function waitForNewSocket(t: TestContext, before: number) {
+  for (let seconds = 1; seconds <= 40; seconds++) { t.mock.timers.tick(1000); if (Socket.all.length > before) return seconds; }
+  return null;
+}
+
+test("legacy: involuntary drop retries at most 5 times with growing pauses, then waits for a page reload", async (t) => {
+  environment(t); t.mock.timers.enable({ apis: ["setTimeout"] }); const { client, status } = legacy(t);
+  client.connect("room", "wss://example.test"); await tick();
+  Socket.all.at(-1)!.receive({ type: "joined", role: "guest" }); await tick();
+  const pauses: number[] = [];
+  for (let attempt = 1; attempt <= 5; attempt++) {
+    const before = Socket.all.length;
+    Socket.all.at(-1)!.close();
+    assert.match(status.at(-1)!, new RegExp(`попытка ${attempt} из 5`));
+    const seconds = waitForNewSocket(t, before); assert.ok(seconds, `attempt ${attempt} must start`); pauses.push(seconds!);
+    await tick();
+  }
+  assert.ok(pauses.every((value, index) => index === 0 || value > pauses[index - 1]), `pauses grow: ${pauses}`);
+  assert.equal(Socket.all.length, 6);
+  Socket.all.at(-1)!.close();
+  assert.match(status.at(-1)!, /обновите страницу/);
+  t.mock.timers.tick(600_000); await tick();
+  assert.equal(Socket.all.length, 6, "no automatic attempts after the limit");
+});
+
+test("legacy: leaving cancels pending retry; a stable connection restores the retry budget", async (t) => {
+  environment(t); t.mock.timers.enable({ apis: ["setTimeout"] }); const { client } = legacy(t);
+  client.connect("room", "wss://example.test"); await tick();
+  Socket.all.at(-1)!.receive({ type: "joined", role: "guest" }); Socket.all.at(-1)!.close();
+  client.disconnect(); t.mock.timers.tick(120_000); await tick();
+  assert.equal(Socket.all.length, 1, "manual disconnect cancels the retry");
+  client.connect("room", "wss://example.test"); await tick();
+  Socket.all.at(-1)!.receive({ type: "joined", role: "guest" }); await tick();
+  for (let round = 1; round <= 8; round++) {
+    t.mock.timers.tick(21_000); // подключение продержалось дольше 20 с — попытки снова доступны
+    const known: number = Socket.all.length;
+    Socket.all.at(-1)!.close();
+    assert.ok(waitForNewSocket(t, known), `round ${round} still retries`); await tick();
+    Socket.all.at(-1)!.receive({ type: "joined", role: "guest" }); await tick();
+  }
+});
+
+test("saved board: server loss is retried up to 5 times with backoff; refusals and manual stop are not", async (t) => {
+  environment(t); t.mock.timers.enable({ apis: ["setTimeout"] });
+  const doc = createBoardDocument([], []), status: string[] = [];
+  let tickets = 0, fail: unknown = null;
+  const api = { base: "https://example.test", boardLiveTicket: async () => { tickets++; if (fail) throw fail; return { ticket: "t", iceServers: [] }; } } as unknown as ApiClient;
+  const board = { id: "board", document: doc, revision: 1, role: "editor" } as SavedBoard;
+  const client = new SavedBoardLive(api, board, "me", { capture: () => doc, render() {}, busy: () => false, status: (value) => status.push(value) });
+  t.after(() => client.dispose());
+  await client.connect();
+  const join = () => Socket.all.at(-1)!.receive({ type: "joined", userId: "me", host: true, role: "editor", epoch: "e", document: doc, revision: 1, seq: 0, receipts: [] });
+  join();
+  for (let attempt = 1; attempt <= 5; attempt++) {
+    Socket.all.at(-1)!.close();
+    assert.match(status.at(-1)!, new RegExp(`Связь с сервером потеряна\\. .*попытка ${attempt} из 5`));
+    const before = tickets;
+    for (let seconds = 0; seconds < 40 && tickets === before; seconds++) { t.mock.timers.tick(1000); await tick(); }
+    assert.equal(tickets, before + 1, `attempt ${attempt} asks for a new ticket`); await tick();
+  }
+  Socket.all.at(-1)!.close();
+  assert.match(status.at(-1)!, /Автоматические попытки закончились/);
+  const total = tickets; t.mock.timers.tick(600_000); await tick(); assert.equal(tickets, total);
+  await client.connect(); assert.equal(tickets, total + 1, "manual reconnect still works and restarts the budget");
+  join(); Socket.all.at(-1)!.close(); assert.match(status.at(-1)!, /попытка 1 из 5/);
+  client.stop(); t.mock.timers.tick(600_000); await tick(); assert.equal(tickets, total + 1, "stop cancels the retry");
+  fail = Object.assign(new Error("Нет доступа"), { status: 403 });
+  await client.connect(); assert.equal(status.at(-1), "Нет доступа"); t.mock.timers.tick(600_000); await tick();
+  assert.equal(tickets, total + 2, "403 is not retried");
+  fail = Object.assign(new Error("Сервер недоступен"), { status: 0 });
+  await client.connect(); assert.match(status.at(-1)!, /попытка 1 из 5/);
 });
 
 test("audio: reserve Opus before offer; replace microphone without renegotiation; detach ignores old tracks", async (t) => {

@@ -4,6 +4,7 @@ import type { BoardDocument } from "../../scripts/physics/scene-storage.ts";
 import { BoardReplica, type Proposal, type Receipt, type Snapshot } from "./replica.ts";
 import { boardDataChannel } from "./data-channel.ts";
 import { diffBoard } from "./operations.ts";
+import { Reconnector, describeWait } from "./reconnect.ts";
 
 import { RealtimeChannel } from "../../scripts/physics/realtime-channel.ts";
 import type { BoardAudio } from "../../scripts/physics/rtc-audio.ts";
@@ -57,6 +58,9 @@ export class SavedBoardLive {
   private lastCursorAt = 0;
   private generation = 0;
   private ownsDraft = false;
+  /** Автоповторы после непреднамеренного обрыва; ручные действия пользователя их останавливают. */
+  private lastLoss = "";
+  private retry: Reconnector;
   private api: ApiClient;
   private board: SavedBoard;
   private hooks: Hooks;
@@ -65,6 +69,11 @@ export class SavedBoardLive {
     this.realtime = new RealtimeChannel((message) => this.receiveRealtime(message));
     this.api = api; this.board = board; this.hooks = hooks;
     this.userId = userId; this.role = board.role;
+    this.retry = new Reconnector({
+      run: () => void this.connect(true),
+      waiting: (wait) => this.hooks.status(`${this.lastLoss} ${describeWait(wait)}`),
+      exhausted: () => this.hooks.status(`${this.lastLoss} Автоматические попытки закончились. Подтверждённое сохранено: обновите страницу или нажмите «Переподключиться».`),
+    });
     this.replica = new BoardReplica(board.document, board.revision);
     this.key = `physics-board-live:${userId}:${board.id}`;
     try {
@@ -85,8 +94,9 @@ export class SavedBoardLive {
   get recovery() { return this.replica.recovery || (this.replica.pending.length ? this.replica.visible : null); }
   get active() { return this.joined; }
 
-  async connect() {
+  async connect(auto = false) {
     if (this.connecting) return;
+    if (!auto) this.retry.reset();
     if (this.replica.recovery || this.failed && !this.ws) { this.hooks.status("Сначала скачайте локальную копию и откройте сохранённую версию."); return; }
     this.connecting = true;
     this.capture();
@@ -107,14 +117,21 @@ export class SavedBoardLive {
           const value = JSON.parse(String(event.data)) as LiveMessage;
           if (["joined", "ready", "peer-left"].includes(value.type)) this.handle(value);
           else if (value.type === "signal") {
-            this.signalQueue = this.signalQueue.then(() => { if (this.ws === ws) return this.signal(value.data); }).catch(() => { if (this.ws === ws) this.pause("Не удалось установить P2P. Проверьте сеть и настройки TURN, затем подключитесь снова."); });
-          } else if (["ended", "error"].includes(value.type)) this.pause(value.message);
+            this.signalQueue = this.signalQueue.then(() => { if (this.ws === ws) return this.signal(value.data); }).catch(() => { if (this.ws === ws) this.pause("Не удалось установить P2P. Проверьте сеть и настройки TURN.", true); });
+          } else if (value.type === "ended") this.pause(value.message, true);
+          else if (value.type === "error") this.pause(value.message);
           else { if (this.inbox.length > 500) throw new Error(); this.inbox.push(value); this.drain(); }
         } catch { this.pause("Ошибка обмена. Локальная копия сохранена."); }
       };
-      ws.onclose = () => { if (this.ws === ws) this.pause("Связь с сервером потеряна. Подтверждённое сохранено; нажмите «Переподключиться»."); };
-      ws.onerror = () => { if (this.ws === ws) this.pause("Сервер совместной работы недоступен. Проверьте подключение."); };
-    } catch (error) { if (this.generation !== generation) return; this.pause(error instanceof Error ? error.message : "Не удалось подключиться"); }
+      ws.onclose = () => { if (this.ws === ws) this.pause("Связь с сервером потеряна.", true); };
+      ws.onerror = () => { if (this.ws === ws) this.pause("Сервер совместной работы недоступен.", true); };
+    } catch (error) {
+      if (this.generation !== generation) return;
+      // Обрыв сети и 5xx лечатся повтором; отказ в доступе (401/403/404/409) — нет.
+      const status = (error as { status?: unknown })?.status;
+      const transient = status === 0 || status === 429 || (typeof status === "number" && status >= 500);
+      this.pause(error instanceof Error ? error.message : "Не удалось подключиться", transient);
+    }
     finally { if (this.generation === generation) this.connecting = false; }
   }
 
@@ -160,10 +177,10 @@ export class SavedBoardLive {
       ? `Соединение занимает больше времени. ${this.ice.some((s) => /turns?:/.test(String(s.urls))) ? "Пробуем доступные сетевые маршруты…" : "Ретранслятор TURN не настроен: некоторые сети не пропускают прямую связь."}`
       : "Сервер отвечает дольше обычного…"), 8000);
     this.connectTimer = setTimeout(() => this.pause(this.ice.some((s) => /turns?:/.test(String(s.urls)))
-      ? "Не удалось подключиться за 30 секунд даже через ретранслятор. Отключите VPN или смените сеть и нажмите «Переподключиться»."
-      : "Не удалось подключиться за 30 секунд: ретранслятор TURN не настроен, а прямой путь между сетями не открылся. Нажмите «Переподключиться»."), 30000);
+      ? "Не удалось подключиться за 30 секунд даже через ретранслятор. Отключите VPN или смените сеть."
+      : "Не удалось подключиться за 30 секунд: ретранслятор TURN не настроен, а прямой путь между сетями не открылся.", true), 30000);
   }
-  stop() { this.capture(); this.persist(); this.disconnect(); this.hooks.status("Совместная сессия остановлена. Подтверждённые изменения сохранены."); }
+  stop() { this.retry.cancel(); this.capture(); this.persist(); this.disconnect(); this.hooks.status("Совместная сессия остановлена. Подтверждённые изменения сохранены."); }
   dispose() { this.stop(); clearInterval(this.timer); }
   useLatest() {
     this.stop(); clearInterval(this.timer);
@@ -194,10 +211,17 @@ export class SavedBoardLive {
       try { this.replica.change(this.hooks.capture()); } catch { this.replica.recovery = this.hooks.capture(); }
     }
   }
-  private pause(message: string) { this.capture(); this.persist(); this.disconnect(); this.hooks.status(message); }
+  /** `retryable` — обрыв сети или сервера, который имеет смысл пережить повтором; остальное требует решения пользователя. */
+  private pause(message: string, retryable = false) {
+    this.capture(); this.persist(); this.disconnect();
+    this.lastLoss = message;
+    // Статус «ждём N с» или «попытки закончились» выставляет сам Reconnector.
+    if (retryable && !this.failed && !this.replica.recovery) { this.retry.schedule(); return; }
+    this.hooks.status(message);
+  }
   private peerLost() {
     if (this.host) { this.closePeer(); this.send({ type: "drop-peer" }); this.status(); }
-    else this.pause("P2P-связь прервана. Правки сохранены локально; переподключитесь.");
+    else this.pause("P2P-связь прервана.", true);
   }
   private conflict(message: string, document = this.replica.visible) {
     this.replica.recovery ||= structuredClone(document); this.failed = true;
@@ -231,10 +255,12 @@ export class SavedBoardLive {
       if (this.replica.pending.length && this.epoch !== value.epoch) { this.conflict("Предыдущая сессия завершена; её неподтверждённые правки нельзя применить автоматически."); return; }
       if (this.epoch !== value.epoch) this.replica.seq = 0;
       this.epoch = value.epoch; this.host = value.host; this.role = value.role; this.joined = true;
+      this.retry.healthy(); // координатор, ждущий собеседника, тоже считается восстановленным
       this.applySnapshot(value); return;
     }
     if (!this.joined) return;
     if (value.type === "ready") {
+      this.retry.suspect(); // пока P2P не открылся, прежний обрыв не считается вылеченным
       this.closePeer(); this.peer = value.peer;
       this.startConnecting(); this.hooks.status("Устанавливаем защищённое соединение…");
       const pc = new RTCPeerConnection({ iceServers: this.ice }); this.pc = pc;
@@ -260,7 +286,7 @@ export class SavedBoardLive {
           await pc.setLocalDescription(await pc.createOffer());
           if (this.pc !== pc) return;
           this.send({ type: "signal", data: { description: pc.localDescription } });
-        }).catch(() => { if (this.pc === pc) this.pause("Не удалось начать P2P-соединение"); });
+        }).catch(() => { if (this.pc === pc) this.pause("Не удалось начать P2P-соединение.", true); });
       }
     } else if (value.type === "peer-left") { this.closePeer(); this.status(); }
     else if (value.type === "snapshot") this.applySnapshot(value);
@@ -297,9 +323,9 @@ export class SavedBoardLive {
         this.inbox.push(message); this.drain();
       }
     }, () => this.pause("Ошибка P2P-канала. Скачайте копию и переподключитесь."));
-    channel.onopen = () => { if (this.channel === channel) { this.clearConnecting(); this.hooks.channelOpen?.(); this.synced = false; this.send({ type: "sync" }); } };
+    channel.onopen = () => { if (this.channel === channel) { this.retry.healthy(); this.clearConnecting(); this.hooks.channelOpen?.(); this.synced = false; this.send({ type: "sync" }); } };
     channel.onclose = () => { if (this.channel === channel) this.peerLost(); };
-    channel.onerror = () => { if (this.channel === channel) this.pause("Ошибка P2P-канала"); };
+    channel.onerror = () => { if (this.channel === channel) this.pause("Ошибка P2P-канала.", true); };
   }
   private async signal(data: LiveMessage["data"]) {
     // ready может ждать завершения жеста; сигнал не должен обгонять создание peer.

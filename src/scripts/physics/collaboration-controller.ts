@@ -2,6 +2,7 @@ import type { BoardObject, Point } from "./model.ts";
 import { RealtimeChannel } from "./realtime-channel.ts";
 import type { BoardAudio } from "./rtc-audio.ts";
 import { FALLBACK_ICE_SERVERS, hasRelayServer } from "../../lib/boards/ice.ts";
+import { Reconnector, describeWait } from "../../lib/boards/reconnect.ts";
 
 export type ConnectionState = "offline" | "waiting" | "online" | "error";
 
@@ -53,6 +54,20 @@ export class CollaborationController {
   /** Список ICE загружается параллельно с подключением к signaling и ждёт peer. */
   private ice: Promise<RTCIceServer[]> | null = null;
   private relayAvailable = false;
+  /** Параметры последнего подключения и автоповторы после непреднамеренного обрыва. */
+  private target: { room: string; signalUrl: string } | null = null;
+  private lossReason = "";
+  private readonly retry = new Reconnector({
+    run: () => { if (this.target) this.connect(this.target.room, this.target.signalUrl, false, true); },
+    waiting: (wait) => {
+      this.options.onConnectionStatus("waiting", `Переподключаемся · попытка ${wait.attempt} из ${wait.max}`);
+      this.options.onDialogStatus(`${this.lossReason} ${describeWait(wait)}`);
+    },
+    exhausted: () => {
+      this.options.onConnectionStatus("error", "Связь потеряна · обновите страницу");
+      this.options.onDialogStatus(`${this.lossReason} Автоматические попытки закончились: обновите страницу и подключитесь снова.`, true);
+    },
+  });
 
   private clearTimers() {
     if (this.connectionTimer) clearTimeout(this.connectionTimer);
@@ -66,11 +81,9 @@ export class CollaborationController {
       ? "Соединение занимает больше времени · ретранслятор TURN недоступен"
       : "Соединение занимает больше времени…"), 8000);
     this.connectionTimer = setTimeout(() => {
-      this.disconnect();
-      this.options.onConnectionStatus("error", "Не удалось подключиться");
-      this.options.onDialogStatus(this.relayAvailable
-        ? "Нет связи за 30 секунд даже через ретранслятор. Проверьте сеть, отключите VPN или попробуйте другую сеть и подключитесь снова."
-        : "Нет связи за 30 секунд: ретранслятор TURN недоступен, а прямой путь между сетями не открылся. Подключитесь снова или попробуйте другую сеть.", true);
+      this.lose(this.relayAvailable
+        ? "Нет связи за 30 секунд даже через ретранслятор. Проверьте сеть или отключите VPN."
+        : "Нет связи за 30 секунд: ретранслятор TURN недоступен, а прямой путь между сетями не открылся.");
     }, 30000);
   }
   private closePeer() {
@@ -94,13 +107,15 @@ export class CollaborationController {
     return state === WebSocket.OPEN || state === WebSocket.CONNECTING;
   }
 
-  connect(room: string, signalUrl: string, creating = false) {
+  connect(room: string, signalUrl: string, creating = false, auto = false) {
     if (!signalUrl || !/^wss?:\/\//i.test(signalUrl)) {
       this.options.onDialogStatus("Совместная доска сейчас недоступна.", true);
       return false;
     }
 
     this.disconnect();
+    if (!auto) this.retry.reset();
+    this.target = { room, signalUrl };
     this.options.onConnectionStatus("waiting", "Связываемся с сервером…");
     this.startTimer();
     this.ice = this.options.getIceServers ? this.options.getIceServers().catch(() => FALLBACK_ICE_SERVERS) : null;
@@ -118,7 +133,7 @@ export class CollaborationController {
     const socket = this.socket;
     socket.addEventListener("close", () => {
       if (this.socket !== socket) return;
-      this.disconnect(); this.options.onConnectionStatus("error", "Сервер отключился · подключитесь снова");
+      this.lose("Связь с сервером потеряна.");
     });
     this.socket.addEventListener("open", () => {
       if (this.socket !== socket) return;
@@ -130,15 +145,12 @@ export class CollaborationController {
     this.socket.addEventListener("message", (event) => {
       this.signalQueue = this.signalQueue.then(() => { if (this.socket === socket) return this.handleSignalMessage(event); }).catch(() => {
         if (this.socket !== socket) return;
-        this.disconnect(); this.options.onConnectionStatus("error", "Не удалось установить связь");
-        this.options.onDialogStatus("Ошибка подключения. Проверьте сеть и подключитесь снова.", true);
+        this.lose("Не удалось установить связь.");
       });
     });
     this.socket.addEventListener("error", () => {
       if (this.socket !== socket) return;
-      this.disconnect();
-      this.options.onDialogStatus("Не удалось связаться с сервером знакомства. Проверьте сеть и попробуйте ещё раз.", true);
-      this.options.onConnectionStatus("error", "Нет сервера");
+      this.lose("Не удалось связаться с сервером знакомства.");
     });
     return true;
   }
@@ -168,10 +180,23 @@ export class CollaborationController {
   }
 
   sendRealtime(message: Record<string, unknown>) { return this.realtime.send(message); }
+  /** Преднамеренный выход: автоповторы отменяются. */
   disconnect() {
+    this.retry.cancel();
+    this.teardown();
+  }
+
+  private teardown() {
     this.signalQueue = Promise.resolve();
     const socket = this.socket; this.socket = null;
     this.closePeer(); socket?.close(); this.peerRole = "";
+  }
+
+  /** Непреднамеренный обрыв: закрываем всё и по расписанию пробуем подключиться заново (не больше 5 раз). */
+  private lose(reason: string) {
+    this.lossReason = reason;
+    this.teardown();
+    this.retry.schedule();
   }
 
   private async handleSignalMessage(event: MessageEvent) {
@@ -184,10 +209,11 @@ export class CollaborationController {
     }
     if (message.type === "joined") {
       this.clearTimers();
+      this.retry.healthy(); // участник, ждущий собеседника, тоже считается подключённым
       this.peerRole = message.role === "host" ? "host" : "guest";
       this.options.onConnectionStatus("waiting", this.peerRole === "host" ? "Ждём участника" : "Подключаемся");
     }
-    if (message.type === "ready") await this.preparePeer(this.peerRole === "host");
+    if (message.type === "ready") { this.retry.suspect(); await this.preparePeer(this.peerRole === "host"); }
     if (message.type === "signal") await this.acceptSignal(message.data || {});
     if (message.type === "peer-left") {
       // Оставшийся участник становится координатором следующего подключения.
@@ -227,12 +253,12 @@ export class CollaborationController {
         this.lostTimer = null;
         if (this.channel?.readyState === "open") this.options.onConnectionStatus("online", "Участник на доске");
       } else if (peer.connectionState === "failed") {
-        this.closePeer(); this.options.onConnectionStatus("error", "Связь потеряна · подключитесь снова");
+        this.lose("P2P-связь прервана.");
       } else if (peer.connectionState === "disconnected" && !this.lostTimer) {
         this.options.onConnectionStatus("waiting", "Восстанавливаем связь…");
         this.lostTimer = setTimeout(() => {
           if (this.peer !== peer || peer.connectionState !== "disconnected") return;
-          this.closePeer(); this.options.onConnectionStatus("error", "Связь потеряна · подключитесь снова");
+          this.lose("P2P-связь прервана.");
         }, 8000);
       }
     });
@@ -277,6 +303,7 @@ export class CollaborationController {
     channel.addEventListener("open", () => {
       if (this.channel !== channel) return;
       this.clearTimers();
+      this.retry.healthy();
       this.options.onConnectionStatus("online", "Участник на доске");
       this.options.onDialogStatus("Участник на доске");
       this.options.onConnected();
@@ -286,7 +313,7 @@ export class CollaborationController {
         this.options.onHostChannelOpen?.();
       }
     });
-    channel.addEventListener("close", () => { if (this.channel === channel) { this.closePeer(); this.options.onConnectionStatus("error", "Канал закрыт · подключитесь снова"); } });
+    channel.addEventListener("close", () => { if (this.channel === channel) this.lose("P2P-канал закрыт."); });
     channel.addEventListener("message", (event) => {
       if (this.channel !== channel) return;
       let message: Record<string, any>;
