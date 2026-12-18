@@ -310,3 +310,94 @@ test("microphone: one stream feeds audio and meter; stop and setup failure relea
   await assert.rejects(startMicMeter(() => {}), /AudioContext failed/);
   assert.equal(stopped, 2); assert.equal(closed, 2);
 });
+
+function hostSession(t: TestContext, documentFor = () => createBoardDocument([{ id: "a", kind: "block", x: 0, y: 0, color: "#ffffff" }], [])) {
+  environment(t);
+  const base = documentFor(), status: string[] = [];
+  let rendered = structuredClone(base);
+  const api = { base: "https://example.test", boardLiveTicket: async () => ({ ticket: "t", iceServers: [] }) } as unknown as ApiClient;
+  const board = { id: "board", document: base, revision: 1, role: "owner" } as SavedBoard;
+  const client = new SavedBoardLive(api, board, "me", { capture: () => rendered, render: (doc) => { rendered = structuredClone(doc); }, busy: () => false, status: (value) => status.push(value) });
+  t.after(() => client.dispose());
+  const join = async (document = base, epoch = "e1", revision = 1) => {
+    await client.connect();
+    const socket = Socket.all.at(-1)!;
+    socket.receive({ type: "joined", userId: "me", host: true, role: "owner", epoch, document, revision, seq: 0, receipts: [] });
+    return socket;
+  };
+  const edit = (change: (doc: ReturnType<typeof createBoardDocument>) => void) => { const next = structuredClone(rendered); change(next); rendered = next; client.queue(next); };
+  const commits = (socket: Socket) => socket.sent.filter((item) => item.type === "commit");
+  return { client, status, join, edit, commits, doc: () => rendered };
+}
+
+test("saved board: undo/redo revert only own edits and are sent as ordinary operations", async (t) => {
+  const { client, join, edit, commits, doc } = hostSession(t);
+  const socket = await join();
+  edit((d) => { d.objects[0].x = 5; });
+  const first = commits(socket).at(-1)!;
+  socket.receive({ type: "committed", opId: first.opId, authorId: "me", patch: first.patch, revision: 2, seq: 1 });
+  // Собеседник меняет другое поле: отмена моей правки его не затрагивает.
+  socket.receive({ type: "committed", opId: "peer", authorId: "peer", patch: [{ collection: "objects", id: "a", kind: "update", fields: [{ path: ["y"], before: 0, after: 9 }] }], revision: 3, seq: 2 });
+  assert.equal(doc().objects[0].y, 9);
+  assert.equal(client.stepHistory("undo"), "done");
+  assert.equal(doc().objects[0].x, 0); assert.equal(doc().objects[0].y, 9, "peer edit survives my undo");
+  const undoOp = commits(socket).at(-1)!; assert.notEqual(undoOp.opId, first.opId);
+  socket.receive({ type: "committed", opId: undoOp.opId, authorId: "me", patch: undoOp.patch, revision: 4, seq: 3 });
+  assert.equal(client.stepHistory("redo"), "done"); assert.equal(doc().objects[0].x, 5); assert.equal(doc().objects[0].y, 9);
+  const redoOp = commits(socket).at(-1)!;
+  socket.receive({ type: "committed", opId: redoOp.opId, authorId: "me", patch: redoOp.patch, revision: 5, seq: 4 });
+  assert.equal(client.stepHistory("redo"), "empty");
+  // Новая правка сбрасывает «повтор».
+  assert.equal(client.stepHistory("undo"), "done");
+  const op2 = commits(socket).at(-1)!; socket.receive({ type: "committed", opId: op2.opId, authorId: "me", patch: op2.patch, revision: 6, seq: 5 });
+  edit((d) => { d.objects[0].x = 3; });
+  assert.equal(client.stepHistory("redo"), "empty");
+});
+
+test("saved board: undo of a field already changed by the peer is refused without damaging the board", async (t) => {
+  const { client, join, edit, commits, doc } = hostSession(t);
+  const socket = await join();
+  edit((d) => { d.objects[0].x = 5; });
+  const own = commits(socket).at(-1)!;
+  socket.receive({ type: "committed", opId: own.opId, authorId: "me", patch: own.patch, revision: 2, seq: 1 });
+  socket.receive({ type: "committed", opId: "peer", authorId: "peer", patch: [{ collection: "objects", id: "a", kind: "update", fields: [{ path: ["x"], before: 5, after: 20 }] }], revision: 3, seq: 2 });
+  assert.equal(client.stepHistory("undo"), "conflict"); assert.equal(doc().objects[0].x, 20);
+  assert.equal(client.stepHistory("undo"), "empty");
+  assert.equal(client.editable(), true, "a refused undo is not a session conflict");
+});
+
+test("saved board: rapid edits of one field merge into one undo step; ink strokes undo one by one", async (t) => {
+  const { client, join, edit, commits, doc } = hostSession(t);
+  const socket = await join();
+  for (const x of [1, 2, 3]) { edit((d) => { d.objects[0].x = x; }); const op = commits(socket).at(-1)!; socket.receive({ type: "committed", opId: op.opId, authorId: "me", patch: op.patch, revision: 1 + x, seq: x }); }
+  assert.equal(client.stepHistory("undo"), "done"); assert.equal(doc().objects[0].x, 0);
+  assert.equal(client.stepHistory("undo"), "empty");
+  let seq = 3;
+  const flush = () => { const op = commits(socket).at(-1)!; seq++; socket.receive({ type: "committed", opId: op.opId, authorId: "me", patch: op.patch, revision: seq + 1, seq }); };
+  edit((d) => { d.ink = [{ id: "s1", pts: [0, 0, .5, 1, 1, .5] }]; }); flush();
+  edit((d) => { d.ink = [...(d.ink || []), { id: "s2", pts: [2, 2, .5, 3, 3, .5] }]; }); flush();
+  assert.equal(client.stepHistory("undo"), "done"); assert.deepEqual(doc().ink?.map((s) => s.id), ["s1"]);
+  assert.equal(client.stepHistory("undo"), "done"); assert.deepEqual(doc().ink ?? [], []);
+});
+
+test("saved board: unconfirmed edits survive a new session epoch; only a real conflict blocks", async (t) => {
+  const { client, status, join, edit, commits, doc } = hostSession(t);
+  let socket = await join();
+  edit((d) => { d.objects[0].x = 5; });
+  const lost = commits(socket).at(-1)!; // ACK не дошёл: сервер мог записать правку, мог и нет
+  socket.close();
+  // Сервер записал: правка уже в снимке новой сессии, повторно она не применяется и не конфликтует.
+  const applied = createBoardDocument([{ id: "a", kind: "block", x: 5, y: 0, color: "#ffffff" }], []);
+  socket = await join(applied, "e2", 2);
+  assert.equal(client.editable(), true); assert.equal(doc().objects[0].x, 5);
+  assert.equal(commits(socket).at(-1)?.opId, lost.opId, "the pending edit is re-sent into the new session");
+  socket.close();
+  // Не записал: снимок старый, правка накладывается поверх.
+  socket = await join(createBoardDocument([{ id: "a", kind: "block", x: 0, y: 0, color: "#ffffff" }], []), "e3", 1);
+  assert.equal(client.editable(), true); assert.equal(doc().objects[0].x, 5);
+  socket.close();
+  // Настоящий конфликт: за это время поле изменил другой участник.
+  socket = await join(createBoardDocument([{ id: "a", kind: "block", x: 9, y: 0, color: "#ffffff" }], []), "e4", 3);
+  assert.equal(client.editable(), false); assert.match(status.at(-1)!, /не совпали/);
+  assert.match(status.at(-1)!, /Открыть актуальную версию/); assert.doesNotMatch(status.at(-1)!, /Скачайте/);
+});

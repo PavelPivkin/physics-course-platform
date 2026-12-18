@@ -515,8 +515,9 @@ if (bankEdit) {
 }
 document.querySelector("[data-latest-board]")?.addEventListener("click", () => {
   if (workspace) {
-    try { downloadWorkingCopy(); workspace.useLatest(); }
-    catch (error) { showToast(error instanceof Error ? error.message : "Не удалось сохранить резервную копию"); }
+    // Прежняя копия остаётся в браузере (последние три), файл скачивают отдельной кнопкой.
+    try { workspace.useLatest(); }
+    catch (error) { showToast(error instanceof Error ? error.message : "Не удалось открыть актуальную версию"); }
   }
 });
 document.querySelector("[data-download-board-copy]")?.addEventListener("click", downloadWorkingCopy);
@@ -574,8 +575,8 @@ copyLiveButton.addEventListener("click", async () => {
   catch { showToast("Скопируйте адрес доски из строки браузера"); }
 });
 leaveLiveButton.addEventListener("click", () => {
-  if (savedLive?.recovery) { downloadWorkingCopy(); savedLive.useLatest(); }
-  else savedLive?.stop();
+  // Выход не выбрасывает правки: неподтверждённое остаётся в браузере и уйдёт при следующем подключении.
+  savedLive?.stop();
   const target = new URL(location.href); target.searchParams.delete("together"); location.assign(target);
 });
 function downloadWorkingCopy() {
@@ -1700,8 +1701,12 @@ function updateEditingAvailability() {
   toolButtons.forEach((button) => { button.disabled = locked && !isInspectionTool(button.dataset.tool || ""); });
   document.querySelectorAll<HTMLButtonElement>("[data-action], [data-force], [data-formula], [data-template], [data-open-tasks]").forEach((button) => { button.disabled = locked; });
   if (workspace?.liveRequested) {
-    document.querySelectorAll<HTMLButtonElement>("[data-action='undo'], [data-action='redo'], [data-simulation]").forEach((button) => {
+    document.querySelectorAll<HTMLButtonElement>("[data-simulation]").forEach((button) => {
       button.disabled = true; button.title = "Пока недоступно в совместной сессии";
+    });
+    // Отмена и повтор в сессии работают, но откатывают только собственные правки.
+    document.querySelectorAll<HTMLButtonElement>("[data-action='undo'], [data-action='redo']").forEach((button) => {
+      button.disabled = locked; button.title = button.dataset.action === "undo" ? "Отменить свою правку" : "Повторить свою правку";
     });
   }
   selectionFields?.querySelectorAll<HTMLInputElement | HTMLButtonElement>("input, button").forEach((control) => { control.disabled = locked || !hasCapability("edit"); });
@@ -1747,6 +1752,14 @@ function pushHistory(kind: Exclude<UndoKind, "ink"> = "scene") {
 function stepHistory(direction: "undo" | "redo") {
   if (!hasCapability("history")) return;
   if (!requireEditable()) return;
+  if (workspace?.liveRequested) {
+    const result = savedLive?.stepHistory(direction);
+    if (result === "empty") showToast(direction === "undo" ? "Нечего отменять" : "Нечего повторять");
+    else if (result === "conflict") showToast("Не получилось: этот объект уже изменил другой участник. Нажмите ещё раз, чтобы отменить предыдущую правку.");
+    else if (result === "done") updateContextPanel();
+    else showToast("Отмена доступна после подключения к сессии");
+    return;
+  }
   for (let guard = 0; guard < 1000; guard++) {
     const kind = direction === "undo" ? undoLog.undo() : undoLog.redo();
     if (!kind) return;
@@ -2198,8 +2211,8 @@ function updateZoom() {
 }
 
 function hasCapability(capability: BoardEmbedCapability) {
-  // Снимочная undo-история и локальная симуляция пока не являются совместными операциями.
-  if (workspace?.liveRequested && ["history", "simulate"].includes(capability)) return false;
+  // Локальная симуляция пока не является совместной операцией; отмена в сессии идёт через SavedBoardLive.
+  if (workspace?.liveRequested && capability === "simulate") return false;
   if (workspace && capability === "collaboration") return false;
   if (workspace && !workspace.editable() && !["panZoom", "select"].includes(capability)) return false;
   return embedConfig.capabilities.has(capability);

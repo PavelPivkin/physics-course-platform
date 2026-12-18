@@ -3,7 +3,8 @@ import type { SavedBoard } from "../../types/boards.ts";
 import type { BoardDocument } from "../../scripts/physics/scene-storage.ts";
 import { BoardReplica, type Proposal, type Receipt, type Snapshot } from "./replica.ts";
 import { boardDataChannel } from "./data-channel.ts";
-import { diffBoard } from "./operations.ts";
+import { applyBoardPatch, diffBoard } from "./operations.ts";
+import { LiveUndo, invertPatch, pruneBackups } from "./live-undo.ts";
 import { Reconnector, describeWait } from "./reconnect.ts";
 
 import { RealtimeChannel } from "../../scripts/physics/realtime-channel.ts";
@@ -61,6 +62,8 @@ export class SavedBoardLive {
   /** Автоповторы после непреднамеренного обрыва; ручные действия пользователя их останавливают. */
   private lastLoss = "";
   private retry: Reconnector;
+  /** Личная история: откатывает только правки этого участника, чужие не трогает. */
+  private undo = new LiveUndo();
   private api: ApiClient;
   private board: SavedBoard;
   private hooks: Hooks;
@@ -97,7 +100,7 @@ export class SavedBoardLive {
   async connect(auto = false) {
     if (this.connecting) return;
     if (!auto) this.retry.reset();
-    if (this.replica.recovery || this.failed && !this.ws) { this.hooks.status("Сначала скачайте локальную копию и откройте сохранённую версию."); return; }
+    if (this.replica.recovery || this.failed && !this.ws) { this.hooks.status("Есть правки, которые не удалось применить к актуальной доске. Нажмите «Открыть актуальную версию»: копия останется в браузере, а «Скачать копию» сохранит её в файл."); return; }
     this.connecting = true;
     this.capture();
     this.disconnect(); this.connecting = true; this.failed = false; this.inbox = []; this.sent.clear();
@@ -137,8 +140,35 @@ export class SavedBoardLive {
 
   queue(document: BoardDocument) {
     if (!this.editable()) return;
-    try { if (this.replica.change(document)) { this.persist(); this.flush(); this.status(); } }
+    try { if (this.localChange(document)) { this.persist(); this.flush(); this.status(); } }
     catch { this.conflict("Не удалось подготовить изменение. Скачайте локальную копию.", document); }
+  }
+  private localChange(document: BoardDocument) {
+    const op = this.replica.change(document);
+    if (op) this.undo.record(op.patch);
+    return op;
+  }
+  /**
+   * Отмена и повтор собственных правок. Обратная операция применяется к текущей версии доски и
+   * уходит как обычная правка, поэтому чужие изменения не откатываются; если объект уже изменён
+   * другим участником, шаг пропускается с пояснением (`conflict`).
+   */
+  stepHistory(direction: "undo" | "redo"): "done" | "empty" | "conflict" | "unavailable" {
+    if (!this.editable()) return "unavailable";
+    this.capture();
+    for (let guard = 0; guard < 100; guard++) {
+      const forward = this.undo.peek(direction);
+      if (!forward) return "empty";
+      let next: BoardDocument;
+      try { next = applyBoardPatch(this.replica.visible, direction === "undo" ? invertPatch(forward) : forward); }
+      catch { this.undo.drop(direction); return "conflict"; }
+      const op = this.replica.change(next);
+      if (!op) { this.undo.drop(direction); continue; } // уже выполнено, например другим участником
+      this.undo.settle(direction, direction === "undo" ? invertPatch(op.patch) : op.patch);
+      this.present(); this.flush();
+      return "done";
+    }
+    return "empty";
   }
   flush() {
     if (!this.editable() || !this.replica.pending.length) return;
@@ -185,7 +215,7 @@ export class SavedBoardLive {
   useLatest() {
     this.stop(); clearInterval(this.timer);
     const raw = localStorage.getItem(this.key);
-    if (raw) localStorage.setItem(`${this.key}:backup:${Date.now()}`, raw);
+    if (raw) { localStorage.setItem(`${this.key}:backup:${Date.now()}`, raw); pruneBackups(localStorage, this.key); }
     localStorage.removeItem(this.key);
     // pagehide не должен заново записать только что архивированный черновик.
     this.replica.pending = []; this.replica.recovery = null;
@@ -208,7 +238,7 @@ export class SavedBoardLive {
   }
   private capture() {
     if (this.editable()) {
-      try { this.replica.change(this.hooks.capture()); } catch { this.replica.recovery = this.hooks.capture(); }
+      try { this.localChange(this.hooks.capture()); } catch { this.replica.recovery = this.hooks.capture(); }
     }
   }
   /** `retryable` — обрыв сети или сервера, который имеет смысл пережить повтором; остальное требует решения пользователя. */
@@ -225,7 +255,7 @@ export class SavedBoardLive {
   }
   private conflict(message: string, document = this.replica.visible) {
     this.replica.recovery ||= structuredClone(document); this.failed = true;
-    this.pause(`${message} Скачайте локальную копию, затем откройте сохранённую версию.`);
+    this.pause(`${message} Нажмите «Открыть актуальную версию»: копия останется в браузере, а «Скачать копию» сохранит её в файл.`);
   }
   private persist() {
     // Отклонённая дублирующая вкладка не трогает копию работающего участника.
@@ -252,11 +282,14 @@ export class SavedBoardLive {
       if (value.userId !== this.userId) { this.pause("Аккаунт изменился. Обновите страницу."); return; }
       this.clearConnecting(); this.hooks.session?.(true);
       this.ownsDraft = true;
-      if (this.replica.pending.length && this.epoch !== value.epoch) { this.conflict("Предыдущая сессия завершена; её неподтверждённые правки нельзя применить автоматически."); return; }
-      if (this.epoch !== value.epoch) this.replica.seq = 0;
+      // Новая сессия (после обрыва или перезапуска сервера): неподтверждённые правки не выбрасываем, а накладываем
+      // на свежий снимок. Операции идемпотентны: уже применённые пропускаются, настоящий конфликт выдаст ошибку.
+      if (this.epoch !== value.epoch) { this.replica.seq = 0; this.sent.clear(); }
       this.epoch = value.epoch; this.host = value.host; this.role = value.role; this.joined = true;
       this.retry.healthy(); // координатор, ждущий собеседника, тоже считается восстановленным
-      this.applySnapshot(value); return;
+      try { this.applySnapshot(value); }
+      catch { this.conflict("Ваши неподтверждённые правки не совпали с изменениями на доске."); }
+      return;
     }
     if (!this.joined) return;
     if (value.type === "ready") {

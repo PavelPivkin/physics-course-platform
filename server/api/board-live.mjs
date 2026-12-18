@@ -39,6 +39,7 @@ export function registerBoardLive(app, pool, config, authed) {
   async function closeRoom(room, reason) {
     if (rooms.get(room.id) !== room) return;
     rooms.delete(room.id);
+    app.log.info({ board: room.id, epoch: room.epoch, clients: room.clients.size, reason }, "board live room closed");
     for (const client of room.clients) { send(client, { type: "ended", message: reason }); client.close(); }
     await pool.query("UPDATE boards SET live_epoch=NULL,live_until=NULL WHERE id=$1 AND live_epoch=$2", [room.id, room.epoch]);
   }
@@ -160,9 +161,10 @@ export function registerBoardLive(app, pool, config, authed) {
       });
     });
     ws.on("error", () => ws.close());
-    ws.on("close", () => { clearTimeout(timeout); void enqueue(async () => {
+    ws.on("close", (code) => { clearTimeout(timeout); void enqueue(async () => {
       const room = ws.room;
       if (!room || rooms.get(room.id) !== room) return;
+      app.log.info({ board: room.id, epoch: room.epoch, host: room.host === ws, code }, "board live socket closed");
       if (room.host === ws) await closeRoom(room, "Координатор отключился. Подтверждённые изменения сохранены; неподтверждённые остаются в локальной копии.");
       else { room.clients.delete(ws); send(room.host, { type: "peer-left" }); }
     }); });

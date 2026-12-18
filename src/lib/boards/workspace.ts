@@ -4,6 +4,7 @@ import { LocalBoards } from "./local.ts";
 import { readBoardPayload, type BoardDocument } from "../../scripts/physics/scene-storage.ts";
 import type { SavedBoard } from "../../types/boards.ts";
 import type { SavedBoardLive } from "./live.ts";
+import { pruneBackups } from "./live-undo.ts";
 
 /** Один контроллер на открытую доску. Версия защищает от потери чужих правок. */
 export async function openBoardWorkspace(params: URLSearchParams, status: (text: string) => void) {
@@ -106,7 +107,7 @@ export async function openBoardWorkspace(params: URLSearchParams, status: (text:
       if (saving) throw new Error("Дождитесь завершения сохранения и повторите обновление");
       const raw = localStorage.getItem(draftKey);
       live?.useLatest();
-      if (raw) localStorage.setItem(`${draftKey}:backup:${Date.now()}`, raw);
+      if (raw) { localStorage.setItem(`${draftKey}:backup:${Date.now()}`, raw); pruneBackups(localStorage, draftKey); }
       localStorage.removeItem(draftKey);
       window.clearTimeout(timer);
       blocked = true;
