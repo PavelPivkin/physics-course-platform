@@ -57,7 +57,81 @@
 }
 ```
 
-`board`: `{ "answer": "480 Н", "solution": ["N − mg = ma", "N = m(g + a)"] }`. Рядом `sceneKind`: `"statement"`.
+`board`: `{ "answer": "480 Н", "solution": ["N − mg = ma", "N = m(g + a)"] }`. Рядом `sceneKind`: `"statement"`. Это короткие шаги на карточке. Разбор с подсказками и чертёж живут в сцене, не в `payload`.
+
+## Сцена развёрнутого ответа
+
+`PUT /api/bank/items/:id/scene`, тело `{ "baseRevision": 1, "document": { ... } }`.
+
+`document.format`: `"physics-canvas"`, `version`: `1`, `savedAt` — строка ISO. У каждого объекта свой `id` и известный `kind`. Координаты `x`, `y` — центры. Карточка выше шаблона, они не наезжают друг на друга.
+
+```json
+{
+  "format": "physics-canvas",
+  "version": 1,
+  "savedAt": "2026-12-18T12:00:00.000Z",
+  "objects": [
+    {
+      "id": "card",
+      "kind": "task-card",
+      "color": "#ffffff",
+      "label": "Давление ящика на пол кабины",
+      "text": "Ящик массой 40 кг стоит на полу кабины. Кабина разгоняется вверх с ускорением 2 м/с². g = 10 Н/кг. С какой силой ящик давит на пол?",
+      "x": 760, "y": 40, "w": 1080, "h": 200
+    },
+    {
+      "id": "solution",
+      "kind": "solution-template",
+      "color": "#ffffff",
+      "label": "Решение задачи",
+      "parentId": "card",
+      "x": 760, "y": 520, "w": 1080, "h": 680,
+      "solutionLayout": { "givenWidth": 270, "siWidth": 230, "siCollapsed": false, "givenHeight": 310, "answerHeight": 160 },
+      "solution": {
+        "mode": "guided",
+        "siMode": "decimal",
+        "diagramHeight": 0,
+        "givenRows": [
+          { "id": "m", "symbol": "m", "value": "", "unit": "" },
+          { "id": "a", "symbol": "a", "value": "", "unit": "" }
+        ],
+        "findRows": [{ "id": "N", "symbol": "N" }],
+        "siRows": [],
+        "hints": [
+          "Свяжите систему отсчёта с Землёй и направьте ось Oy вверх, по ускорению кабины.",
+          "Ящик покоится относительно кабины, поэтому его ускорение равно ускорению кабины.",
+          "На ящик действуют сила тяжести и сила нормальной реакции пола.",
+          "Запишите второй закон Ньютона в проекции на Oy: N − mg = ma."
+        ],
+        "blocks": [
+          { "id": "newton", "kind": "formula", "content": "N - mg = ma" },
+          { "id": "answer-expr", "kind": "formula", "content": "N = m(g + a)" },
+          { "id": "decoy", "kind": "formula", "content": "N = m(g - a)" }
+        ],
+        "solutionSteps": [
+          { "id": "law", "prompt": "В проекции на ось Oy, направленную вверх:\n[[newton]]" },
+          { "id": "solve", "prompt": "Отсюда сила давления ящика на пол:\n[[answer-expr]]" }
+        ],
+        "assembledBlockIds": [],
+        "answer": { "value": "", "unit": "" },
+        "expected": {
+          "given": [
+            { "symbol": "m", "value": "40", "unit": "кг", "siValue": 40, "siUnit": "кг" },
+            { "symbol": "a", "value": "2", "unit": "м/с^2", "siValue": 2, "siUnit": "м/с^2" }
+          ],
+          "find": ["N"],
+          "solutionBlockIds": ["newton", "answer-expr"],
+          "answer": { "value": "480", "unit": "Н" }
+        }
+      }
+    }
+  ]
+}
+```
+
+`solutionBlockIds` совпадает с порядком `[[id]]`. Блок `decoy` в пропусках не стоит. Если внутри шаблона есть схема модели, `diagramHeight` равен высоте её фрейма, обычно 250–400. У чертежа только на карточке `diagramHeight` равен `0`.
+
+Схема модели добавляется объектами рядом, например фрейм `parentId`: `"solution"`, тело `block` или `ball` внутри фрейма, сила `vector` с `parentId` этого тела (`x1`, `y1` — на теле, `x2`, `y2` — конец стрелки, `label` — обозначение). Пружина: `kind` `"spring"`, `targetId` тела, `targetAnchor` одна из `left`, `right`, `top`, `bottom`. Чертёж условия к фрейму не привязывать: его `parentId` — карточка.
 
 ## Slug темы
 
