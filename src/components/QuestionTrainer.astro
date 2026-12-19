@@ -108,6 +108,9 @@ const config = {
   import { mountRunner, type RunnerConfig } from "../lib/assessment/runner";
   import { homeworkAttemptContext } from "../lib/groups/homework-context.ts";
 
+  import { loadPublishedQuestions, loadPublishedTest } from "../lib/tests/repository.ts";
+  import { testCandidates } from "../lib/assessment/session.ts";
+
   document.querySelectorAll<HTMLElement>("[data-question-trainer]").forEach((root) => {
     const data = root.querySelector<HTMLScriptElement>("[data-config]");
     if (!data?.textContent) return;
@@ -128,6 +131,27 @@ const config = {
       event.preventDefault();
       window.history.back();
     });
-    mountRunner(root, config);
+    const start = async () => {
+      if (config.test) {
+        try {
+          const [fresh, questions] = await Promise.all([
+            loadPublishedTest(config.test.id, config.base),
+            loadPublishedQuestions(config.base),
+          ]);
+          if (fresh) {
+            config.test = fresh;
+            config.passRatio = fresh.passRatio;
+            const title = root.querySelector(".trainer-title");
+            if (title) title.textContent = fresh.title;
+            const total = fresh.coreQuestionIds.length + fresh.variablePools.reduce((sum, pool) => sum + pool.count, 0);
+            const counter = root.querySelector("[data-question-number]");
+            if (counter) counter.textContent = `01 / ${String(total).padStart(2, "0")}`;
+          }
+          if (questions.length) config.bank = testCandidates(config.test, questions);
+        } catch { /* оставляем сборку страницы */ }
+      }
+      mountRunner(root, config);
+    };
+    void start();
   });
 </script>

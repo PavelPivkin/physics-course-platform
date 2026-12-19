@@ -10,7 +10,7 @@ import {
   createDuel,
   createLinkToken,
   createLoginSession,
-  findSession,
+  findAuthUser,
   getLeague,
   getMe,
   getNotifyTarget,
@@ -48,6 +48,7 @@ import {
 } from "./assignments.mjs";
 import { confirmHomeworkFromBoard } from "./homework-progress.mjs";
 import { registerBankRoutes } from "./bank.mjs";
+import { registerTestsRoutes } from "./tests.mjs";
 
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
@@ -76,7 +77,7 @@ export function buildApp({ pool, config, send = sendBotMessage, logger = true })
   async function requireUser(request) {
     const header = String(request.headers.authorization ?? "");
     const token = header.startsWith("Bearer ") ? header.slice(7).trim() : "";
-    const userId = token ? await findSession(pool, token) : null;
+    const userId = token ? await findAuthUser(pool, token) : null;
     if (!userId) throw new ApiError(401, "Нужен вход через бота");
     request.userId = userId;
     request.sessionToken = token;
@@ -84,6 +85,7 @@ export function buildApp({ pool, config, send = sendBotMessage, logger = true })
   const authed = { preHandler: requireUser };
   registerBoardLive(app, pool, config, authed);
   registerBankRoutes(app, pool, authed);
+  registerTestsRoutes(app, pool, authed);
 
   /* ----- Служебное ----- */
   app.get("/api/health", async () => {

@@ -41,7 +41,7 @@ export async function promoteCreators(pool, config) {
   if (!lists.telegram.length && !lists.max.length) return 0;
   const { rowCount } = await pool.query(
     `UPDATE users SET role = 'creator'
-      WHERE role <> 'creator'
+      WHERE role <> 'creator' AND role <> 'ai-creator'
         AND (
           (telegram_user_id IS NOT NULL AND telegram_user_id = ANY($1::text[]))
           OR (max_user_id IS NOT NULL AND max_user_id = ANY($2::text[]))
@@ -335,6 +335,20 @@ export async function getNotifyTarget(pool, userId) {
 
 export async function findSession(pool, token) {
   const result = await pool.query("SELECT user_id FROM sessions WHERE token_hash = $1 AND expires_at > now()", [hashToken(token)]);
+  return result.rowCount ? result.rows[0].user_id : null;
+}
+
+/** Сессия человека или вечный API-токен служебной роли. */
+export async function findAuthUser(pool, token) {
+  const sessionUser = await findSession(pool, token);
+  if (sessionUser) return sessionUser;
+  const hashed = hashToken(token);
+  const result = await pool.query(
+    `UPDATE api_tokens SET last_used_at = now()
+      WHERE token_hash = $1 AND revoked_at IS NULL
+      RETURNING user_id`,
+    [hashed],
+  );
   return result.rowCount ? result.rows[0].user_id : null;
 }
 

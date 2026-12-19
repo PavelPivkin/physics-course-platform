@@ -1,6 +1,7 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 import {
+  canEditLearningContent,
   isCreatorRole,
   isTeachingRole,
   isUserRole,
@@ -10,8 +11,9 @@ import {
 } from "./roles.ts";
 
 test("известный набор ролей аккаунта", () => {
-  assert.deepEqual([...USER_ROLES], ["student", "teacher", "admin", "creator"]);
+  assert.deepEqual([...USER_ROLES], ["student", "teacher", "admin", "creator", "ai-creator"]);
   assert.equal(isUserRole("creator"), true);
+  assert.equal(isUserRole("ai-creator"), true);
   assert.equal(isUserRole("teacher"), true);
   assert.equal(isUserRole("boss"), false);
   assert.equal(isUserRole(""), false);
@@ -21,11 +23,17 @@ test("учитель, admin и creator ведут группы; автор — �
   assert.equal(isTeachingRole("teacher"), true);
   assert.equal(isTeachingRole("admin"), true);
   assert.equal(isTeachingRole("creator"), true);
+  assert.equal(isTeachingRole("ai-creator"), false);
   assert.equal(isTeachingRole("student"), false);
   assert.equal(isTeachingRole(undefined), false);
   assert.equal(isCreatorRole("creator"), true);
+  assert.equal(isCreatorRole("ai-creator"), false);
   assert.equal(isCreatorRole("teacher"), false);
   assert.equal(isCreatorRole("admin"), false);
+  assert.equal(canEditLearningContent("creator"), true);
+  assert.equal(canEditLearningContent("ai-creator"), true);
+  assert.equal(canEditLearningContent("teacher"), false);
+  assert.equal(canEditLearningContent("student"), false);
 });
 
 test("списки id автора: обрезка, пустые и повторы", () => {

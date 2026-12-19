@@ -60,10 +60,10 @@ const continueLinks = entityLinks.filter((entity) => entity.kind !== "board" && 
     )}
 
     {topicTest && (
-      <aside class="topic-test-banner page-shell" aria-label="Входная проверка">
+      <aside class="topic-test-banner page-shell" aria-label="Входная проверка" data-topic-test={topic.slug} data-topic-test-id={topicTest.id}>
         <p>Уже знакомы с темой?</p>
         
-          <a class="btn btn-quite" href={`${base}practice/test/${topicTest.id}/`}>Пройти тест «{topicTest.title}»</a>
+          <a class="btn btn-quite" href={`${base}practice/test/${topicTest.id}/`} data-topic-test-start>Пройти тест «{topicTest.title}»</a>
         
       </aside>
     )}
@@ -87,11 +87,11 @@ const continueLinks = entityLinks.filter((entity) => entity.kind !== "board" && 
     </section>
 
     {topicTest && (
-      <section class="topic-test-end page-shell" aria-labelledby="topic-test-heading">
+      <section class="topic-test-end page-shell" aria-labelledby="topic-test-heading" data-topic-test-end={topic.slug}>
         <div>
           <p class="eyebrow">Закрепление</p>
           <h2 id="topic-test-heading">Тематический тест</h2>
-          <p>{topicTest.description}</p>
+          <p data-topic-test-description>{topicTest.description}</p>
         </div>
         <a class="primary-button" href={`${base}practice/test/${topicTest.id}/`}>Проверить себя <span>→</span></a>
       </section>
@@ -131,3 +131,28 @@ const continueLinks = entityLinks.filter((entity) => entity.kind !== "board" && 
     </section>
   </main>
 </BaseLayout>
+
+<script>
+  import { loadPublishedTests } from "../../lib/tests/repository.ts";
+  import { publishedTestForTopic } from "../../lib/tests/published.ts";
+
+  const banner = document.querySelector<HTMLElement>("[data-topic-test]");
+  const slug = banner?.dataset.topicTest || document.querySelector<HTMLElement>("[data-topic-test-end]")?.dataset.topicTestEnd;
+  if (slug) {
+    const base = import.meta.env.BASE_URL.replace(/\/?$/, "/");
+    void loadPublishedTests(base).then(() => {
+      const test = publishedTestForTopic(slug);
+      if (!test) return;
+      const start = document.querySelector<HTMLAnchorElement>("[data-topic-test-start]");
+      if (start) {
+        start.href = `${base}practice/test/${test.id}/`;
+        start.textContent = `Пройти тест «${test.title}»`;
+      }
+      const description = document.querySelector("[data-topic-test-description]");
+      if (description) description.textContent = test.description;
+      document.querySelectorAll<HTMLAnchorElement>("[data-topic-test-end] a.primary-button").forEach((link) => {
+        link.href = `${base}practice/test/${test.id}/`;
+      });
+    }).catch(() => {});
+  }
+</script>

@@ -28,6 +28,8 @@ import type {
 import type { AnswerResult, BattleList, BattleState, OpenedQuestion, RoundPackage } from "../../types/battle.ts";
 import type { ServerEvent } from "./store.ts";
 import type { BankFacets, BankItem, BankItemAnalytics, BankListPage, BankQuery, BankRevisionSummary, BankSnapshot } from "../bank/types.ts";
+import type { TestDefinition } from "../../types/assessment.ts";
+import type { StoredTest, TestsSnapshot } from "../tests/types.ts";
 import { bankQueryToSearch } from "../bank/query.ts";
 
 /** Тонкий клиент API сервера (Этап 2). Токен сессии лежит в `localStorage`, запросы идут с `Authorization: Bearer`. */
@@ -238,6 +240,17 @@ export function createApiClient({ base, fetchImpl, storage = null, timeoutMs = 1
       request<{ item: BankItem }>("POST", `/api/bank/items/${encodeURIComponent(id)}/revisions/${revision}/restore`),
     bankBulk: (items: BankItem[], dryRun = false) => request<{ ok: boolean; count: number; errors: Array<{ index: number; id?: string; error: string }> }>("POST", "/api/bank/bulk", { items, dryRun }),
     bankAnalytics: (id: string) => request<BankItemAnalytics>("GET", `/api/bank/items/${encodeURIComponent(id)}/analytics`),
+    publishedTests: () => request<{ tests: TestDefinition[] }>("GET", "/api/tests", undefined, false),
+    testsSnapshot: () => request<TestsSnapshot>("GET", "/api/tests/snapshot", undefined, false),
+    storedTests: (status = "") => request<{ tests: StoredTest[] }>("GET", `/api/tests${status ? `?status=${encodeURIComponent(status)}` : ""}`),
+    storedTest: (id: string) => request<{ test: StoredTest }>("GET", `/api/tests/${encodeURIComponent(id)}`),
+    createTest: (test: Partial<StoredTest>) => request<{ test: StoredTest }>("POST", "/api/tests", test),
+    updateTest: (id: string, patch: Partial<StoredTest> & { baseRevision: number }) =>
+      request<{ test: StoredTest }>("PATCH", `/api/tests/${encodeURIComponent(id)}`, patch),
+    deleteTest: (id: string) => request<{ ok: boolean }>("DELETE", `/api/tests/${encodeURIComponent(id)}`),
+    restoreTest: (id: string) => request<{ test: StoredTest }>("POST", `/api/tests/${encodeURIComponent(id)}/restore`),
+    testsBulk: (tests: StoredTest[], dryRun = false) =>
+      request<{ ok: boolean; count: number; errors: Array<{ index: number; id?: string; error: string }> }>("POST", "/api/tests/bulk", { tests, dryRun }),
 
     devChallenge: () => request<{ id: string }>("POST", "/api/dev/challenge"),
     devGroup: () => request<{ id: string; students: number }>("POST", "/api/dev/group"),

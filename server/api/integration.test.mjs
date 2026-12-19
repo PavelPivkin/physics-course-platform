@@ -8,6 +8,9 @@ import { sendBotMessage } from "./bots.mjs";
 import { loadConfig } from "./config.mjs";
 import { createPool, migrate } from "./db.mjs";
 import { seedBank } from "./seed-bank.mjs";
+import { seedTests } from "./seed-tests.mjs";
+import { issueAiToken, revokeAiTokens } from "./ai-token.mjs";
+import { expireDuelsAndSessions } from "./scheduler.mjs";
 import { refreshBankCache } from "./bank-cache.mjs";
 import { sendHomeworkDueReminders } from "./assignments.mjs";
 import { normalizeTaskSolutionData } from "../../src/scripts/physics/task-solution-model.ts";
@@ -1131,4 +1134,63 @@ test("ученики без группы: личное имя, аналитик�
   assert.equal((await call(student, "POST", `${homework}/items/${offline.id}/submit`)).status, 409);
   assert.equal((await call(teacher, "PATCH", path, { label: null })).body.label, null);
   assert.equal((await call(teacher, "GET", "/api/students")).body.students[0].label, null);
+});
+
+test("ai-creator: вечный токен правит банк и тесты, группы закрыты, отзыв гасит доступ", { skip }, async (t) => {
+  const { call, login, app, pool } = await createHarness(t);
+  const teacher = await login("telegram", 8811, "Учитель");
+  const teacherId = (await call(teacher, "GET", "/api/me")).body.id;
+  await pool.query("UPDATE users SET role='teacher' WHERE id=$1", [teacherId]);
+  await seedBank(pool, { log() {} });
+  await seedTests(pool, { log() {} });
+
+  const issued = await issueAiToken(pool, "test-agent");
+  const ai = { headers: { authorization: `Bearer ${issued.token}` } };
+  const me = await call(ai, "GET", "/api/me");
+  assert.equal(me.status, 200);
+  assert.equal(me.body.role, "ai-creator");
+
+  await expireDuelsAndSessions(pool);
+  assert.equal((await call(ai, "GET", "/api/me")).status, 200, "токен не истекает вместе с сессиями");
+
+  const created = {
+    id: "it-ai-bank-demo",
+    kind: "single",
+    title: "Демо ИИ",
+    statement: "Что измеряют динамометром?",
+    explanation: "Силу.",
+    sectionId: "mechanics",
+    payload: { options: ["Массу", "Силу"], answer: 1 },
+  };
+  assert.equal((await call(teacher, "POST", "/api/bank/items", created)).status, 403);
+  const saved = await call(ai, "POST", "/api/bank/items", created);
+  assert.equal(saved.status, 200);
+  const draftList = await call(ai, "GET", "/api/bank/items?status=draft");
+  assert.equal(draftList.status, 200);
+  assert.ok(draftList.body.items.some((item) => item.id === created.id));
+  assert.equal((await app.inject({ method: "GET", url: `/api/bank/items/${created.id}` })).statusCode, 404);
+
+  const listed = await call(ai, "GET", "/api/tests");
+  assert.equal(listed.status, 200);
+  const math = listed.body.tests.find((item) => item.id === "math-si");
+  assert.ok(math);
+  const stale = await call(ai, "PATCH", "/api/tests/math-si", { baseRevision: 0, title: "устарело" });
+  assert.equal(stale.status, 409);
+  const patched = await call(ai, "PATCH", "/api/tests/math-si", { baseRevision: math.revision, title: "Математика ИИ" });
+  assert.equal(patched.status, 200);
+  assert.equal(patched.body.test.title, "Математика ИИ");
+  const again = await seedTests(pool, { log() {} });
+  assert.equal(again.inserted, 0);
+  assert.equal((await call(ai, "GET", "/api/tests/math-si")).body.test.title, "Математика ИИ", "seed не затирает правку");
+
+  const publicTests = (await app.inject({ method: "GET", url: "/api/tests" })).json();
+  assert.equal(publicTests.tests.find((item) => item.id === "math-si").title, "Математика ИИ");
+  assert.equal("revision" in publicTests.tests[0], false);
+
+  assert.equal((await call(ai, "POST", "/api/groups", { title: "Чужая", kind: "class" })).status, 403);
+  assert.equal((await call(ai, "GET", "/api/students")).status, 403);
+
+  assert.equal(await revokeAiTokens(pool, { name: "test-agent" }), 1);
+  assert.equal((await call(ai, "GET", "/api/me")).status, 401);
+  assert.equal((await call(ai, "POST", "/api/bank/items", { ...created, id: "it-ai-bank-demo-2" })).status, 401);
 });

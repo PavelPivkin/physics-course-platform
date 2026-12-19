@@ -60,16 +60,16 @@ const base = import.meta.env.BASE_URL.replace(/\/?$/, "/");
       <CatalogFilter sections={testFilterSections} topics={testFilterTopics} emptyText="По этому фильтру тестов пока нет." />
       <div data-test-list>
         {tests.map((test) => (
-          <a class="trainer-card" href={`${base}practice/test/${test.id}/`} data-catalog-item data-section={sectionIdFromTitle(test.section)} data-topics={test.topicIds.join("|")}>
+          <a class="trainer-card" href={`${base}practice/test/${test.id}/`} data-catalog-item data-test-id={test.id} data-section={sectionIdFromTitle(test.section)} data-topics={test.topicIds.join("|")}>
             <div class="trainer-visual" aria-hidden="true">
               {(testChips[test.id] ?? []).map((chip) => <span>{chip}</span>)}
             </div>
             <div class="trainer-copy">
-              <p>{test.eyebrow}</p>
-              <h2>{test.title}</h2>
-              <span>{test.description}</span>
+              <p data-test-eyebrow>{test.eyebrow}</p>
+              <h2 data-test-title>{test.title}</h2>
+              <span data-test-description>{test.description}</span>
               <div class="trainer-meta">
-                <span>{questionCount(test)} {plural(questionCount(test), ["вопрос", "вопроса", "вопросов"])}</span>
+                <span data-test-count>{questionCount(test)} {plural(questionCount(test), ["вопрос", "вопроса", "вопросов"])}</span>
                 <span>{test.section}</span>
                 <span>Разбор ошибки</span>
               </div>
@@ -151,10 +151,41 @@ const base = import.meta.env.BASE_URL.replace(/\/?$/, "/");
 
 <script>
   import { bindCatalogFilter } from "../../lib/catalog/filter.ts";
+  import { sectionIdFromTitle } from "../../data/catalogTaxonomy.ts";
+  import { loadPublishedTests } from "../../lib/tests/repository.ts";
 
   const root = document.querySelector("[data-catalog-root]");
   const filter = root?.querySelector<HTMLElement>("[data-catalog-filter]");
   if (root && filter) {
     bindCatalogFilter(root, { topics: JSON.parse(filter.dataset.filterTopics || "[]") });
   }
+
+  const questionCount = (test: { coreQuestionIds: string[]; variablePools: Array<{ count: number }> }) =>
+    test.coreQuestionIds.length + test.variablePools.reduce((sum, pool) => sum + pool.count, 0);
+  const plural = (count: number, forms: [string, string, string]) => {
+    const rest = count % 100;
+    if (rest >= 11 && rest <= 14) return forms[2];
+    const last = count % 10;
+    return last === 1 ? forms[0] : last >= 2 && last <= 4 ? forms[1] : forms[2];
+  };
+  const base = import.meta.env.BASE_URL.replace(/\/?$/, "/");
+  void loadPublishedTests(base).then((tests) => {
+    for (const test of tests) {
+      const card = document.querySelector<HTMLElement>(`[data-test-id="${CSS.escape(test.id)}"]`);
+      if (!card) continue;
+      card.dataset.section = sectionIdFromTitle(test.section);
+      card.dataset.topics = test.topicIds.join("|");
+      const eyebrow = card.querySelector("[data-test-eyebrow]");
+      const title = card.querySelector("[data-test-title]");
+      const description = card.querySelector("[data-test-description]");
+      const count = card.querySelector("[data-test-count]");
+      if (eyebrow) eyebrow.textContent = test.eyebrow;
+      if (title) title.textContent = test.title;
+      if (description) description.textContent = test.description;
+      if (count) {
+        const n = questionCount(test);
+        count.textContent = `${n} ${plural(n, ["вопрос", "вопроса", "вопросов"])}`;
+      }
+    }
+  }).catch(() => {});
 </script>

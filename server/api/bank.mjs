@@ -1,5 +1,6 @@
 import { gzipSync } from "node:zlib";
-import { ApiError, findSession } from "./service.mjs";
+import { canEditLearningContent } from "../../src/lib/account/roles.ts";
+import { ApiError, findAuthUser } from "./service.mjs";
 import { withTransaction } from "./db.mjs";
 import { LIST_PAGE_SIZE, BATCH_LIMIT } from "../../src/lib/bank/types.ts";
 import { BANK_SECTION_ORDER, parseBankQuery, toBankCard, withoutBankFilter } from "../../src/lib/bank/query.ts";
@@ -31,7 +32,7 @@ export async function optionalUser(pool, request) {
   const header = String(request.headers.authorization ?? "");
   const token = header.startsWith("Bearer ") ? header.slice(7).trim() : "";
   if (!token) return null;
-  return findSession(pool, token);
+  return findAuthUser(pool, token);
 }
 
 function queryFromRequest(query) {
@@ -253,19 +254,19 @@ export function registerBankRoutes(app, pool, authed) {
     preHandler: async (request) => {
       await authed.preHandler(request);
       const role = await userRole(pool, request.userId);
-      if (role !== "creator") throw new ApiError(403, "Редактировать банк может только автор");
+      if (!canEditLearningContent(role)) throw new ApiError(403, "Редактировать банк может только автор");
     },
   };
 
   app.get("/api/bank/items", async (request) => {
     const userId = await optionalUser(pool, request);
-    const isCreator = (await userRole(pool, userId)) === "creator";
+    const isCreator = canEditLearningContent(await userRole(pool, userId));
     return listItems(pool, queryFromRequest(request.query), isCreator);
   });
 
   app.get("/api/bank/facets", async (request) => {
     const userId = await optionalUser(pool, request);
-    const isCreator = (await userRole(pool, userId)) === "creator";
+    const isCreator = canEditLearningContent(await userRole(pool, userId));
     const query = queryFromRequest(request.query);
     const facets = { kinds: {}, sections: {}, levels: {}, oge: {}, statuses: {} };
     // Каждый список считается при всех остальных активных фильтрах, кроме собственного.
@@ -307,7 +308,7 @@ export function registerBankRoutes(app, pool, authed) {
   app.get("/api/bank/items/:id", async (request) => {
     const id = itemId(request.params.id);
     const userId = await optionalUser(pool, request);
-    const isCreator = (await userRole(pool, userId)) === "creator";
+    const isCreator = canEditLearningContent(await userRole(pool, userId));
     const found = await loadItem(pool, id, { includeArchived: isCreator });
     if (!found || (found.item.status !== "published" && !isCreator)) throw new ApiError(404, "Задача не найдена");
     return { item: found.item, hasScene: found.hasScene };
@@ -402,7 +403,7 @@ export function registerBankRoutes(app, pool, authed) {
     const found = await loadItem(pool, id);
     if (!found || found.item.status !== "published") {
       const userId = await optionalUser(pool, request);
-      if ((await userRole(pool, userId)) !== "creator" || !found) throw new ApiError(404, "Задача не найдена");
+      if (!canEditLearningContent(await userRole(pool, userId)) || !found) throw new ApiError(404, "Задача не найдена");
     }
     const { rows } = await pool.query("SELECT document, revision FROM bank_item_scenes WHERE item_id=$1", [id]);
     return { scene: rows[0]?.document ?? null, revision: rows[0]?.revision ?? found.item.revision };

@@ -85,7 +85,7 @@ export default function PresentationDeck({ deck }: { deck: Deck }) {
     ? [...deck.slides, { kicker: "Проверь себя", title: test.title, body: "Тематический тест по теме лекции: ядро вопросов и часть, которая меняется от раза к разу.", testHref: `${base}practice/test/${test.id}/`, teacherNote: "Тот же тест открывается в конце теории и в карточке Интенсива." }]
     : deck.slides;
   return (
-    <div className="presentation-stage" data-presentation-stage>
+    <div className="presentation-stage" data-presentation-stage data-lecture-test-id={deck.testId ?? ""}>
       <nav className="presentation-toolbar" aria-label="Инструменты презентации">
         <button type="button" data-presentation-action="fullscreen" aria-label="На полный экран" aria-pressed="false" title="На полный экран (F)">
           <svg className="toolbar-icon toolbar-icon-expand" viewBox="0 0 24 24" aria-hidden="true"><path d="M8 3H3v5M16 3h5v5M8 21H3v-5M16 21h5v-5" /></svg>
@@ -114,7 +114,7 @@ export default function PresentationDeck({ deck }: { deck: Deck }) {
               >
                 <span className="presentation-thumbnail-number">{String(index + 1).padStart(2, "0")}</span>
                 <span className="presentation-thumbnail-kicker">{slide.kicker || deck.module}</span>
-                <strong>{slide.title}</strong>
+                <strong data-lecture-test-title={slide.testHref ? "true" : undefined}>{slide.title}</strong>
               </button>
             ))}
           </div>
@@ -138,7 +138,7 @@ export default function PresentationDeck({ deck }: { deck: Deck }) {
                     <>
                       <div className="slide-index">{String(index + 1).padStart(2, "0")} / {String(slides.length).padStart(2, "0")}</div>
                       {slide.kicker && <p className="slide-kicker">{slide.kicker}</p>}
-                      <h2>{slide.title}</h2>
+                      <h2 data-lecture-test-title={slide.testHref ? "true" : undefined}>{slide.title}</h2>
                       {slide.clozeQuestionId && (() => {
                         const question = questionById.get(slide.clozeQuestionId);
                         return question?.kind === "cloze" ? <ClozeSlide question={question} slug={deck.slug} /> : null;

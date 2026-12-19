@@ -7,6 +7,7 @@ import { createPool, migrate } from "./db.mjs";
 import { legacyBankItems } from "../../src/lib/bank/fromLegacy.ts";
 import { rowToBankItem } from "../../src/lib/bank/row.ts";
 import { ITEM_COLUMNS } from "../../src/lib/bank/row.ts";
+import { buildTestsSnapshot, writeTestsSnapshotFile } from "./export-tests.mjs";
 
 const root = join(dirname(fileURLToPath(import.meta.url)), "../..");
 const outFile = join(root, "public/bank/snapshot.json");
@@ -55,6 +56,9 @@ if (process.argv[1] === fileURLToPath(import.meta.url)) {
     const snapshot = await buildSnapshot(pool);
     const file = await writeSnapshotFile(snapshot);
     console.log(`Снимок банка: ${snapshot.items.length} задач, версия ${snapshot.version} → ${file}`);
+    const testsSnapshot = await buildTestsSnapshot(pool);
+    const testsFile = await writeTestsSnapshotFile(testsSnapshot);
+    console.log(`Снимок тестов: ${testsSnapshot.tests.length}, версия ${testsSnapshot.version} → ${testsFile}`);
   } finally {
     await pool?.end();
   }

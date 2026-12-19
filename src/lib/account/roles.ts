@@ -1,7 +1,7 @@
 import type { UserRole } from "../../types/gamification.ts";
 
 /** Роли аккаунта в `users.role`. Членство в учебной группе (`teacher` / `student`) сюда не входит. */
-export const USER_ROLES = ["student", "teacher", "admin", "creator"] as const satisfies readonly UserRole[];
+export const USER_ROLES = ["student", "teacher", "admin", "creator", "ai-creator"] as const satisfies readonly UserRole[];
 
 export function isUserRole(value: unknown): value is UserRole {
   return typeof value === "string" && (USER_ROLES as readonly string[]).includes(value);
@@ -14,6 +14,11 @@ export function isTeachingRole(role: string | null | undefined): boolean {
 
 export function isCreatorRole(role: string | null | undefined): boolean {
   return role === "creator";
+}
+
+/** Автор и служебная роль нейросети правят банк задач и тесты. */
+export function canEditLearningContent(role: string | null | undefined): boolean {
+  return role === "creator" || role === "ai-creator";
 }
 
 /** Списки id мессенджера из `CREATOR_TELEGRAM_IDS` / `CREATOR_MAX_IDS`. */

@@ -16,6 +16,9 @@
   и `SSH_ASKPASS_REQUIRE=force`.
 - Ключ `~/.ssh/id_ed25519` сервер не принимает. В `authorized_keys` его не
   добавлять, пока об этом не попросили.
+- Для GitHub Actions лежит отдельный ключ выкладки. Им можно только запустить
+  `/usr/local/sbin/physics-deploy`. Парольный вход `root` для ручной работы
+  сохраняется.
 
 ## Машина
 
@@ -154,8 +157,46 @@ TURN с временными логином и паролем. Сквозная 
 `RTCPeerConnection` в одной вкладке с `iceTransportPolicy: 'relay'` и списком
 оттуда: DataChannel должен открыться (проверено по UDP, 17.12.2026).
 
-## Повторная выкладка кода
+## Выкладка с GitHub
 
+Сайт и API едут отдельно. Push в `main` по-прежнему собирает GitHub Pages.
+API выкладывает workflow [`.github/workflows/deploy-api.yml`](../.github/workflows/deploy-api.yml),
+и только если изменился runtime сервера: `server/`, `src/lib/`, `src/data/`,
+`src/types/`, `src/scripts/physics/`, `package.json`, скрипты выкладки.
+Правка `.astro`, компонента, стиля или `public/` API и сокеты не трогает.
+
+На runner workflow ставит зависимости, гоняет `npm run test:server` с Postgres
+и по SSH вызывает `/usr/local/sbin/physics-deploy <sha>`. Скрипт на машине:
+
+1. Не даёт двум выкладкам пересечься.
+2. Делает `git fetch` и checkout нужного коммита в `/opt/physics`.
+3. Не трогает `server/.env`.
+4. Сверяет файлы процессов API и signal. Если runtime не менялся, рестарта нет.
+5. При необходимости ставит только `fastify`, `@fastify/cors`, `pg` и `ws`.
+6. Накатывает новые `server/api/migrations/*.sql` через `psql` и пишет имя
+   в `schema_migrations`. Файлы `._*` пропускает.
+7. Перезапускает `physics-api` и `physics-signal` и ждёт `/api/health`.
+8. Если health не ответил, возвращает предыдущий код и перезапускает службы.
+   Схему БД назад не откатывает.
+
+Ручной запуск: GitHub → Actions → Deploy API to VPS → Run workflow.
+
+Секреты репозитория: `VPS_HOST`, `VPS_USER`, `VPS_SSH_KEY`, `VPS_KNOWN_HOSTS`.
+Ключ выкладки отдельный, в `authorized_keys` с `restrict` и
+`command="/usr/local/sbin/physics-deploy"`. Личный ключ и пароль SSH в GitHub
+не класть. Парольный вход для человека сохраняется.
+
+`/opt/physics` — git-клон `main`. Владелец файлов по-прежнему `physics`.
+Полный `npm ci` на VPS не запускать.
+
+Если выкладка упала на SQL, смотреть лог workflow, чинить миграцию новым
+файлом или вручную через `psql`, затем снова Run workflow. Код на предыдущий
+коммит: на сервере `git -C /opt/physics checkout --force --detach <sha>` и
+`systemctl restart physics-api physics-signal`.
+
+## Аварийная выкладка архивом
+
+Если GitHub или git на машине недоступны, можно снова положить код архивом.
 Архив с macOS собирать так, иначе рядом с миграциями появляются файлы `._*`,
 и `psql` записывает их как применённые миграции:
 
@@ -204,12 +245,39 @@ node --env-file=/opt/physics/server/.env /opt/physics/server/api/set-role.mjs 'U
 не меняет прод. Скрипт обновляет `users.role`; после назначения нужно проверить
 роль в продовой БД и обновить страницу сайта. Перезапуск API не требуется.
 
+## Токен ai-creator
+
+Служебный аккаунт `ai-creator` создаётся миграцией. У него нет входа через
+бота. Вечный токен выпускают командой; сырое значение показывается один раз,
+в git и в `.env` его не кладут.
+
+Локально:
+
+```bash
+npm run db:issue-ai-token
+npm run db:revoke-ai-token
+```
+
+На VPS:
+
+```bash
+node --env-file=/opt/physics/server/.env /opt/physics/server/api/ai-token.mjs issue
+node --env-file=/opt/physics/server/.env /opt/physics/server/api/ai-token.mjs revoke --all
+```
+
+Токен передают как `Authorization: Bearer …`. Им можно читать и писать банк
+(`/api/bank/*`) и тесты (`/api/tests/*`). Группы, домашка и профиль отвечают
+отказом. После отзыва старый токен сразу получает 401. Перезапуск API не нужен.
+
 ## Миграции
 
-`node-pg` на файле с несколькими SQL-командами получает от PostgreSQL 18
-`08P01 invalid message format`. Файлы накатывать через `psql -f` от роли
-`physics` и записывать имя в `schema_migrations`. Пока строка с этим именем
-есть, старт API файл повторно не выполняет.
+Обычный путь — CD: workflow сам накатывает новые `.sql` через `psql`.
+Вручную файлы тоже накатывать через `psql -f` от роли `physics` и записывать
+имя в `schema_migrations`. Пока строка с этим именем есть, старт API файл
+повторно не выполняет. Старт API умеет применить файл сам: для PostgreSQL 18
+несколько команд идут простым протоколом, имена `._*` пропускаются. На проде
+лучше не полагаться на рестарт вместо выкладки: CD накатывает схему до
+перезапуска служб.
 
 ## Вебхуки
 

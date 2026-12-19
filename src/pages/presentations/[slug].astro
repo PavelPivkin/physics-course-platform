@@ -28,6 +28,21 @@ const base = import.meta.env.BASE_URL.replace(/\/?$/, "/");
   </main>
 
   <script>
+    import { loadPublishedTest } from "../../lib/tests/repository.ts";
+    const stage = document.querySelector<HTMLElement>("[data-lecture-test-id]");
+    const testId = stage?.dataset.lectureTestId;
+    if (testId) {
+      const base = import.meta.env.BASE_URL.replace(/\/?$/, "/");
+      void loadPublishedTest(testId, base).then((test) => {
+        if (!test) return;
+        document.querySelectorAll("[data-lecture-test-title]").forEach((node) => {
+          node.textContent = test.title;
+        });
+      }).catch(() => {});
+    }
+  </script>
+
+  <script>
     import Reveal from "reveal.js";
 
     const stage = document.querySelector<HTMLElement>("[data-presentation-stage]");

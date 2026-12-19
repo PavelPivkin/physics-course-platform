@@ -2,7 +2,7 @@ import { fileURLToPath } from "node:url";
 import { USER_ROLES } from "../../src/lib/account/roles.ts";
 import { createPool } from "./db.mjs";
 
-export const ROLES = USER_ROLES;
+export const ROLES = USER_ROLES.filter((role) => role !== "ai-creator");
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
 /**
@@ -10,6 +10,7 @@ const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
  * Преподаватель и автор (`creator`) могут создавать учебные группы. Возвращает `{ id, displayName, role }` или `null`, если никого не нашли.
  */
 export async function setUserRole(pool, who, role) {
+  if (role === "ai-creator") throw new Error("Роль ai-creator выдаётся только служебному аккаунту и вечному токену");
   if (!ROLES.includes(role)) throw new Error(`Роль должна быть одной из: ${ROLES.join(", ")}`);
   const key = String(who ?? "").trim();
   if (!key) throw new Error("Укажите код друга или id пользователя");
