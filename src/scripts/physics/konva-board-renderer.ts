@@ -1,6 +1,6 @@
 import Konva from "konva";
 import type { AttachmentPoint } from "./diagram-geometry.ts";
-import { createPhysicsEntity, type BoardObject, type BodyTelemetry, type Bounds, type ComputedForceVector, type Point } from "./model";
+import { createPhysicsEntity, TEXT_FONT_SIZE, TEXT_PAD_X, TEXT_PAD_Y, textBox, textBoxSize, type BoardObject, type BodyTelemetry, type Bounds, type ComputedForceVector, type Point } from "./model";
 import type { SelectionHandle } from "./selection-controller.ts";
 import type { SnapGuide } from "./snap-controller";
 import { normalizeTaskSolutionLayout } from "./task-solution-model.ts";
@@ -501,10 +501,23 @@ export class KonvaBoardRenderer {
       }));
       return group;
     }
-    const text = object.text || "";
-    const fontSize = 25;
-    group.add(new Konva.Text({ x, y: y - fontSize, text, fill: PALETTE.white, fontFamily: "Rubik", fontSize, hitStrokeWidth: 18 }));
-    if (selected) group.add(this.selectionRect(x - 12, y - fontSize - 10, Math.max(90, text.length * fontSize * .62), fontSize + 20, 5));
+    const box = textBox(object);
+    const size = textBoxSize(object.text, object.w, object.h);
+    group.add(new Konva.Rect({ x: box.left, y: box.top, width: size.w, height: size.h, fill: "rgba(0,0,0,.001)" }));
+    group.add(new Konva.Text({
+      x: box.left + TEXT_PAD_X,
+      y: box.top + TEXT_PAD_Y,
+      width: Math.max(8, size.w - TEXT_PAD_X * 2),
+      height: Math.max(8, size.h - TEXT_PAD_Y * 2),
+      text: object.text || "",
+      fill: PALETTE.white,
+      fontFamily: "Rubik",
+      fontSize: TEXT_FONT_SIZE,
+      lineHeight: 1.25,
+      wrap: "word",
+      listening: false,
+    }));
+    if (selected) group.add(this.selectionRect(box.left, box.top, size.w, size.h, 5));
     return group;
   }
 

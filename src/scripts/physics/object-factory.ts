@@ -17,7 +17,7 @@ export function createPlacementObject(tool: PlacementTool, point: Point, parentI
   if (tool === "pulley") return { ...common, kind: "pulley", color: "#ff401c", label: "", r: 55, movable: false };
   if (tool === "surface") return { ...common, kind: "surface", color: "#ffffff", w: 330, angle: 0, friction: 0, staticFriction: 0 };
   if (tool === "axes") return { ...common, kind: "axes", color: "#ffffff", w: 220, h: 160 };
-  return { ...common, kind: "text", color: "#ffffff", text: "подпись" };
+  return { ...common, kind: "text", color: "#ffffff", text: "подпись", w: 220, h: 56 };
 }
 
 export function createDefaultFrame(point: Point, id: string): BoardObject {

@@ -531,10 +531,80 @@ export class FormulaEntity extends PhysicsEntity {
   }
 }
 
+export const BOARD_TEXT_LIMIT = 600;
+export const TEXT_FONT_SIZE = 25;
+export const TEXT_PAD_X = 12;
+export const TEXT_PAD_Y = 10;
+const TEXT_MIN_WIDTH = 48;
+const TEXT_MAX_WIDTH = 1600;
+const TEXT_MIN_HEIGHT = 36;
+const TEXT_MAX_HEIGHT = 1200;
+
+/** Размер текстовой рамки. Без записанных `w`/`h` совпадает со старой однострочной оценкой. */
+export function textBoxSize(text: string | undefined, w?: number, h?: number) {
+  return {
+    w: w && w > 0 ? w : Math.max(90, (text || "").length * TEXT_FONT_SIZE * .62),
+    h: h && h > 0 ? h : TEXT_FONT_SIZE + TEXT_PAD_Y * 2,
+  };
+}
+
+/** Рамка текста: `(x, y)` остаётся прежней точкой у левого края строки, чтобы старые подписи не сдвигались. */
+export function textBox(object: BoardObject): Bounds {
+  const size = textBoxSize(object.text, object.w, object.h);
+  const left = number(object.x) - TEXT_PAD_X;
+  const top = number(object.y) - TEXT_FONT_SIZE - TEXT_PAD_Y;
+  return { left, top, right: left + size.w, bottom: top + size.h };
+}
+
 export class TextEntity extends PhysicsEntity {
+  get capabilities(): EntityCapabilities {
+    return { movable: true, resizable: true, rotatable: false, scalable: false };
+  }
+
   bounds(): Bounds {
-    const x = number(this.data.x), y = number(this.data.y), fontSize = 25, text = this.data.text || "";
-    return { left: x - 12, top: y - fontSize - 10, right: x - 12 + Math.max(90, text.length * fontSize * .62), bottom: y + 10 };
+    return textBox(this.data);
+  }
+
+  resizeHandles() {
+    const box = this.bounds();
+    return rectangularResizeHandles((box.left + box.right) / 2, (box.top + box.bottom) / 2, box.right - box.left, box.bottom - box.top, 0);
+  }
+
+  resize({ point, original, proportional, handle = "resize-se" }: ResizeContext) {
+    const size = textBoxSize(original.text, original.w, original.h);
+    const left = number(original.x) - TEXT_PAD_X;
+    const top = number(original.y) - TEXT_FONT_SIZE - TEXT_PAD_Y;
+    const centerX = left + size.w / 2;
+    const centerY = top + size.h / 2;
+    const localX = point.x - centerX;
+    const localY = point.y - centerY;
+    const direction = handle.slice("resize-".length);
+    const horizontal = direction.includes("e") ? 1 : direction.includes("w") ? -1 : 0;
+    const vertical = direction.includes("s") ? 1 : direction.includes("n") ? -1 : 0;
+    let width = horizontal ? horizontal * (localX + horizontal * size.w / 2) : size.w;
+    let height = vertical ? vertical * (localY + vertical * size.h / 2) : size.h;
+    if (proportional) {
+      const widthFactor = horizontal ? width / size.w : 0;
+      const heightFactor = vertical ? height / size.h : 0;
+      const factor = horizontal && vertical
+        ? (Math.abs(widthFactor - 1) >= Math.abs(heightFactor - 1) ? widthFactor : heightFactor)
+        : horizontal ? widthFactor : heightFactor;
+      const minFactor = Math.max(TEXT_MIN_WIDTH / size.w, TEXT_MIN_HEIGHT / size.h);
+      const maxFactor = Math.min(TEXT_MAX_WIDTH / size.w, TEXT_MAX_HEIGHT / size.h);
+      const scale = Math.min(maxFactor, Math.max(minFactor, factor));
+      width = size.w * scale;
+      height = size.h * scale;
+    } else {
+      width = clampNumber(width, TEXT_MIN_WIDTH, TEXT_MAX_WIDTH);
+      height = clampNumber(height, TEXT_MIN_HEIGHT, TEXT_MAX_HEIGHT);
+    }
+    const nextLeft = centerX + (horizontal ? horizontal * (width - size.w) / 2 : 0) - width / 2;
+    const nextTop = centerY + (vertical ? vertical * (height - size.h) / 2 : 0) - height / 2;
+    this.data.w = cleanNumber(width);
+    this.data.h = cleanNumber(height);
+    this.data.x = cleanNumber(nextLeft + TEXT_PAD_X);
+    this.data.y = cleanNumber(nextTop + TEXT_FONT_SIZE + TEXT_PAD_Y);
+    return true;
   }
 }
 

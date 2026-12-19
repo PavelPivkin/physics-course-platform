@@ -16,6 +16,14 @@ test("создаёт масштабируемые по ширине и высо�
   });
 });
 
+test("создаёт текст с рамкой, которую можно растянуть", () => {
+  const text = createPlacementObject("text", { x: 12, y: 24 }, "frame", "label");
+  assert.equal(text.kind, "text");
+  assert.equal(text.parentId, "frame");
+  assert.equal(text.w, 220);
+  assert.equal(text.h, 56);
+});
+
 test("создаёт самостоятельный шаблон решения без физического фрейма", () => {
   const template = createPlacementObject("solution-template", { x: 300, y: 240 }, "ignored", "solution");
   assert.equal(template.kind, "solution-template");

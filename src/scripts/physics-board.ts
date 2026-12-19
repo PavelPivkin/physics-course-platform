@@ -16,7 +16,8 @@ import { applySnippet } from "./physics/formula-snippet";
 import { FormulaOverlay, renderFormula } from "./physics/formula-overlay";
 import { nextIndexedForceLabel } from "./physics/force-label.ts";
 import type { MatterFrameEngine } from "./physics/matter-frame-engine";
-import { forceRoleForLabel, PhysicsScene, type BoardObject, type Bounds, type ObjectKind, type Point, type ResizeHandle } from "./physics/model";
+import { annotationHostAt, annotationLimits, annotationShiftInto, ensureTextSize, formulaAnchor, formulaClipboardItems, pastedFormulas, selectedAnnotationHost, templateAt, type FormulaClipboardItem } from "./physics/annotation-placement";
+import { BOARD_TEXT_LIMIT, forceRoleForLabel, PhysicsScene, type BoardObject, type Bounds, type ObjectKind, type Point, type ResizeHandle } from "./physics/model";
 import { createDefaultFrame, createPlacementObject, isPlacementTool } from "./physics/object-factory";
 import { SceneHistory } from "./physics/scene-history";
 import { SelectionController } from "./physics/selection-controller";
@@ -229,6 +230,9 @@ let pinchCenter: Point | null = null;
 const renderer = new KonvaBoardRenderer(canvas);
 const formulaOverlay = new FormulaOverlay(formulaOverlayRoot);
 let formulaEditingId: string | null = null;
+let pendingFormula: { text: string; custom: boolean } | null = null;
+let formulaClipboard: FormulaClipboardItem[] = [];
+let formulaPasteGeneration = 0;
 let solutionEditingId: string | null = null;
 const taskSolutionOverlay = new TaskSolutionOverlay(taskSolutionOverlayRoot, {
   editable: () => hasCapability("edit") && !simulationSceneLocked(),
@@ -713,27 +717,91 @@ function fillFormulaPalette(sectionId = selectedFormulaSection()) {
 
 function insertPaletteFormula(button: HTMLButtonElement) {
   if (!requireEditable()) return;
-  const host = selectedWorkspace() || objects.find((object) => object.kind === "solution-template" || object.kind === "frame") || createDefaultFrame(boardCenter(), createId());
-  const workspaceIsNew = !objects.some((object) => object.id === host.id);
   const text = normalizeFormulaSource(button.dataset.formula || "F = ma");
+  const custom = button.hasAttribute("data-formula-custom");
+  const host = selectedAnnotationHost(objects, selection.primaryId);
+  if (!host) {
+    pendingFormula = { text, custom };
+    showToast("Кликните во фрейм или в колонку «Решение»");
+    return;
+  }
+  const anchor = formulaAnchor(objects, host);
+  placeFormula(text, anchor, host.id, custom);
+}
+
+function placePendingFormula(point: Point) {
+  const pending = pendingFormula;
+  if (!pending || !requireEditable()) return;
+  const host = annotationHostAt(objects, point);
+  if (!host) {
+    showToast("Кликните во фрейм или в колонку «Решение»");
+    return;
+  }
+  pendingFormula = null;
+  placeFormula(pending.text, point, host.id, pending.custom);
+}
+
+function placeFormula(text: string, point: Point, parentId: string, custom: boolean) {
   const formulaId = createId();
-  const index = [...formulaPalette?.querySelectorAll<HTMLButtonElement>("[data-formula]") ?? []].indexOf(button);
-  commit(() => {
-    if (workspaceIsNew) objects.push(host);
-    objects.push({
-      id: formulaId,
-      kind: "formula",
-      x: finite(host.x) + (index % 2) * 80,
-      y: finite(host.y) - 120 + (index % 4) * 70,
-      color: "#ffffff",
-      text,
-      parentId: host.id,
-    });
-  });
+  if (!commit(() => {
+    const formula: BoardObject = { id: formulaId, kind: "formula", x: point.x, y: point.y, color: "#ffffff", text, parentId };
+    objects.push(formula);
+    settleAnnotation(formula);
+  })) return;
   selection.replace([formulaId]);
   setTool("select");
   render();
-  if (button.hasAttribute("data-formula-custom")) openFormulaEditor(formulaId);
+  if (custom) openFormulaEditor(formulaId);
+}
+
+function settleAnnotation(object: BoardObject) {
+  const limits = annotationLimits(objects, object);
+  if (!limits) return;
+  const next = new PhysicsScene(objects);
+  const shift = annotationShiftInto(next.entity(object).bounds(), limits);
+  if (shift.x || shift.y) next.translate([object.id], shift.x, shift.y);
+}
+
+function reparentDraggedAnnotations() {
+  for (const id of selection.topLevel(scene)) {
+    const object = scene.get(id);
+    if (!object || (object.kind !== "formula" && object.kind !== "text")) continue;
+    const bounds = scene.entity(object).bounds();
+    const host = annotationHostAt(objects, { x: (bounds.left + bounds.right) / 2, y: (bounds.top + bounds.bottom) / 2 });
+    if (!host || host.id === object.id || host.id === object.parentId) continue;
+    object.parentId = host.id;
+  }
+}
+
+function clampSolutionAnnotations() {
+  let adjusted = false;
+  for (const id of selection.topLevel(scene)) {
+    const object = scene.get(id);
+    if (!object || (object.kind !== "formula" && object.kind !== "text")) continue;
+    const parent = scene.get(object.parentId);
+    if (parent?.kind !== "solution-template") continue;
+    const limits = annotationLimits(objects, object);
+    if (!limits) continue;
+    const shift = annotationShiftInto(scene.entity(object).bounds(), limits);
+    if (!shift.x && !shift.y) continue;
+    scene.translate([object.id], shift.x, shift.y);
+    adjusted = true;
+  }
+  return adjusted;
+}
+
+function pasteCopiedFormulas() {
+  if (!formulaClipboard.length || !requireEditable()) return;
+  formulaPasteGeneration += 1;
+  const copies = pastedFormulas(formulaClipboard, createId, 24 * formulaPasteGeneration);
+  if (!commit(() => {
+    for (const copy of copies) {
+      objects.push(copy);
+      settleAnnotation(copy);
+    }
+  })) return;
+  selection.replace(copies.map((copy) => copy.id));
+  render();
 }
 
 document.querySelectorAll<HTMLButtonElement>("[data-action]").forEach((button) => {
@@ -769,7 +837,7 @@ labelInput?.addEventListener("change", () => {
       return;
     }
     if (object.kind === "formula") object.text = normalizeFormulaSource(labelInput.value);
-    else if (object.kind === "text") object.text = labelInput.value.slice(0, 80);
+    else if (object.kind === "text") object.text = labelInput.value.slice(0, BOARD_TEXT_LIMIT);
     else {
       object.label = labelInput.value.slice(0, object.kind === "task-card" ? 160 : 24);
       if (object.kind === "vector") object.forceRole = forceRoleForLabel(object.label);
@@ -996,6 +1064,25 @@ document.addEventListener("keydown", (event) => {
     event.shiftKey ? redo() : undo();
     return;
   }
+  if ((event.metaKey || event.ctrlKey) && key === "c") {
+    const items = formulaClipboardItems(objects, selection.ids);
+    if (!items.length || !hasCapability("edit")) return;
+    event.preventDefault();
+    formulaClipboard = items;
+    formulaPasteGeneration = 0;
+    showToast(items.length > 1 ? "Формулы скопированы" : "Формула скопирована");
+    return;
+  }
+  if ((event.metaKey || event.ctrlKey) && key === "v") {
+    event.preventDefault();
+    pasteCopiedFormulas();
+    return;
+  }
+  if (event.key === "Escape" && pendingFormula) {
+    pendingFormula = null;
+    showToast("Вставка формулы отменена");
+    return;
+  }
   if ((event.metaKey || event.ctrlKey) && key === "a") {
     if (!hasCapability("select")) return;
     event.preventDefault();
@@ -1008,7 +1095,7 @@ document.addEventListener("keydown", (event) => {
     if (inkTools.selectedIds.size) commitInk({ type: "remove", ids: [...inkTools.selectedIds] });
     else removeSelected();
   }
-  if (key === "v") setTool("select");
+  if (key === "v" && !event.metaKey && !event.ctrlKey) setTool("select");
   if (key === "h") setTool("pan");
   if (key === "p") setTool("pen");
   if (key === "f") setTool("vector");
@@ -1087,6 +1174,10 @@ function handlePointerDown(event: PointerEvent) {
     activeAttachmentId = null;
   }
   const point = toBoardPoint(event);
+  if (pendingFormula) {
+    placePendingFormula(point);
+    return;
+  }
   placementPreview = null;
   pendingAutoFrame = null;
   pointerStart = point;
@@ -1209,6 +1300,30 @@ function handlePointerDown(event: PointerEvent) {
     return;
   }
 
+  if (activeTool === "text") {
+    const textHost = annotationHostAt(objects, point);
+    if (!textHost) {
+      if (templateAt(objects, point)) {
+        showToast("Текст ставится во фрейм или в колонку «Решение»");
+        pointerStart = null;
+        if (canvas.hasPointerCapture(event.pointerId)) canvas.releasePointerCapture(event.pointerId);
+        return;
+      }
+    } else {
+      const textId = createId();
+      commit(() => {
+        const object = createPlacementObject("text", point, textHost.id, textId);
+        if (!object) return;
+        objects.push(object);
+        settleAnnotation(object);
+      });
+      selection.replace([textId]);
+      setTool("select");
+      render();
+      return;
+    }
+  }
+
   if (isPlacementTool(activeTool)) {
     const placementTool = activeTool;
     commit(() => {
@@ -1268,7 +1383,8 @@ function handlePointerMove(event: PointerEvent) {
     return;
   }
   if (!pointerStart && isPlacementTool(activeTool)) {
-    placementPreview = createPlacementObject(activeTool, point, workspaceAt(point)?.id, "placement-preview");
+    const previewHost = activeTool === "text" ? annotationHostAt(objects, point) : workspaceAt(point);
+    placementPreview = createPlacementObject(activeTool, point, previewHost?.id, "placement-preview");
     render();
     return;
   }
@@ -1324,6 +1440,10 @@ function handlePointerMove(event: PointerEvent) {
           coupleSolutionTemplateResize(objects, object.id, finite(selection.dragOriginal.h, 680));
           alignAttachedTaskCard(objects, object.id);
         }
+        if (object.kind === "text") {
+          if (scene.frameOf(object)) constrainSelectedEntities();
+          else clampSolutionAnnotations();
+        }
       } else if (object?.kind === "solution-template" && (selection.handle === "given-width" || selection.handle === "si-width")) {
         const original = selection.dragOriginal;
         const width = finite(original.w, 1080), height = finite(original.h, 680);
@@ -1338,7 +1458,9 @@ function handlePointerMove(event: PointerEvent) {
         const snapped = snapController.snapTranslation(scene, movingIds, dx, dy, 8 / renderer.scale);
         snapGuides = snapped.guides;
         scene.translate(movingIds, snapped.dx, snapped.dy);
+        if (!selection.handle) reparentDraggedAnnotations();
         if (constrainSelectedEntities()) snapGuides = [];
+        if (clampSolutionAnnotations()) snapGuides = [];
         const startedAttached = object.kind === "solution-template"
           && objects.find((item) => item.id === selection.dragOriginal?.parentId)?.kind === "task-card";
         if (!startedAttached && ["task-card", "solution-template"].includes(object.kind)
@@ -1610,7 +1732,7 @@ function updateInspector() {
   if (selectionDelete) selectionDelete.textContent = multiple ? `Удалить выбранные (${selection.ids.size})` : "Удалить объект";
   if (labelInput && selected) {
     labelInput.value = selected.kind === "formula" || selected.kind === "text" ? selected.text || "" : selected.label || "";
-    labelInput.maxLength = selected.kind === "formula" ? MAX_FORMULA_SOURCE_LENGTH : selected.kind === "text" ? 80 : selected.kind === "task-card" ? 160 : 24;
+    labelInput.maxLength = selected.kind === "formula" ? MAX_FORMULA_SOURCE_LENGTH : selected.kind === "text" ? BOARD_TEXT_LIMIT : selected.kind === "task-card" ? 160 : 24;
     labelInput.placeholder = selected.kind === "formula" ? "Например, E_k = \\frac{mv^2}{2}" : selected.kind === "text" ? "Текст на доске" : selected.kind === "task-card" ? "Название задачи" : "Например, F1";
   }
   if (labelCaption) labelCaption.textContent = selected?.kind === "formula" ? "Исходник LaTeX" : selected?.kind === "text" ? "Текст" : selected?.kind === "task-card" ? "Название" : "Подпись";
@@ -1722,6 +1844,7 @@ function updateEditingAvailability() {
 }
 
 function setTool(tool: string) {
+  pendingFormula = null;
   const capability = capabilityForTool(tool);
   if (capability && !hasCapability(capability)) return;
   if (simulationSceneLocked() && !isInspectionTool(tool)) {
@@ -1906,7 +2029,14 @@ function visiblePointerTrail(trail: TimedPointerPoint[]) {
 
 function insertTemplate(template: string) {
   if (!requireEditable()) return;
-  const workspace = selectedWorkspace() || objects.find((item) => item.kind === "solution-template" || item.kind === "frame") || createDefaultFrame(boardCenter(), createId());
+  let workspace = selectedWorkspace();
+  if (!workspace) {
+    if (objects.some((item) => item.kind === "solution-template" || item.kind === "frame")) {
+      showToast("Выделите холст");
+      return;
+    }
+    workspace = createDefaultFrame(boardCenter(), createId());
+  }
   const workspaceIsNew = !objects.some((object) => object.id === workspace.id);
   const layout = workspace.kind === "solution-template" ? normalizeTaskSolutionLayout(workspace.solutionLayout, finite(workspace.w, 1080), finite(workspace.h, 680)) : null;
   const x = finite(workspace.x) + (layout ? (layout.givenWidth + (layout.siCollapsed ? 0 : layout.siWidth)) / 2 : 0), y = finite(workspace.y);
@@ -2729,7 +2859,7 @@ function normalizeObjects(value: unknown): BoardObject[] {
       kind: source.kind as ObjectKind,
       color: safeColor(typeof source.color === "string" ? source.color : "#ffffff"),
       label: typeof source.label === "string" ? source.label.slice(0, source.kind === "task-card" ? 160 : 24) : undefined,
-      text: source.kind === "formula" ? normalizeFormulaSource(source.text) : typeof source.text === "string" ? source.text.slice(0, source.kind === "task-card" ? 1200 : 80) : undefined,
+      text: source.kind === "formula" ? normalizeFormulaSource(source.text) : typeof source.text === "string" ? source.text.slice(0, source.kind === "task-card" ? 1200 : source.kind === "text" ? BOARD_TEXT_LIMIT : 80) : undefined,
       x: numberOrUndefined(source.x), y: numberOrUndefined(source.y), w: numberOrUndefined(source.w), h: numberOrUndefined(source.h), r: numberOrUndefined(source.r), scale: numberOrUndefined(source.scale),
       x1: numberOrUndefined(source.x1), y1: numberOrUndefined(source.y1), x2: numberOrUndefined(source.x2), y2: numberOrUndefined(source.y2),
       parentId: typeof source.parentId === "string" ? source.parentId.slice(0, 64) : undefined,
@@ -2759,7 +2889,7 @@ function normalizeObjects(value: unknown): BoardObject[] {
         return typeof next.x === "number" && typeof next.y === "number" ? [{ x: finite(next.x), y: finite(next.y) }] : [];
       });
     }
-    return [object];
+    return [ensureTextSize(object)];
   });
 }
 

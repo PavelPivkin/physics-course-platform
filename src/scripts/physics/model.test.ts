@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { AtomEntity, AxesEntity, BlockEntity, createPhysicsEntity, forceRoleForLabel, PhysicsScene, SurfaceEntity, type BoardObject } from "./model.ts";
+import { AtomEntity, AxesEntity, BlockEntity, createPhysicsEntity, forceRoleForLabel, PhysicsScene, TextEntity, textBox, SurfaceEntity, type BoardObject } from "./model.ts";
 
 test("определяет роль силы тяжести по подписи на границе ввода", () => {
   assert.equal(forceRoleForLabel("Fтяж"), "gravity");
@@ -24,6 +24,41 @@ test("перемещение фрейма переносит все дочерн
   assert.deepEqual({ x: scene.get("body")?.x, y: scene.get("body")?.y }, { x: 105, y: 90 });
   assert.deepEqual({ x1: scene.get("force")?.x1, y1: scene.get("force")?.y1, x2: scene.get("force")?.x2, y2: scene.get("force")?.y2 }, { x1: 105, y1: 90, x2: 105, y2: 150 });
   assert.deepEqual({ x1: scene.get("spring")?.x1, y1: scene.get("spring")?.y1, x2: scene.get("spring")?.x2, y2: scene.get("spring")?.y2 }, { x1: 25, y1: 90, x2: 105, y2: 90 });
+});
+
+test("сдвиг шаблона двигает подписи колонки, а сдвиг фрейма — только его потомков", () => {
+  const objects: BoardObject[] = [
+    { id: "solution", kind: "solution-template", color: "#fff", x: 540, y: 340, w: 1080, h: 680 },
+    { id: "frame", kind: "frame", color: "#fff", x: 790, y: 200, w: 400, h: 200, parentId: "solution" },
+    { id: "in-frame", kind: "text", color: "#fff", x: 790, y: 200, text: "внутри", w: 80, h: 40, parentId: "frame" },
+    { id: "in-column", kind: "formula", color: "#fff", x: 600, y: 450, text: "F=ma", parentId: "solution" },
+    { id: "column-text", kind: "text", color: "#fff", x: 620, y: 480, text: "пояснение", w: 120, h: 40, parentId: "solution" },
+  ];
+  const scene = new PhysicsScene(objects);
+  scene.translate(["frame"], 10, 0);
+  assert.equal(scene.get("in-frame")?.x, 800);
+  assert.equal(scene.get("in-column")?.x, 600);
+  assert.equal(scene.get("column-text")?.x, 620);
+  scene.translate(["solution"], 0, 15);
+  assert.equal(scene.get("in-column")?.y, 465);
+  assert.equal(scene.get("column-text")?.y, 495);
+  assert.equal(scene.get("frame")?.y, 215);
+  assert.equal(scene.get("in-frame")?.y, 215);
+});
+
+test("текст растягивается по ширине и высоте и держит левый верхний угол", () => {
+  const text: BoardObject = { id: "label", kind: "text", color: "#fff", x: 100, y: 100, text: "подпись", w: 200, h: 80 };
+  const before = textBox(text);
+  const entity = new TextEntity(text);
+  const handle = entity.resizeHandles().find((item) => item.handle === "resize-se");
+  assert.ok(handle);
+  assert.equal(entity.resizeHandles().length, 8);
+  entity.resize({ point: { x: handle.point.x + 40, y: handle.point.y + 30 }, original: structuredClone(text), proportional: false, handle: "resize-se" });
+  assert.equal(text.w, 240);
+  assert.equal(text.h, 110);
+  const after = textBox(text);
+  assert.equal(after.left, before.left);
+  assert.equal(after.top, before.top);
 });
 
 test("TaskSolutionEntity наследует resize и переносит связанные элементы", () => {
