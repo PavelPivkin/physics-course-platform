@@ -114,3 +114,9 @@ export function boardTaskHref(id: string, mode?: BoardTaskOpenMode) {
   if (mode === "template") return `canvas/?task=${encodeURIComponent(id)}&mode=template`;
   return `canvas/?task=${encodeURIComponent(id)}`;
 }
+
+export function homeworkBoardHref(taskId: string, assignmentId: string, itemId: string) {
+  return `canvas/?task=${encodeURIComponent(taskId)}&a=${encodeURIComponent(assignmentId)}&i=${encodeURIComponent(itemId)}`;
+}
+
+export const HOMEWORK_BOARD_PAUSE_KEY = "physics-homework-board-pause";

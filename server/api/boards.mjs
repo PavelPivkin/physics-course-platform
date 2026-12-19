@@ -29,15 +29,27 @@ export function validateBoardDocument(value) {
 
 function present(row) {
   return { id: row.id, ownerId: row.owner_id, title: row.title, taskId: displayedBoardTaskId(row.task_id), groupId: row.group_id ?? null,
+    assignmentId: row.assignment_id ?? null, assignmentItemId: row.assignment_item_id ?? null,
     taskRevision: row.task_revision, revision: row.revision, role: row.role,
     updatedAt: row.updated_at, ...(row.document ? { document: row.document } : {}) };
+}
+
+function homeworkBoard(board) {
+  return Boolean(board?.assignment_item_id);
+}
+
+function rejectHomeworkSharing(board) {
+  if (homeworkBoard(board)) throw new ApiError(403, "Доска домашней работы доступна только ученику");
 }
 
 // Независимые разрешения складываются: отключение ссылки не отменяет личный доступ.
 // Участник группы (преподаватель и ученик) редактирует доски группы, пока состоит в ней:
 // право выводится из group_members, поэтому исключение из группы сразу закрывает доступ.
 // Архивная группа закрыта для учеников, преподаватели доски сохраняют.
-const effectiveRole = (user) => `CASE WHEN b.owner_id = ${user} THEN 'owner'
+// Доска пункта ДЗ открыта только владельцу: ссылка, личный доступ и группа на неё не действуют.
+const effectiveRole = (user) => `CASE
+  WHEN b.assignment_item_id IS NOT NULL THEN CASE WHEN b.owner_id = ${user} THEN 'owner' END
+  WHEN b.owner_id = ${user} THEN 'owner'
   WHEN a.role = 'editor' OR (gm.user_id IS NOT NULL AND (gm.role='teacher' OR gr.archived_at IS NULL)) OR (l.token = b.link_token AND b.link_role = 'editor') THEN 'editor'
   WHEN a.role = 'viewer' OR (l.token = b.link_token AND b.link_role = 'viewer') THEN 'viewer' END`;
 const accessJoins = (user) => `LEFT JOIN board_access a ON a.board_id=b.id AND a.user_id=${user}
@@ -61,20 +73,66 @@ export async function requireBoard(client, userId, id, permission = "read", lock
 
 export async function listBoards(pool, userId) {
   const { rows } = await pool.query(
-    `SELECT b.id, b.owner_id, b.title, b.task_id, b.group_id, b.task_revision, b.revision, b.updated_at,
+    `SELECT b.id, b.owner_id, b.title, b.task_id, b.group_id, b.assignment_id, b.assignment_item_id, b.task_revision, b.revision, b.updated_at,
        ${effectiveRole("$1")} AS role
      FROM boards b ${accessJoins("$1")}
      WHERE (${effectiveRole("$1")}) IS NOT NULL AND b.deleted_at IS NULL ORDER BY b.updated_at DESC`, [userId]);
   return rows.map(present);
 }
 
-export async function createBoard(pool, userId, input) {
-  const taskId = input.taskId || null;
-  const mode = parseBoardTaskOpenMode(input.mode);
+async function homeworkTaskDocument(pool, taskId) {
   const meta = taskId ? await getBankTaskMeta(pool, taskId) : null;
   const task = meta?.item ? bankItemToBoardTask(meta.item) : (taskId ? getBoardTask(taskId) : null);
   const savedScene = meta?.scene ?? (taskId ? sceneOf(taskId) : null);
   if (taskId && !savedScene && !task?.scene) throw new ApiError(400, "Задача недоступна для доски");
+  return { task, savedScene };
+}
+
+async function createHomeworkBoard(pool, userId, input) {
+  const { requireStudentHomeworkBoardItem } = await import("./assignments.mjs");
+  const assignmentId = String(input.assignmentId ?? "");
+  const itemId = String(input.itemId ?? "");
+  if (!UUID.test(assignmentId) || !UUID.test(itemId)) throw new ApiError(400, "Некорректная домашняя работа");
+  if (input.groupId) throw new ApiError(400, "Доска домашней работы не привязывается к группе");
+  if (input.mode && input.mode !== "guided") throw new ApiError(400, "Домашняя работа открывает задачу с подсказками");
+  const { item } = await requireStudentHomeworkBoardItem(pool, userId, assignmentId, itemId);
+  const taskId = item.source_id;
+  if (input.taskId && input.taskId !== taskId) throw new ApiError(400, "Задача не совпадает с пунктом домашней работы");
+  const existing = await pool.query(
+    `SELECT *, 'owner' AS role FROM boards
+      WHERE owner_id = $1 AND assignment_item_id = $2 AND deleted_at IS NULL`,
+    [userId, item.id],
+  );
+  if (existing.rows[0]) return present(existing.rows[0]);
+  const { task, savedScene } = await homeworkTaskDocument(pool, taskId);
+  const title = String(task?.title || "Домашняя работа").trim().slice(0, 160);
+  try {
+    const { rows } = await pool.query(
+      `INSERT INTO boards (owner_id, title, task_id, task_revision, document, assignment_id, assignment_item_id)
+       VALUES ($1,$2,$3,$4,$5::jsonb,$6,$7)
+       RETURNING *, 'owner' AS role`,
+      [userId, title, taskId, task?.revision ?? null, JSON.stringify(createTaskDocument(taskId, {
+        mode: "guided", scene: savedScene, statement: task?.statement, title: task?.title, sceneKind: task?.scene,
+      })), assignmentId, item.id],
+    );
+    return present(rows[0]);
+  } catch (error) {
+    if (error?.code !== "23505") throw error;
+    const raced = await pool.query(
+      `SELECT *, 'owner' AS role FROM boards
+        WHERE owner_id = $1 AND assignment_item_id = $2 AND deleted_at IS NULL`,
+      [userId, item.id],
+    );
+    if (!raced.rows[0]) throw error;
+    return present(raced.rows[0]);
+  }
+}
+
+export async function createBoard(pool, userId, input) {
+  if (input.assignmentId || input.itemId) return createHomeworkBoard(pool, userId, input);
+  const taskId = input.taskId || null;
+  const mode = parseBoardTaskOpenMode(input.mode);
+  const { task, savedScene } = await homeworkTaskDocument(pool, taskId);
   const storedTaskId = storedBoardTaskId(taskId, mode);
   const title = String(task
     ? mode === "seminar" ? `${task.title} · семинар` : mode === "template" ? `${task.title} · без подсказок` : task.title
@@ -90,7 +148,7 @@ export async function createBoard(pool, userId, input) {
   // Семинар хранится отдельно: task_id с суффиксом ::seminar, чтобы не затереть guided-доску.
   const { rows } = await pool.query(
     `INSERT INTO boards (owner_id, title, task_id, task_revision, document, group_id) VALUES ($1,$2,$3,$4,$5::jsonb,$6)
-     ON CONFLICT (owner_id, task_id, (COALESCE(group_id, '00000000-0000-0000-0000-000000000000'::uuid))) WHERE deleted_at IS NULL
+     ON CONFLICT (owner_id, task_id, (COALESCE(group_id, '00000000-0000-0000-0000-000000000000'::uuid))) WHERE deleted_at IS NULL AND assignment_item_id IS NULL
      DO UPDATE SET task_id = boards.task_id
      RETURNING *, 'owner' AS role`,
     [userId, title, storedTaskId, task?.revision ?? null, JSON.stringify(createTaskDocument(taskId, {
@@ -103,6 +161,7 @@ export async function getBoard(pool, userId, id) { return present(await requireB
 
 export async function getBoardLink(pool, userId, id) {
   const board = await requireBoard(pool, userId, id, "owner");
+  rejectHomeworkSharing(board);
   return { role: board.link_role, token: board.link_token };
 }
 
@@ -111,6 +170,7 @@ export async function setBoardLink(pool, userId, id, input) {
   if (input.regenerate !== undefined && typeof input.regenerate !== "boolean") throw new ApiError(400, "Некорректная настройка ссылки");
   return withTransaction(pool, async (client) => {
     const board = await requireBoard(client, userId, id, "owner", true);
+    rejectHomeworkSharing(board);
     const token = input.role === null ? null : input.regenerate || !board.link_token ? randomToken(32) : board.link_token;
     await client.query("UPDATE boards SET link_role=$2,link_token=$3,live_epoch=NULL,live_until=NULL WHERE id=$1", [id, input.role, token]);
     if (token !== board.link_token) await client.query("DELETE FROM board_link_access WHERE board_id=$1", [id]);
@@ -121,8 +181,9 @@ export async function setBoardLink(pool, userId, id, input) {
 export async function joinBoardLink(pool, userId, id, input) {
   boardId(id);
   return withTransaction(pool, async (client) => {
-    const { rows } = await client.query("SELECT owner_id,link_token,link_role FROM boards WHERE id=$1 AND deleted_at IS NULL FOR UPDATE", [id]);
+    const { rows } = await client.query("SELECT owner_id,link_token,link_role,assignment_item_id FROM boards WHERE id=$1 AND deleted_at IS NULL FOR UPDATE", [id]);
     const board = rows[0];
+    if (board?.assignment_item_id) throw new ApiError(404, "Ссылка недействительна или доступ закрыт");
     if (!board?.link_role || !secretsMatch(board.link_token, input.token)) throw new ApiError(404, "Ссылка недействительна или доступ закрыт");
     if (board.owner_id !== userId) await client.query(
       "INSERT INTO board_link_access(board_id,user_id,token) VALUES($1,$2,$3) ON CONFLICT(board_id,user_id) DO UPDATE SET token=EXCLUDED.token",
@@ -135,7 +196,8 @@ export async function joinBoardLink(pool, userId, id, input) {
 export async function setBoardGroup(pool, userId, id, input) {
   if (input.groupId === undefined) throw new ApiError(400, "Укажите группу или null");
   return withTransaction(pool, async (client) => {
-    await requireBoard(client, userId, id, "owner", true);
+    const board = await requireBoard(client, userId, id, "owner", true);
+    rejectHomeworkSharing(board);
     let target = null;
     if (input.groupId !== null) {
       target = groupIdOf(input.groupId);
@@ -188,7 +250,8 @@ export async function updateBoard(pool, userId, id, input) {
 }
 
 export async function listBoardMembers(pool, userId, id) {
-  await requireBoard(pool, userId, id, "owner");
+  const board = await requireBoard(pool, userId, id, "owner");
+  rejectHomeworkSharing(board);
   const { rows } = await pool.query(
     'SELECT a.user_id AS "userId", u.display_name AS "displayName", a.role FROM board_access a JOIN users u ON u.id=a.user_id WHERE a.board_id=$1 ORDER BY u.display_name', [id]);
   return rows;
@@ -197,7 +260,8 @@ export async function listBoardMembers(pool, userId, id) {
 export async function setBoardAccess(pool, userId, id, input) {
   if (!["viewer", "editor", null].includes(input.role)) throw new ApiError(400, "Неизвестное право доступа");
   return withTransaction(pool, async (client) => {
-    await requireBoard(client, userId, id, "owner", true);
+    const board = await requireBoard(client, userId, id, "owner", true);
+    rejectHomeworkSharing(board);
     const code = String(input.friendCode || "").trim().toUpperCase();
     const targetId = UUID.test(String(input.userId)) ? input.userId : null;
     const { rows } = await client.query("SELECT id FROM users WHERE ($1::uuid IS NOT NULL AND id=$1) OR ($1::uuid IS NULL AND upper(friend_code)=$2)", [targetId, code]);

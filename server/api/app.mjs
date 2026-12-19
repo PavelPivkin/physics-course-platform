@@ -46,6 +46,7 @@ import {
   updateAssignment,
   createStudentAssignment, listStudentAssignments, listMyPersonalAssignments,
 } from "./assignments.mjs";
+import { confirmHomeworkFromBoard } from "./homework-progress.mjs";
 import { registerBankRoutes } from "./bank.mjs";
 
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
@@ -216,6 +217,7 @@ export function buildApp({ pool, config, send = sendBotMessage, logger = true })
   app.post("/api/assignments/:id/publish", authed, async (request) => publishAssignment(pool, config, request.userId, request.params.id, send));
   app.get("/api/assignments/:id/progress", authed, async (request) => getAssignmentProgress(pool, request.userId, request.params.id));
   app.post("/api/assignments/:id/items/:itemId/submit", authed, async (request) => submitAssignmentItem(pool, request.userId, request.params.id, request.params.itemId));
+  app.post("/api/assignments/:id/items/:itemId/check-board", authed, async (request) => confirmHomeworkFromBoard(pool, request.userId, request.params.id, request.params.itemId));
   app.post("/api/assignments/:id/items/:itemId/review", authed, async (request) => reviewAssignmentItem(pool, request.userId, request.params.id, request.params.itemId, request.body ?? {}));
   app.get("/api/invites/:token", authed, async (request) => previewInvite(pool, request.userId, request.params.token));
   app.post("/api/invites/:token/join", authed, async (request) => joinInvite(pool, request.userId, request.params.token, request.body ?? {}));

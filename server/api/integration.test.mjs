@@ -10,6 +10,29 @@ import { createPool, migrate } from "./db.mjs";
 import { seedBank } from "./seed-bank.mjs";
 import { refreshBankCache } from "./bank-cache.mjs";
 import { sendHomeworkDueReminders } from "./assignments.mjs";
+import { normalizeTaskSolutionData } from "../../src/scripts/physics/task-solution-model.ts";
+
+function fillGuidedDocument(document) {
+  const next = structuredClone(document);
+  const template = next.objects.find((object) => object.kind === "solution-template");
+  const data = normalizeTaskSolutionData(template.solution);
+  for (const row of data.givenRows) {
+    const expected = data.expected.given.find((item) => item.symbol === row.symbol);
+    if (!expected) continue;
+    row.value = expected.value || "";
+    row.unit = expected.unit || "";
+    const si = data.siRows.find((item) => item.sourceId === row.id);
+    if (si && expected.siValue !== undefined) {
+      si.coefficient = String(expected.siValue).replace(".", ",");
+      si.unit = expected.siUnit || "";
+    }
+  }
+  data.assembledBlockIds = [...data.expected.solutionBlockIds];
+  data.answer = { ...data.expected.answer };
+  data.findRows = data.expected.find.map((symbol, index) => ({ id: data.findRows[index]?.id || `find-${index}`, symbol }));
+  template.solution = data;
+  return next;
+}
 import { sendStreakReminders, settleLeagues } from "./scheduler.mjs";
 
 /**
@@ -835,8 +858,26 @@ test("домашние работы: черновик, публикация, ч�
   assert.equal(resubmitted.status, "submitted");
   assert.equal(resubmitted.reviewNote, null, "повторная сдача стирает пояснение");
   assert.equal((await call(teacher, "POST", `${path}/items/${offlineItem.id}/review`, { action: "confirm", userId: mashaMe.id, note: "лишнее" })).status, 200);
-  assert.equal((await call(masha, "POST", `${path}/items/${boardItem.id}/submit`)).status, 200);
-  assert.equal((await call(teacher, "POST", `${path}/items/${boardItem.id}/review`, { action: "confirm", userId: mashaMe.id })).status, 200);
+  assert.equal((await call(masha, "POST", `${path}/items/${boardItem.id}/submit`)).status, 400);
+  assert.equal((await call(teacher, "POST", `${path}/items/${boardItem.id}/review`, { action: "confirm", userId: mashaMe.id })).status, 400);
+  assert.equal((await call(stranger, "POST", "/api/boards", { taskId: "friction-spring", assignmentId: assignment.id, itemId: boardItem.id })).status, 404);
+  const homeworkBoard = (await call(masha, "POST", "/api/boards", { taskId: "friction-spring", assignmentId: assignment.id, itemId: boardItem.id })).body;
+  assert.equal(homeworkBoard.assignmentItemId, boardItem.id);
+  assert.equal((await call(masha, "POST", "/api/boards", { taskId: "friction-spring", assignmentId: assignment.id, itemId: boardItem.id })).body.id, homeworkBoard.id);
+  const practiceBoard = (await call(masha, "POST", "/api/boards", { taskId: "friction-spring" })).body;
+  assert.notEqual(practiceBoard.id, homeworkBoard.id);
+  const boardPath = `/api/boards/${homeworkBoard.id}`;
+  assert.equal((await call(teacher, "GET", boardPath)).status, 404);
+  assert.equal((await call(vanya, "GET", boardPath)).status, 404);
+  assert.equal((await call(stranger, "GET", boardPath)).status, 404);
+  assert.equal((await call(masha, "PUT", `${boardPath}/link`, { role: "viewer" })).status, 403);
+  assert.equal((await call(masha, "PUT", `${boardPath}/access`, { userId: vanyaMe.id, role: "editor" })).status, 403);
+  assert.equal((await call(masha, "POST", `${boardPath}/live-ticket`)).status, 403);
+  assert.equal((await call(masha, "POST", `${path}/items/${boardItem.id}/check-board`)).body.complete, false);
+  const filled = fillGuidedDocument(homeworkBoard.document);
+  assert.equal((await call(masha, "PUT", boardPath, { revision: homeworkBoard.revision, document: filled })).status, 200);
+  assert.equal((await call(masha, "POST", `${path}/items/${boardItem.id}/check-board`)).body.status, "confirmed");
+  assert.equal((await call(stranger, "POST", `${path}/items/${boardItem.id}/check-board`)).status, 404);
 
   const graded = await call(masha, "POST", "/api/events", { events: [{
     id: "hw-n1", type: "answer",
@@ -1027,7 +1068,7 @@ test("ученики без группы: личное имя, аналитик�
   assert.equal((await call(teacher, "POST", `${homework}/publish`)).status, 400);
   const prepared = await call(teacher, "PUT", `${homework}/items`, { items: [
     { sourceKind: "question", sourceId: "v2-06" },
-    { sourceKind: "board_task", sourceId: "v2-21" },
+    { sourceKind: "board_task", sourceId: "variant-11-task-21" },
     { sourceKind: "offline", sourceId: "Измерить объём воды" },
   ] });
   assert.equal(prepared.status, 200);
@@ -1066,8 +1107,11 @@ test("ученики без группы: личное имя, аналитик�
   assert.equal((await call(student, "GET", homework)).body.items.find((item) => item.id === offline.id).reviewNote, "Укажи единицы");
   assert.equal((await call(student, "POST", `${homework}/items/${offline.id}/submit`)).status, 200);
   assert.equal((await call(teacher, "POST", `${homework}/items/${offline.id}/review`, { action: "confirm", userId: studentMe.id })).status, 200);
-  assert.equal((await call(student, "POST", `${homework}/items/${board.id}/submit`)).status, 200);
-  assert.equal((await call(teacher, "POST", `${homework}/items/${board.id}/review`, { action: "confirm", userId: studentMe.id })).status, 200);
+  assert.equal((await call(student, "POST", `${homework}/items/${board.id}/submit`)).status, 400);
+  const personalBoard = (await call(student, "POST", "/api/boards", { taskId: "variant-11-task-21", assignmentId: created.body.id, itemId: board.id })).body;
+  assert.equal((await call(teacher, "GET", `/api/boards/${personalBoard.id}`)).status, 404);
+  assert.equal((await call(student, "PUT", `/api/boards/${personalBoard.id}`, { revision: personalBoard.revision, document: fillGuidedDocument(personalBoard.document) })).status, 200);
+  assert.equal((await call(student, "POST", `${homework}/items/${board.id}/check-board`)).body.status, "confirmed");
   const event = { type: "answer", payload: { source: "homework", questionId: "v2-06", instanceId: "base", response: "30", sessionId: "personal-hw", context: `homework:${created.body.id}:${auto.id}`, durationMs: 1200 } };
   await call(stranger, "POST", "/api/events", { events: [{ ...event, id: "forged-personal-hw" }] });
   assert.equal((await pool.query("SELECT count(*)::int AS count FROM assignment_progress WHERE user_id = $1", [strangerMe.id])).rows[0].count, 0, "чужая попытка не подтверждает личное ДЗ");
@@ -1080,7 +1124,7 @@ test("ученики без группы: личное имя, аналитик�
   assert.equal((await call(student, "GET", "/api/me/assignments")).body.assignments[0].myCompleted, true);
   const analytics = (await call(teacher, "GET", `${path}/oge-progress`)).body;
   assert.ok(analytics.tasks.some((task) => task.total > 0));
-  assert.ok(analytics.tasks.flatMap((task) => task.items).some((item) => item.id === "v2-21" && item.status === "submitted_ungraded"));
+  assert.ok(analytics.tasks.flatMap((task) => task.items).some((item) => item.id === "variant-11-task-21" && item.status === "submitted_ungraded"));
   await pool.query("DELETE FROM notification_log WHERE kind='homework_due'");
   assert.equal(await sendHomeworkDueReminders(pool, config, now, send), 0, "завершённую работу не напоминаем");
   assert.equal((await call(teacher, "PATCH", homework, { status: "closed" })).status, 200);

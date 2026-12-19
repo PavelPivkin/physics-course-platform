@@ -3,6 +3,7 @@ import BaseLayout from "../layouts/BaseLayout.astro";
 import "../styles/canvas.css";
 import { INK_COLORS } from "../scripts/physics/ink/ink-model";
 import BoardSpeakers from "../components/gamification/BoardSpeakers.tsx";
+import BoardOpenPause from "../components/boards/BoardOpenPause.tsx";
 import BankEditPanel from "../components/tasks/BankEditPanel.tsx";
 import BoardTaskPicker from "../components/tasks/BoardTaskPicker.tsx";
 import { formulaPaletteFilterSections } from "../data/boardFormulas";
@@ -17,6 +18,7 @@ const homeUrl = import.meta.env.BASE_URL.replace(/\/?$/, "/");
 >
   <main class="board-app" data-board-app>
     <div class="board-loading" data-board-loading role="status"><p data-board-loading-message>Открываем доску…</p><a href={`${homeUrl}board/`}>К моим доскам</a><a href={`${homeUrl}profile/`}>Войти в аккаунт</a></div>
+    <BoardOpenPause client:only="react" />
     <BoardSpeakers client:only="react" />
     <header class="board-topbar">
       <a class="board-brand" href={homeUrl} aria-label="Вернуться на главную">

@@ -213,6 +213,39 @@ export function validateTaskSolution(data: TaskSolutionData): TaskSolutionValida
   return result;
 }
 
+const normalizedSymbolKey = (value: string) => value.replace(/[\s_{}\\]/g, "");
+
+/** Какие блоки шаблона ещё не собраны верно: для тоста после «Проверить». */
+export function taskSolutionIssueLabels(data: TaskSolutionData, result = validateTaskSolution(data)): string[] {
+  if (!result.configured || result.complete) return [];
+  const labels: string[] = [];
+  const expectedGiven = new Set(data.expected.given.map((item) => normalizedSymbolKey(item.symbol)));
+  const actualGiven = new Set(data.givenRows.filter((row) => row.symbol).map((row) => normalizedSymbolKey(row.symbol)));
+  const givenFilled = data.expected.given.every((item) => data.givenRows.some((row) => normalizedSymbolKey(row.symbol) === normalizedSymbolKey(item.symbol) && result.given[row.id] === "correct"));
+  if (data.expected.given.length && (expectedGiven.size !== actualGiven.size || [...expectedGiven].some((symbol) => !actualGiven.has(symbol)) || !givenFilled || Object.values(result.given).some((state) => state === "incorrect"))) {
+    labels.push("Дано");
+  }
+  const siRequired = data.expected.given.filter((item) => item.siValue !== undefined);
+  if (siRequired.length && !siRequired.every((item) => data.givenRows.some((row) => normalizedSymbolKey(row.symbol) === normalizedSymbolKey(item.symbol) && result.si[row.id] === "correct"))) {
+    labels.push("СИ");
+  }
+  const expectedFind = new Set(data.expected.find.map(normalizedSymbolKey));
+  const actualFind = new Set(data.findRows.filter((row) => row.symbol).map((row) => normalizedSymbolKey(row.symbol)));
+  if (data.expected.find.length && (expectedFind.size !== actualFind.size || [...expectedFind].some((symbol) => !actualFind.has(symbol)) || Object.values(result.find).some((state) => state === "incorrect"))) {
+    labels.push("Найти");
+  }
+  if (data.expected.solutionBlockIds.length && result.solution !== "correct") labels.push("Решение");
+  if (data.expected.answer.value && result.answer !== "correct") labels.push("Ответ");
+  return labels;
+}
+
+export function taskSolutionCheckMessage(data: TaskSolutionData, result = validateTaskSolution(data)): string {
+  if (!result.configured) return "Преподаватель ещё не настроил правильный ответ";
+  if (result.complete) return "Решение заполнено верно";
+  const labels = taskSolutionIssueLabels(data, result);
+  return labels.length ? `Неверно: ${labels.join(", ")}` : "Есть ошибки или незаполненные этапы";
+}
+
 function normalizeGivenRows(value: unknown): QuantityRow[] {
   const sourceRows = Array.isArray(value) ? value.flatMap((raw) => {
     if (!raw || typeof raw !== "object") return [];

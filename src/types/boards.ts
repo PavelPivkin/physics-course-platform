@@ -8,6 +8,9 @@ export interface SavedBoard {
   taskId: string | null;
   /** Группа, которой принадлежит доска; `null` у личных досок. */
   groupId?: string | null;
+  /** Домашняя работа, если доска принадлежит пункту ДЗ. */
+  assignmentId?: string | null;
+  assignmentItemId?: string | null;
   taskRevision: number | null;
   revision: number;
   role: BoardRole;

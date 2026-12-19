@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useState } from "react";
-import { boardTaskHref } from "../../data/boardTasks.ts";
+import { homeworkBoardHref } from "../../data/boardTasks.ts";
 import { questionById } from "../../lib/bank/published.ts";
 import {
   formatHomeworkDue,
@@ -13,6 +13,7 @@ import type { AnswerEventDetail } from "../../types/gamification.ts";
 import type { Assignment, AssignmentItem, AssignmentItemStatus } from "../../types/social.ts";
 import { AuthGate } from "../gamification/AccountPanel.tsx";
 import { OrbitLoader } from "../gamification/OrbitLoader.tsx";
+import { HomeworkBoardOpen } from "./HomeworkBoardOpen.tsx";
 import { useLoad } from "../gamification/socialShared.tsx";
 import { useAccount } from "../gamification/useAccount.ts";
 import { IconCheck, IconChevronLeft, IconChevronRight, IconPlay } from "../tasks/icons.tsx";
@@ -45,6 +46,7 @@ function HomeworkStep({
   onExit,
   onMove,
   onSubmit,
+  onSolve,
 }: {
   assignment: Assignment;
   items: AssignmentItem[];
@@ -56,13 +58,14 @@ function HomeworkStep({
   onExit: () => void;
   onMove: (delta: number) => void;
   onSubmit: (itemId: string) => void;
+  onSolve: (item: AssignmentItem) => void;
 }) {
   const item = items[index];
   const status = item.status ?? "open";
   const question = item.mode === "auto" ? questionById.get(item.sourceId) : undefined;
   const waiting = status === "submitted";
   const accepted = status === "confirmed";
-  const showSubmit = canSubmit && item.mode !== "auto" && (status === "open" || status === "returned");
+  const showSubmit = canSubmit && item.mode === "offline" && (status === "open" || status === "returned");
 
   return (
     <div className="grid gap-4">
@@ -101,11 +104,11 @@ function HomeworkStep({
             <p className="whitespace-pre-wrap text-base leading-relaxed">{item.statement}</p>
           )}
           {item.mode === "board_guided" && (
-            <a className="btn w-fit" href={`${base}${boardTaskHref(item.sourceId)}`}>Открыть доску</a>
+            <button className="btn w-fit" type="button" onClick={() => onSolve(item)}>Решать</button>
           )}
           {showSubmit && (
             <button className="btn w-fit" type="button" disabled={busy} onClick={() => onSubmit(item.id)}>
-              {item.mode === "offline" ? "Сделал" : "Сдал"}
+              Сделал
             </button>
           )}
         </div>
@@ -131,6 +134,7 @@ function HomeworkContent({ id, base }: { id: string; base: string }) {
   const loaded = useLoad(() => api.assignment(id), 15_000);
   const [busy, setBusy] = useState(false);
   const [problem, setProblem] = useState("");
+  const [solving, setSolving] = useState<AssignmentItem | null>(null);
   const [localStatus, setLocalStatus] = useState<Record<string, AssignmentItemStatus>>({});
   const [stepId, setStepId] = useState(() => readItemParam());
   const assignment = loaded.data;
@@ -158,6 +162,14 @@ function HomeworkContent({ id, base }: { id: string; base: string }) {
     writeItemParam(null);
     void loaded.reload();
   };
+
+  useEffect(() => {
+    const onShow = (event: PageTransitionEvent) => {
+      if (event.persisted) void loaded.reload();
+    };
+    window.addEventListener("pageshow", onShow);
+    return () => window.removeEventListener("pageshow", onShow);
+  }, [loaded]);
 
   useEffect(() => {
     const onAnswer = (event: Event) => {
@@ -193,6 +205,22 @@ function HomeworkContent({ id, base }: { id: string; base: string }) {
   }
   if (!assignment) return <div className="alert alert-error" role="alert"><span>{loaded.error || "Работа не найдена."}</span></div>;
 
+  if (solving) {
+    return (
+      <HomeworkBoardOpen
+        taskId={solving.sourceId}
+        assignmentId={assignment.id}
+        itemId={solving.id}
+        canvasHref={`${base}${homeworkBoardHref(solving.sourceId, assignment.id, solving.id)}`}
+        userId={me?.id ?? null}
+        onCancel={(message) => {
+          setSolving(null);
+          setProblem(message);
+        }}
+      />
+    );
+  }
+
   if (stepIndex >= 0) {
     return (
       <HomeworkStep
@@ -209,6 +237,10 @@ function HomeworkContent({ id, base }: { id: string; base: string }) {
           if (next) openStep(next.id);
         }}
         onSubmit={(itemId) => void submit(itemId)}
+        onSolve={(item) => {
+          setProblem("");
+          setSolving(item);
+        }}
       />
     );
   }

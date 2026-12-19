@@ -29,6 +29,19 @@ function itemId(id) {
   return String(id);
 }
 
+/** Ученик-получатель опубликованной работы и пункт board_guided. */
+export async function requireStudentHomeworkBoardItem(client, userId, assignmentIdValue, itemIdValue) {
+  const { assignment, group } = await loadAssignment(client, userId, assignmentIdValue);
+  if (group.member_role !== "student") throw new ApiError(403, "Решать задачу может только ученик");
+  if (assignment.status !== "published") throw new ApiError(409, "Работа сейчас не принимает решение");
+  const { rows } = await client.query(
+    "SELECT * FROM assignment_items WHERE id = $1 AND assignment_id = $2", [itemId(itemIdValue), assignment.id]);
+  const item = rows[0];
+  if (!item) throw new ApiError(404, "Пункт не найден");
+  if (item.mode !== "board_guided") throw new ApiError(400, "Этот пункт решается не на доске");
+  return { assignment, item };
+}
+
 function cleanTitle(value) {
   const title = String(value ?? "").trim().replace(/\s+/g, " ");
   if (!title) throw new ApiError(400, "Укажите название работы");
@@ -417,6 +430,7 @@ export async function submitAssignmentItem(pool, userId, id, itemIdValue) {
     const item = rows[0];
     if (!item) throw new ApiError(404, "Пункт не найден");
     if (item.mode === "auto") throw new ApiError(400, "Этот пункт закрывается сам, когда ответ верный");
+    if (item.mode === "board_guided") throw new ApiError(400, "Этот пункт закрывается верным решением на доске");
     const { rows: updated } = await client.query(
       `INSERT INTO assignment_progress (assignment_id, user_id, item_id, status, submitted_at)
        VALUES ($1, $2, $3, 'submitted', now())
@@ -445,6 +459,7 @@ export async function reviewAssignmentItem(pool, userId, id, itemIdValue, input)
     const item = rows[0];
     if (!item) throw new ApiError(404, "Пункт не найден");
     if (item.mode === "auto") throw new ApiError(400, "Авто-пункт подтверждается верным ответом");
+    if (item.mode === "board_guided") throw new ApiError(400, "Пункт на доске подтверждается верным решением");
     const next = action === "confirm" ? "confirmed" : "returned";
     const note = action === "return" ? cleanReviewNote(input?.note) : null;
     const { rows: updated } = await client.query(

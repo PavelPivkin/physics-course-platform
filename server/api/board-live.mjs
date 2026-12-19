@@ -20,7 +20,8 @@ export function registerBoardLive(app, pool, config, authed) {
   const snapshot = (room) => ({ document: room.document, revision: room.revision, seq: room.seq, receipts: [...room.receipts.keys()] });
 
   app.post("/api/boards/:id/live-ticket", authed, async (request) => {
-    await requireBoard(pool, request.userId, request.params.id);
+    const board = await requireBoard(pool, request.userId, request.params.id);
+    if (board.assignment_item_id) throw new ApiError(403, "Совместная работа на доске домашней работы недоступна");
     const now = Date.now();
     for (const [key, item] of tickets) if (item.expires < now) tickets.delete(key);
     if (tickets.size > 2000) throw new ApiError(429, "Попробуйте подключиться позднее");

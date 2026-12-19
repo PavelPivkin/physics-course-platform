@@ -31,6 +31,7 @@ export class TaskSolutionOverlay {
   private readonly collapsedStates = new Map<string, boolean>();
   private readonly collapseTimers = new Map<string, number>();
   private readonly measurementFrames = new Map<string, number>();
+  private readonly checkedIds = new Set<string>();
 
   constructor(private readonly root: HTMLElement, private readonly callbacks: TaskSolutionOverlayCallbacks) {
     this.world.className = "task-solution-overlay-world";
@@ -120,7 +121,7 @@ export class TaskSolutionOverlay {
     node.style.setProperty("--answer-height", `${layout.answerHeight}px`);
     node.classList.toggle("is-selected", selected);
     node.classList.toggle("is-si-collapsed", layout.siCollapsed);
-    const signature = JSON.stringify(data);
+    const signature = JSON.stringify({ data, checked: this.checkedIds.has(object.id) });
     if (node.dataset.signature === signature) {
       updateCollapseButton(node, layout.siCollapsed);
       this.scheduleContentMeasurement(object.id, node);
@@ -130,7 +131,7 @@ export class TaskSolutionOverlay {
     this.bindings.get(object.id)?.abort();
     const binding = new AbortController();
     this.bindings.set(object.id, binding);
-    node.innerHTML = templateMarkup(data, layout);
+    node.innerHTML = templateMarkup(data, layout, this.checkedIds.has(object.id));
     updateCollapseButton(node, layout.siCollapsed);
     this.bindTemplate(node, object.id, data, layout, binding.signal);
     this.scheduleContentMeasurement(object.id, node);
@@ -214,7 +215,10 @@ export class TaskSolutionOverlay {
       this.callbacks.onLayoutCommit(objectId, { ...currentLayout, siCollapsed: !currentLayout.siCollapsed });
     }, { signal });
     node.querySelector("[data-solution-hints]")?.addEventListener("click", () => this.callbacks.onHints(objectId), { signal });
-    node.querySelector("[data-solution-check]")?.addEventListener("click", () => this.callbacks.onCheck(objectId), { signal });
+    node.querySelector("[data-solution-check]")?.addEventListener("click", () => {
+      this.checkedIds.add(objectId);
+      this.callbacks.onCheck(objectId);
+    }, { signal });
     node.querySelectorAll<HTMLButtonElement>("[data-available-block]").forEach((button) => button.addEventListener("click", () => {
       if (!this.callbacks.editable()) return;
       const data = structuredClone(current);
@@ -264,14 +268,19 @@ export class TaskSolutionOverlay {
   }
 }
 
-function templateMarkup(data: TaskSolutionData, layout: TaskSolutionLayout) {
-  const validation = data.mode === "guided" ? validateTaskSolution(data) : null;
+function checkState(state: string | undefined, reveal: boolean) {
+  if (!reveal) return "neutral";
+  return state === "correct" ? "correct" : "incorrect";
+}
+
+function templateMarkup(data: TaskSolutionData, layout: TaskSolutionLayout, reveal: boolean) {
+  const validation = data.mode === "guided" && reveal ? validateTaskSolution(data) : null;
   const visibleGivenRows = data.mode === "guided" ? data.givenRows.filter((row) => row.symbol) : data.givenRows;
   const visibleFindRows = data.mode === "guided" ? data.findRows.filter((row) => row.symbol) : data.findRows;
   const given = visibleGivenRows.map((row) => {
     const locked = data.mode === "guided" && data.expected.given.some((item) => normalized(item.symbol) === normalized(row.symbol));
     const empty = !row.symbol && !row.value && !row.unit;
-    return `<div class="task-solution-row given-row${empty ? " is-empty" : ""}" data-state="${validation?.given[row.id] || "neutral"}">
+    return `<div class="task-solution-row given-row${empty ? " is-empty" : ""}" data-state="${checkState(validation?.given[row.id], Boolean(validation))}">
       ${empty ? addQuantityButton("Добавить величину в «Дано»") : ""}${formulaInput("given-symbol", row.id, row.symbol, empty ? "Обозначение" : "m1", locked)}<span class="row-sign">=</span>
       <div class="value-unit-entry">${formulaInput("given-value", row.id, row.value, "2,5")}${unitPicker("given-unit", row.id, row.unit)}</div>
     </div>`;
@@ -279,14 +288,14 @@ function templateMarkup(data: TaskSolutionData, layout: TaskSolutionLayout) {
   const find = visibleFindRows.map((row) => {
     const locked = data.mode === "guided" && data.expected.find.some((symbol) => normalized(symbol) === normalized(row.symbol));
     const empty = !row.symbol;
-    return `<div class="task-solution-row find-row${empty ? " is-empty" : ""}" data-state="${validation?.find[row.id] || "neutral"}">
+    return `<div class="task-solution-row find-row${empty ? " is-empty" : ""}" data-state="${checkState(validation?.find[row.id], Boolean(validation))}">
       ${empty ? addQuantityButton("Добавить искомую величину") : ""}${formulaInput("find-symbol", row.id, row.symbol, empty ? "Обозначение" : "F", locked)}<span class="row-sign">— ?</span>
     </div>`;
   }).join("") || `<p class="task-solution-empty">Преподаватель ещё не настроил «Найти»</p>`;
   const si = data.givenRows.filter((row) => row.symbol || row.value || row.unit).map((row) => {
     const siRow = data.siRows.find((item) => item.sourceId === row.id) || { coefficient: "", exponent: 0, unit: "" };
     const exponent = data.siMode === "scientific" && siRow.coefficient ? `<span class="si-times">· 10</span><input class="si-exponent" data-solution-field="si-exponent" data-row-id="${escapeAttribute(row.id)}" type="number" min="-24" max="24" step="1" value="${siRow.exponent}" aria-label="Степень десяти" />` : "";
-    return `<div class="task-solution-row si-row" data-state="${validation?.si[row.id] || "neutral"}">
+    return `<div class="task-solution-row si-row" data-state="${checkState(validation?.si[row.id], Boolean(validation))}">
       <div class="value-unit-entry si-value-unit">${formulaInput("si-coefficient", row.id, siRow.coefficient, "")}${exponent}${unitPicker("si-unit", row.id, siRow.unit, "")}</div>
     </div>`;
   }).join("");
@@ -335,15 +344,16 @@ function templateMarkup(data: TaskSolutionData, layout: TaskSolutionLayout) {
   }).join("");
   const assembledContent = solutionSteps || assembledBlocks || `<span>Соберите решение из блоков</span>`;
   const guided = data.mode === "guided" ? `<div class="solution-guided-tools"${data.diagramHeight ? ` style="padding-top:${data.diagramHeight}px"` : ""}>
-    <div class="solution-toolbar"><button class="solution-hint-button" type="button" data-solution-hints aria-label="Открыть подсказки" title="Подсказка">?</button><button type="button" data-solution-check>Проверить</button></div>
-    <div class="assembled-solution${solutionSteps ? " has-steps" : ""}" data-state="${validation?.solution || "empty"}">${assembledContent}</div>
+    <div class="solution-toolbar"><button class="solution-hint-button" type="button" data-solution-hints aria-label="Открыть подсказки" title="Подсказка">?</button></div>
+    <div class="assembled-solution${solutionSteps ? " has-steps" : ""}" data-state="${validation ? (validation.solution === "correct" ? "correct" : "incorrect") : "empty"}">${assembledContent}</div>
     <div class="available-solution-blocks">${availableBlocks || `<span>${data.blocks.length ? "Все блоки уже использованы" : "Преподаватель ещё не добавил блоки"}</span>`}</div>
   </div>` : "";
+  const checkButton = data.mode === "guided" ? `<button type="button" class="answer-check-button" data-solution-check>Проверить</button>` : "";
   return `<section class="task-solution-section given-section">${given}</section>
     <section class="task-solution-section find-section">${find}</section>
     <section class="task-solution-section si-section"><button type="button" class="si-collapse-button" data-si-collapse title="${layout.siCollapsed ? "Показать колонку СИ" : "Скрыть колонку СИ"}" aria-label="${layout.siCollapsed ? "Показать колонку СИ" : "Скрыть колонку СИ"}">‹</button><div class="si-collapsible-content"><button type="button" class="si-mode-button" data-si-mode title="Переключить вид числа" aria-label="Переключить обычную и степенную запись">${data.siMode === "scientific" ? "×10ⁿ" : "123"}</button>${si}</div></section>
     <section class="task-solution-section solution-section">${guided}</section>
-    <section class="task-solution-section answer-section" data-state="${validation?.answer || "neutral"}"><span class="answer-symbol quantity-entry" data-inline-formula="${escapeAttribute(identifierToLatex(answerSymbol))}"></span><span class="row-sign">=</span><div class="value-unit-entry">${formulaInput("answer-value", "answer", data.answer.value, "4,9")}${unitPicker("answer-unit", "answer", data.answer.unit)}</div></section>`;
+    <section class="task-solution-section answer-section" data-state="${checkState(validation?.answer, Boolean(validation))}"><div class="answer-entry"><span class="answer-symbol quantity-entry" data-inline-formula="${escapeAttribute(identifierToLatex(answerSymbol))}"></span><span class="row-sign">=</span><div class="value-unit-entry">${formulaInput("answer-value", "answer", data.answer.value, "4,9")}${unitPicker("answer-unit", "answer", data.answer.unit)}</div></div>${checkButton}</section>`;
 }
 
 function blockMarkup(block: TaskSolutionData["blocks"][number]) {

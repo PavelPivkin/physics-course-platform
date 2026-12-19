@@ -15,23 +15,32 @@ export async function openBoardWorkspace(params: URLSearchParams, status: (text:
   const local = new LocalBoards(localStorage);
   const id = params.get("board");
   const taskId = params.get("task") || undefined;
+  const assignmentId = params.get("a") || undefined;
+  const itemId = params.get("i") || undefined;
+  const homeworkOpen = Boolean(assignmentId && itemId);
   const mode = params.get("mode") === "seminar" || params.get("mode") === "template" ? params.get("mode") as "seminar" | "template" : undefined;
   if (id && taskId) throw new Error("Откройте ссылку на задачу или доску отдельно");
+  if (homeworkOpen && !taskId && !id) throw new Error("Откройте задачу домашней работы с экрана задания");
   if (account.getState().status === "offline") throw new Error("Не удалось проверить аккаунт. Подключитесь к серверу и обновите страницу.");
   const legacy = params.get("legacy") === "1";
   const cloud = id ? !id.startsWith("local-") : !legacy && Boolean(userId);
   const liveRequested = cloud && params.get("together") === "1";
   let live: SavedBoardLive | null = null;
   if (cloud && (!userId || !api)) throw new Error("Для этой доски нужно войти в аккаунт через меню профиля, затем обновить страницу.");
+  if (homeworkOpen && !cloud) throw new Error("Для домашней работы нужно войти в аккаунт через меню профиля, затем обновить страницу.");
   const access = new URLSearchParams(location.hash.slice(1)).get("access");
   if (cloud && id && access) await api!.joinBoardLink(id, access);
   let board: SavedBoard = id ? (cloud ? await api!.board(id) : local.read(id))
-    : cloud ? await api!.createBoard({ taskId, mode }) : local.create({ taskId, legacy: !taskId, mode });
+    : cloud ? await api!.createBoard(homeworkOpen ? { taskId, assignmentId, itemId } : { taskId, mode }) : local.create({ taskId, legacy: !taskId, mode });
+  if (homeworkOpen && board.assignmentItemId && board.assignmentItemId !== itemId) throw new Error("Эта доска относится к другому пункту домашней работы");
+  if (board.assignmentItemId && liveRequested) throw new Error("Совместная работа на доске домашней работы недоступна");
   readBoardPayload(board.document);
   const url = new URL(window.location.href);
   if (cloud && access) url.hash = "";
   url.searchParams.delete("task");
   url.searchParams.delete("mode");
+  url.searchParams.delete("a");
+  url.searchParams.delete("i");
   url.searchParams.set("board", board.id);
   window.history.replaceState(null, "", url);
 
@@ -93,6 +102,9 @@ export async function openBoardWorkspace(params: URLSearchParams, status: (text:
   });
   return {
     get board() { return board; }, cloud, editable, api, userId, liveRequested,
+    homework: board.assignmentId && board.assignmentItemId
+      ? { assignmentId: board.assignmentId, itemId: board.assignmentItemId }
+      : null,
     canJoinLive: () => identity() && !blocked,
     attachLive(controller: SavedBoardLive) { live = controller; },
     get recovery() { return recovery || live?.recovery || pending; },
@@ -100,6 +112,7 @@ export async function openBoardWorkspace(params: URLSearchParams, status: (text:
       if (!cloud) return;
       window.clearTimeout(timer);
       await flush();
+      if (board.assignmentItemId) throw new Error("Совместная работа на доске домашней работы недоступна");
       if (pending || saving || blocked) throw new Error("Сначала завершите сохранение доски или скачайте копию и откройте актуальную версию.");
       const target = new URL(location.href); target.searchParams.set("together", "1"); location.assign(target);
     },

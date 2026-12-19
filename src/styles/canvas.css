@@ -15,6 +15,7 @@
 
 .board-app [hidden] { display: none !important; }
 .board-loading { position: fixed; inset: 0; z-index: 100; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 1rem; padding: 1rem; background: var(--navy); color: var(--white); text-align: center; }
+.board-open-pause { position: fixed; inset: 0; z-index: 110; display: grid; place-items: center; overflow: auto; background: var(--navy); color: var(--white); }
 .saved-board-bar { position: absolute; z-index: 15; top: .5rem; left: .5rem; right: .5rem; max-width: 42rem; max-height: 50%; overflow: auto; border: 1px solid var(--board-line); border-radius: .5rem; padding: .6rem; background: var(--board-panel); color: var(--white); font-size: .8rem; overflow-wrap: anywhere; }
 .saved-board-bar summary { cursor: pointer; }
 .saved-board-bar summary small { display: block; margin-top: .25rem; color: var(--board-muted); }
@@ -584,7 +585,9 @@
 .task-solution-editor.is-si-collapsed .si-section { width: 0; }
 .task-solution-editor.is-si-collapsed .si-collapsible-content { visibility: hidden; opacity: 0; transform: translateX(-10px); pointer-events: none; }
 .task-solution-editor.is-si-animating.is-si-collapsed .si-collapsible-content { transition: opacity 110ms ease, transform 220ms cubic-bezier(.22, 1, .36, 1), visibility 0s 220ms; }
-.answer-section { z-index: 3; bottom: 0; left: 0; width: var(--given-width); height: var(--answer-height); display: grid; grid-template-columns: minmax(54px, .8fr) auto minmax(120px, 1.7fr); align-items: start; gap: 8px; padding: 58px 16px 14px; overflow: visible; }
+.answer-section { z-index: 3; bottom: 0; left: 0; width: var(--given-width); height: var(--answer-height); display: grid; grid-template-rows: auto auto; align-content: start; gap: 12px; padding: 58px 16px 14px; overflow: visible; }
+.answer-entry { display: grid; grid-template-columns: minmax(54px, .8fr) auto minmax(120px, 1.7fr); align-items: start; gap: 8px; }
+.answer-check-button { justify-self: start; min-height: 30px; border: 1px solid rgb(99 155 242 / 42%); border-radius: 5px; background: #0b1e33; color: #f8fbff; padding: 4px 9px; font: 13px Rubik, sans-serif; cursor: pointer; pointer-events: auto; }
 
 .task-solution-row { position: relative; display: grid; grid-template-columns: minmax(54px, .8fr) auto minmax(120px, 1.7fr); align-items: center; gap: 8px; min-height: 38px; margin-bottom: 4px; padding: 2px 0; pointer-events: auto; }
 .find-row { grid-template-columns: minmax(64px, 1fr) auto; }

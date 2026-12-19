@@ -457,7 +457,7 @@ function ProgressTable({
   const selectedStudent = students.find((student) => student.userId === selected?.userId);
   const selectedDef = items.find((item) => item.id === selected?.itemId);
   const selectedItem = selected && selectedStudent ? itemOf(selectedStudent, selected.itemId) : undefined;
-  const reviewable = Boolean(selectedDef && selectedDef.mode !== "auto" && selectedItem && (selectedItem.status === "submitted" || selectedItem.status === "returned"));
+  const reviewable = Boolean(selectedDef && selectedDef.mode === "offline" && selectedItem && (selectedItem.status === "submitted" || selectedItem.status === "returned"));
 
   return (
     <div className="homework-progress">
@@ -507,7 +507,7 @@ function ProgressTable({
                   {items.map((def) => {
                     const item = itemOf(student, def.id);
                     const status = item?.status ?? "open";
-                    const canReview = def.mode !== "auto" && (status === "submitted" || status === "returned");
+                    const canReview = def.mode === "offline" && (status === "submitted" || status === "returned");
                     const isSelected = selected?.userId === student.userId && selected.itemId === def.id;
                     const label = `${name}: ${def.title} — ${homeworkProgressLabel(status)}`;
                     if (!canReview) {

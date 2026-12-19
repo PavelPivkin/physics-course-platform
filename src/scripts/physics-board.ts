@@ -31,7 +31,7 @@ import { INK_LIMITS, normalizeInkStrokes } from "./physics/ink/ink-model";
 import { attachTargetName, createInkGroup, findAttachTarget, INK_GROUP_LIMIT, inkGroupStrokesInWorld } from "./physics/ink/ink-group";
 import { UndoLog, type UndoKind } from "./physics/ink/undo-log";
 import { coupleEmbeddedFrameResize, coupleSolutionTemplateResize, syncAllSolutionFrameLayouts, syncSolutionFrameLayout } from "./physics/task-solution-frame-layout";
-import { normalizeTaskSolutionData, normalizeTaskSolutionLayout, validateTaskSolution, type SolutionBlock, type TaskSolutionData } from "./physics/task-solution-model";
+import { normalizeTaskSolutionData, normalizeTaskSolutionLayout, taskSolutionCheckMessage, validateTaskSolution, type SolutionBlock, type TaskSolutionData } from "./physics/task-solution-model";
 import { createGuidedFrictionDemo, GUIDED_FRICTION_DEMO_KEY, upgradeGuidedFrictionDemo } from "./physics/task-solution-demo";
 import { alignAttachedTaskCard, attachTaskCardNear, detachSolutionFromTask } from "./physics/task-card-layout";
 import { openBoardWorkspace } from "../lib/boards/workspace";
@@ -157,7 +157,10 @@ if (editId && !embedConfig.embedded && !liveMode) {
 const workspace = !bankEdit && !embedConfig.embedded && !liveMode ? await openBoardWorkspace(params, (text) => {
   if (savedStatus) savedStatus.textContent = text;
 }) : null;
-document.querySelector<HTMLElement>("[data-board-loading]")!.hidden = true;
+const homeworkPause = (() => {
+  try { return Boolean(sessionStorage.getItem("physics-homework-board-pause")); } catch { return false; }
+})();
+if (!homeworkPause) document.querySelector<HTMLElement>("[data-board-loading]")!.hidden = true;
 const savedBar = document.querySelector<HTMLElement>("[data-saved-board-bar]");
 if (savedBar) savedBar.hidden = !workspace;
 if (workspace) {
@@ -167,6 +170,10 @@ if (workspace) {
   access.hidden = !workspace.cloud || workspace.board.role !== "owner";
   access.href = `${base}board/?manage=${encodeURIComponent(workspace.board.id)}`;
   document.querySelector<HTMLElement>("[data-open-collaboration]")!.hidden = true;
+  if (workspace.homework) {
+    access.hidden = true;
+    document.querySelector<HTMLElement>("[data-open-collaboration]")!.hidden = true;
+  }
 }
 if (bankEdit) document.querySelector<HTMLElement>("[data-open-collaboration]")!.hidden = true;
 let bankPreviewing = false;
@@ -410,6 +417,7 @@ const collaboration = new CollaborationController({
 });
 
 render();
+window.dispatchEvent(new Event("physics:board-ready"));
 setTool(hasCapability("select") ? "select" : hasCapability("panZoom") ? "pan" : "none");
 updateZoom();
 if (embedConfig.embedded) void loadEmbeddedScene();
@@ -524,7 +532,7 @@ document.querySelector("[data-download-board-copy]")?.addEventListener("click", 
 const togetherButton = document.querySelector<HTMLButtonElement>("[data-board-together]")!;
 const copyLiveButton = document.querySelector<HTMLButtonElement>("[data-board-live-link]")!;
 const leaveLiveButton = document.querySelector<HTMLButtonElement>("[data-board-leave-live]")!;
-togetherButton.hidden = !workspace?.cloud;
+togetherButton.hidden = !workspace?.cloud || Boolean(workspace.homework);
 if (workspace?.liveRequested && workspace.api && workspace.userId && !workspace.recovery) {
   savedLive = new SavedBoardLive(workspace.api, workspace.board, workspace.userId, {
     audio,
@@ -2596,13 +2604,31 @@ function openSolutionHints(id: string) {
   solutionHintsDialog.showModal();
 }
 
-function checkTaskSolution(id: string) {
+async function checkTaskSolution(id: string) {
   const object = scene.get(id);
   if (object?.kind !== "solution-template") return;
-  const result = validateTaskSolution(normalizeTaskSolutionData(object.solution));
-  if (!result.configured) showToast("Преподаватель ещё не настроил правильный ответ");
-  else showToast(result.complete ? "Решение заполнено верно" : "Есть ошибки или незаполненные этапы");
+  const data = normalizeTaskSolutionData(object.solution);
+  const result = validateTaskSolution(data);
   render();
+  if (!result.configured) {
+    showToast("Преподаватель ещё не настроил правильный ответ");
+    return;
+  }
+  if (!result.complete) {
+    showToast(taskSolutionCheckMessage(data, result), 3600);
+    return;
+  }
+  if (!workspace?.homework || !workspace.api) {
+    showToast("Решение заполнено верно");
+    return;
+  }
+  try {
+    await workspace.flush();
+    const checked = await workspace.api.checkHomeworkBoard(workspace.homework.assignmentId, workspace.homework.itemId);
+    showToast(checked.complete ? "Задача принята" : taskSolutionCheckMessage(data, result), 3600);
+  } catch (error) {
+    showToast(error instanceof Error ? error.message : "Не удалось принять задачу", 3600);
+  }
 }
 
 function normalizedSymbol(value: string) {
@@ -2812,12 +2838,12 @@ function setDialogStatus(text: string, isError = false) {
   dialogStatus.style.color = isError ? "var(--orange-text)" : "";
 }
 
-function showToast(message: string) {
+function showToast(message: string, duration = 2200) {
   if (!toast) return;
   window.clearTimeout(toastTimer);
   toast.textContent = message;
   toast.classList.add("is-visible");
-  toastTimer = window.setTimeout(() => toast.classList.remove("is-visible"), 2200);
+  toastTimer = window.setTimeout(() => toast.classList.remove("is-visible"), duration);
 }
 
 function createId() {
@@ -2855,4 +2881,5 @@ void startBoard().catch((error: unknown) => {
     loading.hidden = false;
     loading.querySelector("[data-board-loading-message]")!.textContent = error instanceof Error ? error.message : "Не удалось открыть доску";
   }
+  window.dispatchEvent(new Event("physics:board-error"));
 });

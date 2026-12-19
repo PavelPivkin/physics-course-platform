@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { createTaskSolutionData, identifierToLatex, normalizeTaskSolutionData, normalizeTaskSolutionLayout, validateTaskSolution } from "./task-solution-model.ts";
+import { createTaskSolutionData, identifierToLatex, normalizeTaskSolutionData, normalizeTaskSolutionLayout, taskSolutionCheckMessage, validateTaskSolution } from "./task-solution-model.ts";
 
 test("преобразует цифровой суффикс физической величины в индекс KaTeX", () => {
   assert.equal(identifierToLatex("M1"), "M_{1}");
@@ -106,4 +106,25 @@ test("сохраняет пустые слоты между перетаскив
   });
 
   assert.deepEqual(data.assembledBlockIds, ["first", "", "third"]);
+});
+
+test("тост проверки называет неверные блоки решения", () => {
+  const data = createTaskSolutionData();
+  data.mode = "guided";
+  data.givenRows = [{ id: "mass", symbol: "m", value: "500", unit: "г" }, { id: "empty", symbol: "", value: "", unit: "" }];
+  data.findRows = [{ id: "force", symbol: "F" }, { id: "empty-find", symbol: "" }];
+  data.siRows = [{ sourceId: "mass", coefficient: "0.5", exponent: 0, unit: "кг" }];
+  data.blocks = [{ id: "law", content: "F=ma", kind: "formula" }];
+  data.assembledBlockIds = ["law"];
+  data.answer = { value: "1", unit: "Н" };
+  data.expected = {
+    given: [{ symbol: "m", value: "500", unit: "г", siValue: .5, siUnit: "кг" }],
+    find: ["F"],
+    solutionBlockIds: ["law"],
+    answer: { value: "4.9", unit: "Н" },
+  };
+  assert.equal(taskSolutionCheckMessage(data), "Неверно: Ответ");
+  data.givenRows[0].value = "400";
+  data.siRows[0].coefficient = "1";
+  assert.equal(taskSolutionCheckMessage(data), "Неверно: Дано, СИ, Ответ");
 });
