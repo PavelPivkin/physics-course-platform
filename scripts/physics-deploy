@@ -1,0 +1,236 @@
+#!/usr/bin/env bash
+# Выкладка API на VPS. GitHub Actions передаёт SHA коммита из main.
+# Скрипт на сервере лежит в /usr/local/sbin/physics-deploy, копия в репозитории — источник правды.
+set -euo pipefail
+
+APP="${PHYSICS_APP:-/opt/physics}"
+LOCK="${PHYSICS_DEPLOY_LOCK:-/var/lock/physics-deploy.lock}"
+HEALTH_URL="${PHYSICS_HEALTH_URL:-http://127.0.0.1:8788/api/health}"
+PACKAGES=(fastify @fastify/cors pg ws)
+
+log() { printf '%s\n' "$*"; }
+die() { printf 'physics-deploy: %s\n' "$*" >&2; exit 1; }
+
+need_cmd() { command -v "$1" >/dev/null 2>&1 || die "нет команды $1"; }
+
+parse_sha() {
+  local raw="${1:-}"
+  raw="${raw#"${raw%%[![:space:]]*}"}"
+  raw="${raw%"${raw##*[![:space:]]}"}"
+  if [[ "$raw" =~ ^(physics-deploy|/usr/local/sbin/physics-deploy)[[:space:]]+([0-9a-fA-F]{7,40})$ ]]; then
+    raw="${BASH_REMATCH[2]}"
+  fi
+  [[ "$raw" =~ ^[0-9a-fA-F]{7,40}$ ]] || die "нужен SHA коммита"
+  printf '%s\n' "$raw"
+}
+
+git_app() { git -c safe.directory="$APP" -C "$APP" "$@"; }
+
+read_database_url() {
+  local line
+  line="$(grep -E '^DATABASE_URL=' "$APP/server/.env" | head -1 || true)"
+  [[ -n "$line" ]] || die "в server/.env нет DATABASE_URL"
+  DATABASE_URL="${line#DATABASE_URL=}"
+  DATABASE_URL="${DATABASE_URL%\"}"
+  DATABASE_URL="${DATABASE_URL#\"}"
+}
+
+pkg_version() {
+  local name="$1"
+  node -e 'const p=require(process.argv[1]+"/package.json"); process.stdout.write(String(p.version||""))' "$APP/node_modules/$name" 2>/dev/null || true
+}
+
+wanted_version() {
+  local name="$1"
+  node -e '
+    const fs = require("fs");
+    const pkg = JSON.parse(fs.readFileSync(process.argv[1], "utf8"));
+    const spec = (pkg.dependencies && pkg.dependencies[process.argv[2]]) || "";
+    process.stdout.write(String(spec).replace(/^[^\d]*/, ""));
+  ' "$APP/package.json" "$name"
+}
+
+runtime_fingerprint() {
+  (
+    cd "$APP"
+    if [[ -f scripts/physics-runtime.mjs ]]; then
+      node scripts/physics-runtime.mjs
+    else
+      find server src/lib src/data src/types src/scripts/physics -type f 2>/dev/null | sort
+    fi
+  ) | while IFS= read -r file; do
+    if [[ -f "$APP/$file" ]]; then
+      sha256sum "$APP/$file"
+    else
+      printf 'missing  %s\n' "$file"
+    fi
+  done
+  local name
+  for name in "${PACKAGES[@]}"; do
+    printf 'pkg  %s@%s\n' "$name" "$(pkg_version "$name")"
+  done
+}
+
+install_api_packages() {
+  local specs=() name ver
+  for name in "${PACKAGES[@]}"; do
+    ver="$(wanted_version "$name")"
+    [[ -n "$ver" ]] || die "в package.json нет версии $name"
+    specs+=("$name@$ver")
+  done
+  log "ставлю пакеты API: ${specs[*]}"
+  (
+    cd "$APP"
+    npm install --ignore-scripts --no-audit --no-fund --no-package-lock --no-save "${specs[@]}"
+  )
+}
+
+packages_need_install() {
+  local name want have
+  for name in "${PACKAGES[@]}"; do
+    want="$(wanted_version "$name")"
+    have="$(pkg_version "$name")"
+    if [[ -z "$have" || "$have" != "$want" ]]; then
+      return 0
+    fi
+  done
+  return 1
+}
+
+psql_physics() {
+  psql "$DATABASE_URL" -v ON_ERROR_STOP=1 "$@"
+}
+
+ensure_migrations_table() {
+  psql_physics -q -c "
+    CREATE TABLE IF NOT EXISTS schema_migrations (
+      name text PRIMARY KEY,
+      applied_at timestamptz NOT NULL DEFAULT now()
+    );"
+}
+
+migration_applied() {
+  local name="$1"
+  local found
+  found="$(psql "$DATABASE_URL" -v ON_ERROR_STOP=1 -v name="$name" -Atc "SELECT 1 FROM schema_migrations WHERE name = :'name'")"
+  [[ "$found" == "1" ]]
+}
+
+apply_migrations() {
+  local file name
+  ensure_migrations_table
+  shopt -s nullglob
+  for file in "$APP"/server/api/migrations/*.sql; do
+    name="$(basename "$file")"
+    [[ "$name" == .* ]] && continue
+    [[ "$name" =~ ^[0-9A-Za-z._-]+$ ]] || die "странное имя миграции: $name"
+    if migration_applied "$name"; then
+      continue
+    fi
+    log "миграция $name"
+    {
+      printf 'BEGIN;\n'
+      cat "$file"
+      printf '\nINSERT INTO schema_migrations (name) VALUES (:'\''name'\'');\n'
+      printf 'COMMIT;\n'
+    } | psql "$DATABASE_URL" -v ON_ERROR_STOP=1 -v name="$name" -q
+  done
+}
+
+wait_health() {
+  local i
+  for i in $(seq 1 30); do
+    if curl -fsS "$HEALTH_URL" >/dev/null 2>&1; then
+      return 0
+    fi
+    sleep 0.5
+  done
+  return 1
+}
+
+restart_services() {
+  systemctl restart physics-api physics-signal
+}
+
+rollback_code() {
+  local prev="$1"
+  log "откат кода к $prev"
+  git_app reset --hard "$prev"
+  chown -R physics:physics "$APP"
+  restart_services || true
+}
+
+install_self() {
+  if [[ -f "$APP/scripts/physics-deploy" ]]; then
+    install -m 755 "$APP/scripts/physics-deploy" /usr/local/sbin/physics-deploy
+  fi
+}
+
+main() {
+  need_cmd git
+  need_cmd node
+  need_cmd npm
+  need_cmd psql
+  need_cmd curl
+  need_cmd sha256sum
+  need_cmd flock
+
+  local sha
+  sha="$(parse_sha "${SSH_ORIGINAL_COMMAND:-${1:-}}")"
+
+  mkdir -p "$(dirname "$LOCK")"
+  exec 9>"$LOCK"
+  flock -w 120 9 || die "другая выкладка ещё идёт"
+
+  [[ -d "$APP/.git" ]] || die "$APP ещё не git-клон"
+  [[ -f "$APP/server/.env" ]] || die "нет $APP/server/.env"
+
+  local prev
+  prev="$(git_app rev-parse HEAD)"
+  log "сейчас $prev, цель $sha"
+
+  git_app fetch --prune origin main
+  git_app cat-file -e "$sha^{commit}" || die "коммит $sha не найден после fetch"
+  git_app merge-base --is-ancestor "$sha" origin/main || die "коммит $sha не из origin/main"
+
+  local before after
+  before="$(runtime_fingerprint)"
+
+  git_app checkout --force --detach "$sha"
+  chown -R physics:physics "$APP"
+
+  if packages_need_install; then
+    install_api_packages
+    chown -R physics:physics "$APP"
+  fi
+
+  after="$(runtime_fingerprint)"
+  if [[ "$before" == "$after" && "$prev" != "$sha" ]]; then
+    # Код на диске мог смениться файлами сайта, процесс API тот же.
+    log "runtime API не менялся, рестарт не нужен"
+    install_self
+    exit 0
+  fi
+  if [[ "$before" == "$after" && "$prev" == "$sha" ]]; then
+    log "уже на $sha, runtime совпадает"
+    install_self
+    exit 0
+  fi
+
+  read_database_url
+  if ! apply_migrations; then
+    git_app reset --hard "$prev"
+    chown -R physics:physics "$APP"
+    die "миграция не применилась, код возвращён к $prev, схема могла остаться новой"
+  fi
+
+  if ! restart_services || ! wait_health; then
+    rollback_code "$prev"
+    die "после выкладки health не ответил, код возвращён к $prev"
+  fi
+
+  install_self
+  log "выложено $sha"
+}
+
+main "$@"
