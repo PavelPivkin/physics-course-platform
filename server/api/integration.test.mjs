@@ -519,7 +519,7 @@ test("полный сценарий: вход через бота, событи�
   const anna = await login("telegram", 1001, "Анна");
   const boris = await login("max", 2002, "Борис");
   assert.equal(anna.isNew, true);
-  assert.ok(sent.some((item) => item.channel === "telegram" && /вход выполнен/.test(item.text)));
+  assert.ok(sent.some((item) => item.channel === "telegram" && /Вход выполнен/.test(item.text)));
 
   const meAnna = (await call(anna, "GET", "/api/me")).body;
   const meBoris = (await call(boris, "GET", "/api/me")).body;
@@ -834,7 +834,7 @@ test("домашние работы: черновик, публикация, ч�
   assert.equal(sent.length, 1, "Ваня без канала не ломает публикацию, Маше уходит сообщение");
   assert.equal(sent[0].target, "7102");
   assert.match(sent[0].text, /Рычаг/);
-  assert.match(sent[0].text, /https:\/\/example.test\/homework\/\?id=/);
+  assert.match(sent[0].text, /\[домашнюю работу\]\(https:\/\/example\.test\/homework\/\?id=/);
   await pool.query("UPDATE users SET notify_channel='telegram' WHERE id=$1", [vanyaMe.id]);
   assert.equal((await call(masha, "GET", `/api/groups/${group.id}/assignments`)).body.assignments.length, 1);
   assert.equal((await call(masha, "GET", path)).status, 200);
@@ -908,7 +908,8 @@ test("домашние работы: черновик, публикация, ч�
   assert.equal(await sendHomeworkDueReminders(pool, config, now, send), 1, "только Ване: Маша уже всё сдала");
   assert.equal(sent.length, 1);
   assert.equal(sent[0].target, "7103");
-  assert.match(sent[0].text, /Завтра срок/);
+  assert.match(sent[0].text, /Завтра срок сдачи/);
+  assert.match(sent[0].text, /\[домашнюю работу\]\(https:\/\/example\.test\/homework\/\?id=/);
   assert.equal(await sendHomeworkDueReminders(pool, config, now, send), 0, "второй раз за день не дублируем");
 
   let failed = true;

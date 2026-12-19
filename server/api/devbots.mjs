@@ -215,26 +215,26 @@ export function botBattleResponse(question, accuracy, random = Math.random) {
  * Бот делает всё, что может: выбирает тему, играет раунд. Останавливается, когда ход за человеком
  * или матч окончен. Ошибки состояния (гонка с другим запросом) не считаются сбоем.
  */
-export async function runBotMoves(pool, botId, battleId, { notify = null, log = null } = {}) {
+export async function runBotMoves(pool, botId, battleId, { notify = null, log = null, config = null } = {}) {
   const accuracy = await accuracyOf(pool, botId);
   try {
     for (let step = 0; step < 24; step += 1) {
-      const state = await getBattle(pool, botId, battleId, { notify });
+      const state = await getBattle(pool, botId, battleId, { notify, config });
       if (state.status !== "open") return;
       const roundNo = state.currentRound;
       if (state.nextAction === "pick") {
         const round = state.rounds.find((item) => item.no === roundNo);
         const choice = round?.choices?.[Math.floor(Math.random() * (round.choices.length || 1))];
         if (!choice) return;
-        await pickTopic(pool, botId, battleId, roundNo, choice.node, { notify });
+        await pickTopic(pool, botId, battleId, roundNo, choice.node, { notify, config });
       } else if (state.nextAction === "play") {
-        const pack = await getRoundPackage(pool, botId, battleId, roundNo, { notify });
+        const pack = await getRoundPackage(pool, botId, battleId, roundNo, { notify, config });
         for (const item of pack.questions) {
           if (pack.progress[item.index]?.status === "done") continue;
-          await openQuestion(pool, botId, battleId, roundNo, item.index, { notify });
+          await openQuestion(pool, botId, battleId, roundNo, item.index, { notify, config });
           const question = getQuestion(item.id);
           const source = question ? instantiateQuestion(question, item.instanceId) : null;
-          await answerQuestion(pool, botId, battleId, roundNo, item.index, source ? botBattleResponse(source, accuracy) : "", { notify });
+          await answerQuestion(pool, botId, battleId, roundNo, item.index, source ? botBattleResponse(source, accuracy) : "", { notify, config });
         }
       } else {
         return;

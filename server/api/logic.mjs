@@ -1,4 +1,5 @@
 import { daysBetween } from "../../src/lib/gamification/dates.ts";
+import { siteLink } from "./bot-text.mjs";
 
 /** Чистая логика социальных механик: легко проверяется тестами без базы данных. */
 
@@ -93,9 +94,10 @@ export function reminderKind(state, today, hour, window) {
   return daysBetween(progress.lastCompletedOn, today) === 1 ? "streak_risk" : null;
 }
 
-export function reminderText(kind, streak) {
+export function reminderText(kind, streak, config = {}) {
+  const five = siteLink(config, "/", "Пятиминутка дня");
   if (kind === "streak_risk") {
-    return `Серия ${streak} дн. под угрозой. Пятиминутка дня займёт три минуты — успей до полуночи.`;
+    return `Серия ${streak} дн. под угрозой. ${five} займёт три минуты — успей до полуночи.`;
   }
-  return "Загляни в «Физику»: пятиминутка дня ждёт.";
+  return `Загляни в «Физику»: ${siteLink(config, "/", "пятиминутка дня")} ждёт.`;
 }

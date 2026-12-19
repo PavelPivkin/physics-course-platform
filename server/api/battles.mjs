@@ -26,6 +26,7 @@ import { grantReward } from "../../src/lib/gamification/economy.ts";
 import { withTransaction } from "./db.mjs";
 import { ledgerDelta } from "./game.mjs";
 import { ApiError, loadState, orderPair, saveState, syncGraphAndLeague } from "./service.mjs";
+import { escapeMarkdown, siteLink } from "./bot-text.mjs";
 
 /**
  * «Борьба умов»: пошаговая асинхронная дуэль 1×1.
@@ -172,8 +173,12 @@ async function applyReward(client, ctx, side, outcome, now) {
   return { ...money, achievements: earned };
 }
 
+function battleMatchLink(config, battleId, label) {
+  return siteLink(config, `/battle/play/?id=${encodeURIComponent(battleId)}`, label);
+}
+
 /** Закрывает матч: фиксирует исход, начисляет награды, уведомляет игроков (кроме инициатора действия). */
-async function finish(client, ctx, outcome, now, { actorId, notify }) {
+async function finish(client, ctx, outcome, now, { actorId, notify, config }) {
   const battle = ctx.battle;
   const expired = outcome.status === "expired";
   const winnerId = outcome.winnerSide ? idOf(battle, outcome.winnerSide) : null;
@@ -199,15 +204,18 @@ async function finish(client, ctx, outcome, now, { actorId, notify }) {
   for (const side of SIDES) {
     const userId = idOf(battle, side);
     if (userId === actorId) continue;
-    const opponent = names.get(idOf(battle, otherSide(side))) ?? "Соперник";
+    const opponent = escapeMarkdown(names.get(idOf(battle, otherSide(side))) ?? "Соперник");
+    const match = battleMatchLink(config, battle.id, "матч");
     let text;
-    if (expired) text = `Борьба умов с ${opponent} закончилась: время на ход вышло у обоих.`;
+    if (expired) text = `Борьба умов с ${opponent} закончилась: время на ход вышло у обоих. Открой ${match}.`;
     else if (outcome.reason === "forfeit") {
       text = outcome.winnerSide === side
-        ? `Борьба умов: ${opponent} не успел сделать ход, победа за тобой.`
-        : `Борьба умов с ${opponent} закончилась: на ход было 24 часа. В следующий раз успеешь.`;
-    } else if (outcome.winnerSide === null) text = `Борьба умов с ${opponent} закончилась вничью. Посмотри разбор и награды.`;
-    else text = outcome.winnerSide === side ? `Борьба умов: ты победил ${opponent}! Забери награду.` : `Борьба умов с ${opponent} закончилась. Посмотри разбор: реванш за тобой.`;
+        ? `Борьба умов: ${opponent} не успел сделать ход, победа за тобой. Открой ${match}.`
+        : `Борьба умов с ${opponent} закончилась: на ход было 24 часа. В следующий раз успеешь. Открой ${match}.`;
+    } else if (outcome.winnerSide === null) text = `Борьба умов с ${opponent} закончилась вничью. Посмотри ${battleMatchLink(config, battle.id, "разбор и награды")}.`;
+    else text = outcome.winnerSide === side
+      ? `Борьба умов: ты победил ${opponent}! ${battleMatchLink(config, battle.id, "Забери награду")}.`
+      : `Борьба умов с ${opponent} закончилась. Посмотри ${battleMatchLink(config, battle.id, "разбор")}: реванш за тобой.`;
     await notify(userId, text);
   }
 }
@@ -216,7 +224,7 @@ async function finish(client, ctx, outcome, now, { actorId, notify }) {
  * Приводит матч в актуальное состояние: закрывает просроченные ответы, считает раунды, создаёт
  * следующий раунд или завершает матч, применяет срок хода. Вызывается внутри транзакции под блокировкой.
  */
-export async function advance(client, battleId, now, { actorId = null, notify = null } = {}) {
+export async function advance(client, battleId, now, { actorId = null, notify = null, config = null } = {}) {
   const ctx = await loadContext(client, battleId);
   const { battle, rounds, answers } = ctx;
   if (battle.status !== "open") return ctx;
@@ -252,7 +260,7 @@ export async function advance(client, battleId, now, { actorId = null, notify = 
   }
 
   const status = matchStatus(scoresOf(rounds));
-  const hooks = { actorId, notify };
+  const hooks = { actorId, notify, config };
   if (status.phase === "finished") {
     await finish(client, ctx, { status: "finished", winnerSide: status.winner === "draw" ? null : status.winner, reason: status.reason }, now, hooks);
     return ctx;
@@ -291,10 +299,11 @@ export async function advance(client, battleId, now, { actorId = null, notify = 
       const userId = idOf(battle, side);
       const action = actionFor(ctx, side);
       if (userId === actorId || before[side] === action || !["pick", "play"].includes(action)) continue;
-      const opponent = names.get(idOf(battle, otherSide(side))) ?? "Соперник";
+      const opponent = escapeMarkdown(names.get(idOf(battle, otherSide(side))) ?? "Соперник");
+      const turn = battleMatchLink(config, battle.id, "сделать ход");
       await notify(userId, action === "pick"
-        ? `Борьба умов: ${opponent} ждёт, пока ты выберешь тему раунда. На ход — ${TURN_TTL_HOURS} часа.`
-        : `Борьба умов: ${opponent} сыграл свой раунд. Твой ход, на него — ${TURN_TTL_HOURS} часа.`);
+        ? `Борьба умов: ${opponent} ждёт, пока ты выберешь тему раунда. На ход — ${TURN_TTL_HOURS} часа. Можно ${turn}.`
+        : `Борьба умов: ${opponent} сыграл свой раунд. Твой ход, на него — ${TURN_TTL_HOURS} часа. Можно ${turn}.`);
     }
   }
   return ctx;
@@ -435,7 +444,7 @@ export async function battleStats(pool, userId) {
   return { wins, rank: rankForWins(wins), toNext: winsToNextRank(wins) };
 }
 
-export async function listBattles(pool, userId, { now = new Date(), notify = null } = {}) {
+export async function listBattles(pool, userId, { now = new Date(), notify = null, config = null } = {}) {
   const open = await pool.query(
     "SELECT id FROM battles WHERE (challenger_id = $1 OR opponent_id = $1) AND status = 'open' AND turn_deadline_at < $2",
     [userId, now],
@@ -443,7 +452,7 @@ export async function listBattles(pool, userId, { now = new Date(), notify = nul
   // Просроченные ходы закрываем при открытии списка, чтобы игрок не видел «живой» матч с истёкшим сроком.
   for (const row of open.rows) await withTransaction(pool, async (client) => {
     await lockBattle(client, row.id, userId);
-    await advance(client, row.id, now, { actorId: userId, notify });
+    await advance(client, row.id, now, { actorId: userId, notify, config });
   });
   const { rows } = await pool.query(
     `SELECT id FROM battles WHERE challenger_id = $1 OR opponent_id = $1
@@ -491,10 +500,10 @@ export async function createBattle(pool, userId, friendId, { now = new Date() } 
 }
 
 /** Состояние матча для игрока (раунды, выбор темы, разбор, награда). */
-export async function getBattle(pool, userId, battleId, { now = new Date(), notify = null } = {}) {
+export async function getBattle(pool, userId, battleId, { now = new Date(), notify = null, config = null } = {}) {
   return withTransaction(pool, async (client) => {
     await lockBattle(client, battleId, userId);
-    const ctx = await advance(client, battleId, now, { actorId: userId, notify });
+    const ctx = await advance(client, battleId, now, { actorId: userId, notify, config });
     const people = await loadPeople(client, [ctx.battle.challenger_id, ctx.battle.opponent_id]);
     return stateView(ctx, userId, people, now);
   });
@@ -509,10 +518,10 @@ function requireTurn(ctx, userId, roundNo, expected) {
   return { current, side };
 }
 
-export async function pickTopic(pool, userId, battleId, roundNo, node, { now = new Date(), notify = null } = {}) {
+export async function pickTopic(pool, userId, battleId, roundNo, node, { now = new Date(), notify = null, config = null } = {}) {
   return withTransaction(pool, async (client) => {
     await lockBattle(client, battleId, userId);
-    const ctx = await advance(client, battleId, now, { actorId: userId, notify });
+    const ctx = await advance(client, battleId, now, { actorId: userId, notify, config });
     const { current } = requireTurn(ctx, userId, roundNo, "pick");
     if (!current.choices.includes(node)) throw new ApiError(400, "Такой темы нет среди предложенных");
     const used = usedInRounds(ctx.rounds);
@@ -530,10 +539,10 @@ export async function pickTopic(pool, userId, battleId, roundNo, node, { now = n
 }
 
 /** Весь пакет раунда: клиент загружает его до начала и показывает вопросы без ожиданий. */
-export async function getRoundPackage(pool, userId, battleId, roundNo, { now = new Date(), notify = null } = {}) {
+export async function getRoundPackage(pool, userId, battleId, roundNo, { now = new Date(), notify = null, config = null } = {}) {
   return withTransaction(pool, async (client) => {
     await lockBattle(client, battleId, userId);
-    const ctx = await advance(client, battleId, now, { actorId: userId, notify });
+    const ctx = await advance(client, battleId, now, { actorId: userId, notify, config });
     const { current } = requireTurn(ctx, userId, roundNo, "play");
     const rows = ctx.answers.filter((row) => row.round_no === current.round_no && row.user_id === userId);
     const questions = [];
@@ -573,10 +582,10 @@ function previousResolved(ctx, round, userId, index) {
 }
 
 /** Запускает таймер вопроса: время фиксируется на сервере один раз. */
-export async function openQuestion(pool, userId, battleId, roundNo, index, { now = new Date(), notify = null } = {}) {
+export async function openQuestion(pool, userId, battleId, roundNo, index, { now = new Date(), notify = null, config = null } = {}) {
   return withTransaction(pool, async (client) => {
     await lockBattle(client, battleId, userId);
-    const ctx = await advance(client, battleId, now, { actorId: userId, notify });
+    const ctx = await advance(client, battleId, now, { actorId: userId, notify, config });
     const { current } = requireTurn(ctx, userId, roundNo, "play");
     const q = questionIndex(current, index);
     if (!previousResolved(ctx, current, userId, q)) throw new ApiError(409, "Сначала ответьте на предыдущий вопрос");
@@ -597,11 +606,11 @@ export async function openQuestion(pool, userId, battleId, roundNo, index, { now
 }
 
 /** Принимает ответ, проверяет его на сервере и сразу возвращает вердикт. */
-export async function answerQuestion(pool, userId, battleId, roundNo, index, response, { now = new Date(), notify = null } = {}) {
+export async function answerQuestion(pool, userId, battleId, roundNo, index, response, { now = new Date(), notify = null, config = null } = {}) {
   return withTransaction(pool, async (client) => {
     await lockBattle(client, battleId, userId);
     // Сначала «ленивое» закрытие просроченных ответов, в том числе моего собственного.
-    let ctx = await advance(client, battleId, now, { actorId: userId, notify });
+    let ctx = await advance(client, battleId, now, { actorId: userId, notify, config });
     const { current } = requireTurn(ctx, userId, roundNo, "play");
     const q = questionIndex(current, index);
     const row = ctx.answers.find((item) => item.round_no === current.round_no && item.user_id === userId && item.q_index === q);
@@ -647,7 +656,7 @@ export async function answerQuestion(pool, userId, battleId, roundNo, index, res
       ],
     );
 
-    ctx = await advance(client, battleId, now, { actorId: userId, notify });
+    ctx = await advance(client, battleId, now, { actorId: userId, notify, config });
     const updated = ctx.rounds.find((round) => round.round_no === current.round_no);
     return {
       verdict: { correct, timedOut, correctText: question ? correctText(question) : "", explanation: question?.explanation ?? "" },
@@ -671,13 +680,13 @@ export async function markBattleSeen(pool, userId, battleId) {
 /* ---------- Планировщик ---------- */
 
 /** Закрывает матчи с истёкшим сроком хода: техническая победа или «время вышло» у обоих. */
-export async function expireBattles(pool, { now = new Date(), notify = null } = {}) {
+export async function expireBattles(pool, { now = new Date(), notify = null, config = null } = {}) {
   const due = await pool.query("SELECT id, challenger_id FROM battles WHERE status = 'open' AND turn_deadline_at < $1", [now]);
   let closed = 0;
   for (const row of due.rows) {
     await withTransaction(pool, async (client) => {
       await client.query("SELECT 1 FROM battles WHERE id = $1 FOR UPDATE", [row.id]);
-      const ctx = await advance(client, row.id, now, { notify });
+      const ctx = await advance(client, row.id, now, { notify, config });
       if (ctx.battle.status !== "open") closed += 1;
     });
   }

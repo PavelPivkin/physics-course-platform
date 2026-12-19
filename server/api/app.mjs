@@ -2,6 +2,7 @@ import cors from "@fastify/cors";
 import Fastify from "fastify";
 import { createBotHandler } from "./bot-handler.mjs";
 import { configuredBots, friendLinks, linkMessengerLinks, loginLinks, parseMaxUpdate, parseTelegramUpdate, sendBotMessage } from "./bots.mjs";
+import { escapeMarkdown, siteLink } from "./bot-text.mjs";
 import { answerQuestion, createBattle, getBattle, getRoundPackage, listBattles, markBattleSeen, openQuestion, pickTopic } from "./battles.mjs";
 import { battleFromBot, befriendDevBots, challengeFromBot, createDevGroup, isDevBot, scheduleBotBattle, scheduleBotReply } from "./devbots.mjs";
 import {
@@ -166,7 +167,7 @@ export function buildApp({ pool, config, send = sendBotMessage, logger = true })
     if (Date.now() - previous < 30_000) throw new ApiError(429, "Подождите полминуты перед следующей проверкой");
     lastTest.set(request.userId, Date.now());
     try {
-      const delivered = await send(config, target.channel, target.target, "Проверка связи: сюда будут приходить напоминания о серии и вызовы на дуэль.");
+      const delivered = await send(config, target.channel, target.target, `Проверка связи: сюда будут приходить напоминания о серии и вызовы на дуэль. Открыть можно ${siteLink(config, "/profile/", "профиль")}.`);
       if (!delivered) throw new Error("not configured");
     } catch {
       throw new ApiError(502, "Не удалось отправить сообщение. Откройте бота и нажмите «Запустить» ещё раз, затем повторите проверку.");
@@ -274,6 +275,7 @@ export function buildApp({ pool, config, send = sendBotMessage, logger = true })
   }
   const battleNotify = (request) => (userId, text) =>
     notifyUser(userId, text).catch((error) => request.log.warn(error, "battle notification failed"));
+  const battleOpts = (request) => ({ notify: battleNotify(request), config });
 
   /** После хода человека тестовый бот отвечает сам (только DEV_BOTS=true). */
   async function afterBattleMove(request, battleId) {
@@ -282,18 +284,18 @@ export function buildApp({ pool, config, send = sendBotMessage, logger = true })
     const row = rows[0];
     if (!row) return;
     const otherId = row.challenger_id === request.userId ? row.opponent_id : row.challenger_id;
-    if (await isDevBot(pool, otherId)) scheduleBotBattle(pool, otherId, battleId, { log: request.log });
+    if (await isDevBot(pool, otherId)) scheduleBotBattle(pool, otherId, battleId, { log: request.log, notify: battleNotify(request), config });
   }
 
-  app.get("/api/battles", authed, async (request) => listBattles(pool, request.userId, { notify: battleNotify(request) }));
+  app.get("/api/battles", authed, async (request) => listBattles(pool, request.userId, battleOpts(request)));
 
   app.post("/api/battles", authed, async (request) => {
     const battle = await createBattle(pool, request.userId, String(request.body?.friendId ?? ""));
-    const state = await getBattle(pool, request.userId, battle.id, { notify: battleNotify(request) });
+    const state = await getBattle(pool, request.userId, battle.id, battleOpts(request));
     // Тестовый бот ждёт, пока вы выберете тему; живому другу уходит приглашение.
     if (!(config.devBots && (await isDevBot(pool, state.opponent.id)))) {
       const me = await getMe(pool, request.userId);
-      notifyUser(state.opponent.id, `${me.displayName} бросает тебе вызов в Борьбе умов: 6 раундов, ходы по очереди. Открой сайт, чтобы принять.`).catch((error) =>
+      notifyUser(state.opponent.id, `${escapeMarkdown(me.displayName)} бросает тебе вызов в Борьбе умов: 6 раундов, ходы по очереди. Открой ${siteLink(config, "/battle/", "Борьбу умов")}, чтобы принять.`).catch((error) =>
         request.log.warn(error, "battle invitation failed"),
       );
     }
@@ -301,26 +303,27 @@ export function buildApp({ pool, config, send = sendBotMessage, logger = true })
   });
 
   app.get("/api/battles/:id", authed, async (request) =>
-    getBattle(pool, request.userId, request.params.id, { notify: battleNotify(request) }),
+    getBattle(pool, request.userId, request.params.id, battleOpts(request)),
   );
 
   app.post("/api/battles/:id/rounds/:round/pick", authed, async (request) => {
-    const result = await pickTopic(pool, request.userId, request.params.id, request.params.round, String(request.body?.node ?? ""), { notify: battleNotify(request) });
+    const result = await pickTopic(pool, request.userId, request.params.id, request.params.round, String(request.body?.node ?? ""), battleOpts(request));
     await afterBattleMove(request, request.params.id);
     return result;
   });
 
   app.get("/api/battles/:id/rounds/:round/play", authed, async (request) =>
-    getRoundPackage(pool, request.userId, request.params.id, request.params.round, { notify: battleNotify(request) }),
+    getRoundPackage(pool, request.userId, request.params.id, request.params.round, battleOpts(request)),
   );
 
   app.post("/api/battles/:id/rounds/:round/questions/:index/open", authed, async (request) =>
-    openQuestion(pool, request.userId, request.params.id, request.params.round, request.params.index, { notify: battleNotify(request) }),
+    openQuestion(pool, request.userId, request.params.id, request.params.round, request.params.index, battleOpts(request)),
   );
 
   app.post("/api/battles/:id/rounds/:round/questions/:index/answer", authed, async (request) => {
     const result = await answerQuestion(pool, request.userId, request.params.id, request.params.round, request.params.index, request.body?.response, {
       notify: battleNotify(request),
+      config,
     });
     if (result.roundComplete) await afterBattleMove(request, request.params.id);
     return result;
@@ -336,7 +339,7 @@ export function buildApp({ pool, config, send = sendBotMessage, logger = true })
   /* ----- Помощники для ручной проверки (только DEV_BOTS=true) ----- */
   if (config.devBots) {
     app.post("/api/dev/challenge", authed, async (request) => challengeFromBot(pool, request.userId));
-    app.post("/api/dev/battle", authed, async (request) => battleFromBot(pool, request.userId, { notify: battleNotify(request), log: request.log }));
+    app.post("/api/dev/battle", authed, async (request) => battleFromBot(pool, request.userId, { notify: battleNotify(request), config, log: request.log }));
     app.post("/api/dev/group", authed, async (request) => createDevGroup(pool, request.userId));
     app.post("/api/dev/befriend", authed, async (request) => ({ created: await befriendDevBots(pool, request.userId) }));
   }
@@ -357,7 +360,7 @@ export function buildApp({ pool, config, send = sendBotMessage, logger = true })
     const row = rows[0];
     if (!row?.notify_enabled || !row.notify_channel) return;
     const target = row.notify_channel === "max" ? row.max_user_id : row.telegram_user_id;
-    if (target) await send(config, row.notify_channel, target, `${row.display_name} зовёт тебя на дуэль: 5 вопросов по физике. Открой сайт и прими вызов.`);
+    if (target) await send(config, row.notify_channel, target, `${escapeMarkdown(row.display_name)} зовёт тебя на дуэль: 5 вопросов по физике. Открой ${siteLink(config, "/duels/", "дуэль")} и прими вызов.`);
   }
 
   return app;

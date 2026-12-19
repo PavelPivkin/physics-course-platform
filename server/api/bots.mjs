@@ -82,7 +82,7 @@ export async function sendBotMessage(config, channel, target, text, fetchImpl = 
     }
     await postJson(
       `https://api.telegram.org/bot${config.telegram.token}/sendMessage`,
-      { body: { chat_id: target, text } },
+      { body: { chat_id: target, text, parse_mode: "Markdown", disable_web_page_preview: true } },
       fetchImpl,
     );
     return true;
@@ -90,7 +90,7 @@ export async function sendBotMessage(config, channel, target, text, fetchImpl = 
   if (channel === "max" && config.max.token) {
     await postJson(
       `${config.max.apiBase}/messages?user_id=${encodeURIComponent(target)}`,
-      { headers: { Authorization: config.max.token }, body: { text } },
+      { headers: { Authorization: config.max.token }, body: { text, format: "markdown", disable_link_preview: true } },
       fetchImpl,
     );
     return true;

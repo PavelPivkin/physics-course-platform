@@ -110,7 +110,12 @@ const outgoing = loop("Исходящие", async () => {
   try {
     for (const message of body?.messages ?? []) {
       try {
-        await telegram("sendMessage", { chat_id: message.chatId, text: message.text });
+        await telegram("sendMessage", {
+          chat_id: message.chatId,
+          text: message.text,
+          parse_mode: "Markdown",
+          disable_web_page_preview: true,
+        });
         results.push({ id: message.id, ok: true });
         log(`← сообщение для ${message.chatId}`);
       } catch (error) {

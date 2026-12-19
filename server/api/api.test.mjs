@@ -5,6 +5,7 @@ import { questionBank, questionById } from "../../src/data/questionBank.ts";
 import { createInitialState } from "../../src/lib/gamification/economy.ts";
 import { buildApp } from "./app.mjs";
 import { configuredBots, friendLinks, linkMessengerLinks, loginLinks, parseMaxUpdate, parseTelegramUpdate, sendBotMessage } from "./bots.mjs";
+import { escapeMarkdown, siteLink } from "./bot-text.mjs";
 import { loadConfig } from "./config.mjs";
 import { applyGameEvent } from "./game.mjs";
 import {
@@ -96,11 +97,24 @@ test("sendBotMessage: Telegram и MAX используют свои адреса
   assert.equal(await sendBotMessage(config, "telegram", "42", "привет", fetchImpl), true);
   assert.match(calls[0].url, /api\.telegram\.org\/botTG\/sendMessage/);
   assert.equal(JSON.parse(calls[0].init.body).chat_id, "42");
+  assert.equal(JSON.parse(calls[0].init.body).parse_mode, "Markdown");
+  assert.equal(JSON.parse(calls[0].init.body).disable_web_page_preview, true);
   assert.equal(await sendBotMessage(config, "max", "99", "привет", fetchImpl), true);
   assert.match(calls[1].url, /platform-api2\.max\.ru\/messages\?user_id=99/);
   assert.equal(calls[1].init.headers.Authorization, "MX");
+  assert.equal(JSON.parse(calls[1].init.body).format, "markdown");
+  assert.equal(JSON.parse(calls[1].init.body).disable_link_preview, true);
   assert.equal(await sendBotMessage({ telegram: {}, max: {} }, "max", "1", "x", fetchImpl), false);
   await assert.rejects(sendBotMessage(config, "telegram", "1", "x", async () => ({ ok: false, status: 403 })));
+});
+
+test("именованная ссылка собирается из PUBLIC_SITE_URL и экранирует подпись", () => {
+  const config = { siteUrl: "https://example.test" };
+  assert.equal(siteLink(config, "/profile/", "профиль"), "[профиль](https://example.test/profile/)");
+  assert.equal(siteLink(config, "/", "сайт"), "[сайт](https://example.test/)");
+  assert.equal(siteLink({}, "/profile/", "профиль"), "профиль");
+  assert.equal(escapeMarkdown("Рычаг_1"), "Рычаг\\_1");
+  assert.equal(siteLink(config, "/homework/?id=1", "домашнюю работу"), "[домашнюю работу](https://example.test/homework/?id=1)");
 });
 
 /* ---------- Социальная логика ---------- */

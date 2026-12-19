@@ -1,4 +1,5 @@
 import { sendBotMessage } from "./bots.mjs";
+import { siteLink } from "./bot-text.mjs";
 import { withTransaction } from "./db.mjs";
 import { CHANNEL_LABEL } from "./logic.mjs";
 import { addFriendByCode, ApiError, completeBotLink, completeBotLogin } from "./service.mjs";
@@ -8,6 +9,24 @@ import { addFriendByCode, ApiError, completeBotLink, completeBotLogin } from "./
  * `onNewUser` вызывается для только что созданных аккаунтов (в разработке — чтобы подружить с тестовыми ботами).
  */
 export function createBotHandler({ pool, config, send = sendBotMessage, onNewUser }) {
+  const profile = (label = "профиль") => siteLink(config, "/profile/", label);
+  const friends = () => siteLink(config, "/friends/", "друзья");
+
+  /** Причины привязки на сайте остаются обычным текстом; в бот уходит та же мысль со ссылкой. */
+  function linkFailureReply(channel, reason) {
+    const label = CHANNEL_LABEL[channel];
+    if (/устарела/.test(reason)) {
+      return `Эта ссылка привязки устарела. Откройте ${profile()} и нажмите «Привязать» ещё раз.`;
+    }
+    if (/уже привязан другой аккаунт/.test(reason)) {
+      return `К вашему профилю уже привязан другой аккаунт ${label}. Сначала отвяжите его в ${profile("профиле")}.`;
+    }
+    if (/уже связан с другим профилем/.test(reason)) {
+      return `Этот аккаунт ${label} уже связан с другим профилем, где есть прогресс. Войдите на ${profile("сайте")} через ${label}, если хотите пользоваться им, или привяжите другой аккаунт.`;
+    }
+    return reason;
+  }
+
   return async function handleBotStart(parsed) {
     if (!parsed) return;
     const reply = (text) => send(config, parsed.channel, parsed.providerUserId, text).catch(() => false);
@@ -16,19 +35,19 @@ export function createBotHandler({ pool, config, send = sendBotMessage, onNewUse
       if (result.ok && result.isNew && onNewUser) await onNewUser(result.userId);
       await reply(
         result.ok
-          ? "Готово! Вернись на сайт — вход выполнен. Здесь я буду напоминать о серии и звать на дуэли."
-          : "Эта ссылка входа устарела. Открой сайт и нажми «Войти» ещё раз.",
+          ? `Готово! Вход выполнен — можно вернуться в ${profile()}. Здесь я буду напоминать о домашках и присылать уведомления.`
+          : `Эта ссылка входа устарела. Открой ${profile()} и нажми «Войти» ещё раз.`,
       );
       return;
     }
     if (parsed.start?.kind === "link") {
       const result = await completeBotLink(pool, parsed, config);
       if (!result.ok) {
-        await reply(result.reason);
+        await reply(linkFailureReply(parsed.channel, result.reason));
       } else if (result.notifyChannel === parsed.channel) {
-        await reply(`Готово! ${CHANNEL_LABEL[parsed.channel]} привязан к твоему профилю. Напоминания и вызовы на дуэль будут приходить сюда.`);
+        await reply(`Готово! ${CHANNEL_LABEL[parsed.channel]} привязан к твоему профилю. Напоминания и вызовы на дуэль будут приходить сюда. Открыть можно ${profile()}.`);
       } else {
-        await reply(`Готово! ${CHANNEL_LABEL[parsed.channel]} привязан к твоему профилю. Напоминания пока приходят в ${CHANNEL_LABEL[result.notifyChannel] ?? "другой мессенджер"}; поменять можно в профиле на сайте.`);
+        await reply(`Готово! ${CHANNEL_LABEL[parsed.channel]} привязан к твоему профилю. Напоминания пока приходят в ${CHANNEL_LABEL[result.notifyChannel] ?? "другой мессенджер"}; поменять можно в ${profile("профиле")}.`);
       }
       return;
     }
@@ -42,12 +61,16 @@ export function createBotHandler({ pool, config, send = sendBotMessage, onNewUse
         return addFriendByCode(client, rows[0].id, parsed.start.value);
       }).catch((error) => (error instanceof ApiError ? { error: error.message } : Promise.reject(error)));
       if (joined.needLogin) {
-        await reply(`Сначала войди на сайте через бота${config.siteUrl ? `: ${config.siteUrl}/profile/` : ""}, затем открой приглашение ещё раз.`);
+        await reply(`Сначала войди через ${profile()}, затем открой приглашение ещё раз.`);
+      } else if (joined.error) {
+        await reply(joined.error);
+      } else if (joined.created) {
+        await reply(`Вы теперь друзья! Серия на двоих растёт, когда вы оба занимаетесь в один день. Открой ${siteLink(config, "/friends/", "список друзей")}.`);
       } else {
-        await reply(joined.error ?? (joined.created ? "Вы теперь друзья! Серия на двоих растёт, когда вы оба занимаетесь в один день." : "Вы уже друзья."));
+        await reply(`Вы уже друзья. Открой ${friends()}.`);
       }
       return;
     }
-    await reply(`Привет! Это бот «Физика с Пивкиным». Открой сайт${config.siteUrl ? `: ${config.siteUrl}` : ""} и нажми «Войти», чтобы синхронизировать прогресс.`);
+    await reply(`Привет! Это бот «Я сам решу». Открой ${siteLink(config, "/", "сайт")} и войди через ${profile()}, чтобы синхронизировать прогресс.`);
   };
 }

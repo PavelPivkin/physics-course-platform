@@ -3,6 +3,7 @@ import { normalizeState } from "../../src/lib/gamification/economy.ts";
 import { sendHomeworkDueReminders } from "./assignments.mjs";
 import { battleDueSoon, expireBattles } from "./battles.mjs";
 import { sendBotMessage } from "./bots.mjs";
+import { escapeMarkdown, siteLink } from "./bot-text.mjs";
 import { withTransaction } from "./db.mjs";
 import { reminderKind, reminderText, settleLeagueGroup } from "./logic.mjs";
 import { claimNotification, releaseNotification } from "./notify-log.mjs";
@@ -29,7 +30,7 @@ export async function sendStreakReminders(pool, config, now = new Date(), send =
     if (!claimed) continue;
     const target = row.notify_channel === "max" ? row.max_user_id : row.telegram_user_id;
     try {
-      const delivered = target ? await send(config, row.notify_channel, target, reminderText(kind, state.progress.currentStreak)) : false;
+      const delivered = target ? await send(config, row.notify_channel, target, reminderText(kind, state.progress.currentStreak, config)) : false;
       if (delivered) sent += 1;
       else await releaseNotification(pool, { userId: row.id, kind, day: today });
     } catch {
@@ -58,7 +59,7 @@ export async function sendBattleReminders(pool, config, now = new Date(), send =
     try {
       const hours = Math.max(1, Math.round((item.deadlineAt.getTime() - now.getTime()) / 3_600_000));
       const delivered = chat
-        ? await send(config, row.notify_channel, chat, `Борьба умов с ${item.opponent}: твой ход, на него осталось около ${hours} ч. Иначе засчитаем техническое поражение.`)
+        ? await send(config, row.notify_channel, chat, `Борьба умов с ${escapeMarkdown(item.opponent)}: твой ход, на него осталось около ${hours} ч. Иначе засчитаем техническое поражение. Открой ${siteLink(config, `/battle/play/?id=${encodeURIComponent(item.battleId)}`, "матч")}.`)
         : false;
       if (delivered) sent += 1;
       else await releaseNotification(pool, claim);
@@ -125,7 +126,7 @@ export function startScheduler(pool, config, log) {
       const reminders = await sendStreakReminders(pool, config);
       const homework = await sendHomeworkDueReminders(pool, config);
       const battleReminders = await sendBattleReminders(pool, config);
-      const battlesClosed = await expireBattles(pool, { notify: (userId, text) => notifyUser(pool, config, userId, text) });
+      const battlesClosed = await expireBattles(pool, { notify: (userId, text) => notifyUser(pool, config, userId, text), config });
       const promoted = await settleLeagues(pool);
       await expireDuelsAndSessions(pool);
       if (reminders || homework || promoted || battleReminders || battlesClosed) log.info({ reminders, homework, battleReminders, battlesClosed, leagueChanges: promoted }, "scheduler tick");

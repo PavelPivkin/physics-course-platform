@@ -9,6 +9,7 @@ import {
   sortHomeworkDraftItems,
 } from "../../src/lib/groups/homework.ts";
 import { sendBotMessage } from "./bots.mjs";
+import { escapeMarkdown, siteLink } from "./bot-text.mjs";
 import { withTransaction } from "./db.mjs";
 import { requireGroupMember, requireGroupTeacher } from "./groups.mjs";
 import { claimNotification, releaseNotification } from "./notify-log.mjs";
@@ -154,9 +155,8 @@ function summaryFor(items, progress) {
   };
 }
 
-function homeworkUrl(config, id) {
-  const site = config.siteUrl || "";
-  return `${site}/homework/?id=${encodeURIComponent(id)}`;
+function homeworkLink(config, id) {
+  return siteLink(config, `/homework/?id=${encodeURIComponent(id)}`, "домашнюю работу");
 }
 
 function duePhrase(dueAt) {
@@ -166,11 +166,11 @@ function duePhrase(dueAt) {
 }
 
 function publishedText(config, assignment) {
-  return `Новая домашняя работа: «${assignment.title}».${duePhrase(assignment.due_at)} Открой и реши: ${homeworkUrl(config, assignment.id)}`;
+  return `Новая домашняя работа: «${escapeMarkdown(assignment.title)}».${duePhrase(assignment.due_at)} Открой ${homeworkLink(config, assignment.id)}.`;
 }
 
 function dueText(config, assignment) {
-  return `Завтра срок домашней работы «${assignment.title}». Ещё не все обязательные пункты закрыты — загляни: ${homeworkUrl(config, assignment.id)}`;
+  return `Завтра срок сдачи домашней работы «${escapeMarkdown(assignment.title)}». Ещё не все обязательные пункты закрыты — загляни в ${homeworkLink(config, assignment.id)}.`;
 }
 
 async function notificationRecipients(pool, assignment) {
