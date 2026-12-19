@@ -2,7 +2,7 @@ export type UnitSuggestion = { symbol: string; name: string };
 
 export const COMMON_PHYSICS_UNITS: readonly UnitSuggestion[] = [
   { symbol: "кг", name: "килограмм" }, { symbol: "г", name: "грамм" }, { symbol: "мг", name: "миллиграмм" }, { symbol: "мкг", name: "микрограмм" }, { symbol: "нг", name: "нанограмм" }, { symbol: "т", name: "тонна" },
-  { symbol: "км", name: "километр" }, { symbol: "м", name: "метр" }, { symbol: "дм", name: "дециметр" }, { symbol: "см", name: "сантиметр" }, { symbol: "мм", name: "миллиметр" }, { symbol: "мкм", name: "микрометр" }, { symbol: "нм", name: "нанометр" },
+  { symbol: "тыс. км", name: "тысяча километров" }, { symbol: "км", name: "километр" }, { symbol: "м", name: "метр" }, { symbol: "дм", name: "дециметр" }, { symbol: "см", name: "сантиметр" }, { symbol: "мм", name: "миллиметр" }, { symbol: "мкм", name: "микрометр" }, { symbol: "нм", name: "нанометр" },
   { symbol: "с", name: "секунда" }, { symbol: "мс", name: "миллисекунда" }, { symbol: "мкс", name: "микросекунда" }, { symbol: "нс", name: "наносекунда" }, { symbol: "мин", name: "минута" }, { symbol: "ч", name: "час" },
   { symbol: "м/с", name: "метр в секунду" }, { symbol: "км/ч", name: "километр в час" }, { symbol: "см/с", name: "сантиметр в секунду" }, { symbol: "м/с²", name: "метр в секунду в квадрате" },
   { symbol: "Н", name: "ньютон" }, { symbol: "мН", name: "миллиньютон" }, { symbol: "мкН", name: "микроньютон" }, { symbol: "кН", name: "килоньютон" }, { symbol: "МН", name: "меганьютон" },
