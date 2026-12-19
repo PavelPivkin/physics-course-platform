@@ -112,28 +112,35 @@ ensure_migrations_table() {
 migration_applied() {
   local name="$1"
   local found
-  found="$(psql "$DATABASE_URL" -v ON_ERROR_STOP=1 -v name="$name" -Atc "SELECT 1 FROM schema_migrations WHERE name = :'name'")"
+  found="$(psql "$DATABASE_URL" -v ON_ERROR_STOP=1 -Atc "SELECT 1 FROM schema_migrations WHERE name = '$name'")" || return 2
   [[ "$found" == "1" ]]
 }
 
 apply_migrations() {
-  local file name
-  ensure_migrations_table
+  local file name status
+  ensure_migrations_table || return 1
   shopt -s nullglob
   for file in "$APP"/server/api/migrations/*.sql; do
     name="$(basename "$file")"
     [[ "$name" == .* ]] && continue
     [[ "$name" =~ ^[0-9A-Za-z._-]+$ ]] || die "странное имя миграции: $name"
-    if migration_applied "$name"; then
+    status=0
+    migration_applied "$name" || status=$?
+    if [[ "$status" -eq 0 ]]; then
       continue
     fi
+    if [[ "$status" -ne 1 ]]; then
+      return 1
+    fi
     log "миграция $name"
-    {
+    if ! {
       printf 'BEGIN;\n'
       cat "$file"
-      printf '\nINSERT INTO schema_migrations (name) VALUES (:'\''name'\'');\n'
+      printf "\nINSERT INTO schema_migrations (name) VALUES ('%s');\n" "$name"
       printf 'COMMIT;\n'
-    } | psql "$DATABASE_URL" -v ON_ERROR_STOP=1 -v name="$name" -q
+    } | psql "$DATABASE_URL" -v ON_ERROR_STOP=1 -q; then
+      return 1
+    fi
   done
 }
 
