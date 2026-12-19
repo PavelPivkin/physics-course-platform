@@ -2,6 +2,7 @@ import assert from "node:assert/strict";
 import test from "node:test";
 import { mergeCatalogWithBank, type CatalogItem } from "../../data/itemCatalog.ts";
 import { cloneTaskGroup, createTaskDocument, objectsForCatalogItem } from "./task-scenes.ts";
+import { normalizeTaskSolutionData } from "./task-solution-model.ts";
 
 test("cloneTaskGroup: новые id, сохранённые связи, карточка у заданной точки, исходник не меняется", () => {
   const original = createTaskDocument("friction-spring", (() => { let n = 0; return () => `old-${n++}`; })()).objects;
@@ -148,7 +149,7 @@ test("сохранённая сцена statement-задачи открывае�
       {
         id: "solution", kind: "solution-template" as const, color: "#ffffff", label: "Решение", parentId: "card",
         x: 760, y: 640, w: 1080, h: 760,
-        solution: { mode: "guided" as const, hints: ["Сила тяготения создаёт центростремительное ускорение."], solutionSteps: [{ id: "law", prompt: "Закон" }] },
+        solution: normalizeTaskSolutionData({ mode: "guided", hints: ["Сила тяготения создаёт центростремительное ускорение."], solutionSteps: [{ id: "law", prompt: "Закон" }] }),
       },
     ],
   };

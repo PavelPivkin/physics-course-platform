@@ -5,6 +5,7 @@ import { createTaskDocument } from "./task-scenes.ts";
 import { boardTaskById, boardTasksForTopic } from "../../data/boardTasks.ts";
 import { createBoardDocument, STORAGE_KEY } from "./scene-storage.ts";
 import { INK_STORAGE_KEY, serializeInk } from "./ink/ink-store.ts";
+import { normalizeTaskSolutionData } from "./task-solution-model.ts";
 
 function storage() {
   const data = new Map<string, string>();
@@ -37,7 +38,7 @@ test("локальная statement-задача без сцены даёт то�
     scene: {
       objects: [
         { id: "card", kind: "task-card", color: "#ffffff", label: "Спутники", text: "Ио и Ганимед", x: 760, y: 140, w: 1080, h: 200 },
-        { id: "solution", kind: "solution-template", color: "#ffffff", label: "Решение", parentId: "card", x: 760, y: 640, w: 1080, h: 680, solution: { mode: "guided", hints: ["Закон тяготения."] } },
+        { id: "solution", kind: "solution-template", color: "#ffffff", label: "Решение", parentId: "card", x: 760, y: 640, w: 1080, h: 680, solution: normalizeTaskSolutionData({ mode: "guided", hints: ["Закон тяготения."] }) },
       ],
     },
   });
