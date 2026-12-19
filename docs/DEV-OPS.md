@@ -165,9 +165,8 @@ API выкладывает workflow [`.github/workflows/deploy-api.yml`](../.git
 `src/types/`, `src/scripts/physics/`, `package.json`, скрипты выкладки.
 Правка `.astro`, компонента, стиля или `public/` API и сокеты не трогает.
 
-На runner workflow ставит зависимости через `npm install` (`npm ci` не принимает
-текущий lock-файл), гоняет `npm run test:server` с Postgres
-и по SSH вызывает `/usr/local/sbin/physics-deploy <sha>`. Скрипт на машине:
+На runner workflow ставит зависимости через `npm ci`, гоняет `npm run test:server`
+с Postgres и по SSH вызывает `/usr/local/sbin/physics-deploy <sha>`. Скрипт на машине:
 
 1. Не даёт двум выкладкам пересечься.
 2. Делает `git fetch` и checkout нужного коммита в `/opt/physics`.
@@ -215,9 +214,8 @@ COPYFILE_DISABLE=1 tar -czf /tmp/physics-api.tgz --exclude='server/.env.ssh' pac
 `https://yasamreshu.online`. `PUBLIC_SITE_URL` пока указывает на GitHub Pages,
 пока корень домена не переведён.
 
-`npm ci` на сервере не запускать: npm 11 не принимает текущий lock-файл
-(optional-пакеты `@emnapi`). Полный `npm install` по `package.json` на 1 ГБ
-памяти обрывает SSH. API хватает четырёх пакетов:
+Полный `npm ci` или `npm install` по `package.json` на VPS не запускать:
+на 1 ГБ памяти установка обрывает SSH. API хватает четырёх пакетов:
 
 ```
 npm install --ignore-scripts --no-audit --no-fund --no-package-lock --no-save \
