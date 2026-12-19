@@ -1,11 +1,35 @@
 #!/usr/bin/env bash
 set -euo pipefail
 
+root="$(cd "$(dirname "$0")/.." && pwd)"
 nvm_dir="${NVM_DIR:-$HOME/.nvm}"
+wanted=""
+
+if [[ -f "$root/.nvmrc" ]]; then
+  wanted="$(tr -d '[:space:]' < "$root/.nvmrc")"
+  wanted="${wanted#v}"
+fi
+
+current="$(node --version 2>/dev/null || true)"
+
+if [[ -n "$wanted" ]]; then
+  if [[ "$current" == "v$wanted" ]]; then
+    exec "$@"
+  fi
+
+  node_bin="$nvm_dir/versions/node/v$wanted/bin"
+  if [[ -x "$node_bin/node" ]]; then
+    export PATH="$node_bin:$PATH"
+    exec "$@"
+  fi
+
+  echo "Не найден Node.js $wanted из .nvmrc." >&2
+  exit 1
+fi
 
 # GitHub Actions уже добавляет Node 24 в PATH, но не устанавливает nvm.
 # В этом случае ничего переключать не нужно.
-if [[ "$(node --version 2>/dev/null || true)" == v24.* ]]; then
+if [[ "$current" == v24.* ]]; then
   exec "$@"
 fi
 

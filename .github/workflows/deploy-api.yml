@@ -11,6 +11,7 @@ on:
       - "src/scripts/physics/**"
       - "package.json"
       - "package-lock.json"
+      - ".nvmrc"
       - "scripts/physics-deploy"
       - "scripts/physics-runtime.mjs"
       - ".github/workflows/deploy-api.yml"
@@ -44,10 +45,10 @@ jobs:
       - name: Checkout repository
         uses: actions/checkout@v7
 
-      - name: Use Node.js 24
+      - name: Use Node.js from .nvmrc
         uses: actions/setup-node@v4
         with:
-          node-version: 24
+          node-version-file: .nvmrc
           cache: npm
 
       - name: Install dependencies

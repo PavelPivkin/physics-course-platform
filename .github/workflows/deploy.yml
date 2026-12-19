@@ -27,7 +27,7 @@ jobs:
           PUBLIC_API_URL: https://api.yasamreshu.online
           PUBLIC_SIGNAL_URL: wss://api.yasamreshu.online/signal
         with:
-          node-version: 24
+          node-version: 24.24.0
 
   deploy:
     needs: build
