@@ -51,7 +51,8 @@ jobs:
           cache: npm
 
       - name: Install dependencies
-        run: npm ci
+        # npm 11 не принимает текущий lock-файл из-за optional-пакетов @emnapi.
+        run: npm install --no-audit --no-fund
 
       - name: Test server
         run: npm run test:server

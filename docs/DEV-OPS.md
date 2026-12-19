@@ -165,7 +165,8 @@ API выкладывает workflow [`.github/workflows/deploy-api.yml`](../.git
 `src/types/`, `src/scripts/physics/`, `package.json`, скрипты выкладки.
 Правка `.astro`, компонента, стиля или `public/` API и сокеты не трогает.
 
-На runner workflow ставит зависимости, гоняет `npm run test:server` с Postgres
+На runner workflow ставит зависимости через `npm install` (`npm ci` не принимает
+текущий lock-файл), гоняет `npm run test:server` с Postgres
 и по SSH вызывает `/usr/local/sbin/physics-deploy <sha>`. Скрипт на машине:
 
 1. Не даёт двум выкладкам пересечься.
