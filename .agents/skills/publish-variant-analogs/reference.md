@@ -61,7 +61,7 @@
 
 ## Сцена развёрнутого ответа
 
-`PUT /api/bank/items/:id/scene`, тело `{ "baseRevision": 1, "document": { ... } }`.
+`PUT /api/bank/items/:id/scene`, тело `{ "baseRevision": <revision из GET /api/bank/items/:id после пакета>, "document": { ... } }`. Без `-X PUT` curl с телом шлёт `POST` и получает `404`. Ревизию из ответа `POST /api/bank/bulk` не брать: там только `{ ok, count, errors }`.
 
 `document.format`: `"physics-canvas"`, `version`: `1`, `savedAt` — строка ISO. У каждого объекта свой `id` и известный `kind`. Координаты `x`, `y` — центры. Карточка выше шаблона, они не наезжают друг на друга.
 
