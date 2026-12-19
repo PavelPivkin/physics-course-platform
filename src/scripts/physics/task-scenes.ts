@@ -224,6 +224,37 @@ export function isSolutionConfigured(solution: BoardObject["solution"]): boolean
   return Boolean(data.solutionSteps.length || data.blocks.length || data.hints.length || expected.given.length || expected.find.length || expected.answer.value);
 }
 
+/** Доска ещё не решалась: только карточка и пустой шаблон, без рукописи и своих объектов. */
+export function isPristineTaskDocument(document: { objects?: BoardObject[]; ink?: unknown[] } | null | undefined): boolean {
+  if (!document) return false;
+  if (Array.isArray(document.ink) && document.ink.length) return false;
+  const objects = Array.isArray(document.objects) ? document.objects : [];
+  if (!objects.some((object) => object.kind === "task-card")) return false;
+  if (objects.some((object) => object.kind !== "task-card" && object.kind !== "solution-template")) return false;
+  const templates = objects.filter((object) => object.kind === "solution-template");
+  if (templates.length > 1) return false;
+  const template = templates[0];
+  if (!template) return objects.length === 1;
+  const data = normalizeTaskSolutionData(template.solution);
+  return !data.assembledBlockIds.length
+    && !data.answer.value
+    && data.givenRows.every((row) => !row.value)
+    && data.siRows.every((row) => !row.coefficient);
+}
+
+export function shouldRefreshTaskDocument(
+  current: { objects?: BoardObject[]; ink?: unknown[] } | null | undefined,
+  next: { objects?: BoardObject[] } | null | undefined,
+): boolean {
+  if (!isPristineTaskDocument(current) || !next?.objects?.length) return false;
+  const currentGuided = current!.objects!.some((object) => object.kind === "solution-template" && object.solution?.mode === "guided" && (object.solution.hints?.length || object.solution.solutionSteps?.length));
+  const nextGuided = next.objects.some((object) => object.kind === "solution-template" && object.solution?.mode === "guided" && (object.solution.hints?.length || object.solution.solutionSteps?.length));
+  if (nextGuided && !currentGuided) return true;
+  const currentText = current!.objects!.find((object) => object.kind === "task-card")?.text ?? "";
+  const nextText = next.objects.find((object) => object.kind === "task-card")?.text ?? "";
+  return Boolean(nextText) && currentText !== nextText;
+}
+
 /**
  * Режим правки эталона: у задачи с развёрнутым ответом всегда есть шаблон решения.
  * Нет шаблона или он пуст — подгружаем готовое решение из банка, чтобы автор правил, а не писал с нуля.

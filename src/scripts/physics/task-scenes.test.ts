@@ -137,6 +137,29 @@ test("задача на импульс содержит подсказки и п
   assert.ok(document.objects.some((object) => object.kind === "frame"));
 });
 
+test("сохранённая сцена statement-задачи открывается с guided-шаблоном, без сцены — только карточка", async () => {
+  const { isPristineTaskDocument, shouldRefreshTaskDocument } = await import("./task-scenes.ts");
+  const statementOnly = createTaskDocument("v2-21", { mode: "guided", sceneKind: "statement" });
+  assert.deepEqual(statementOnly.objects.map((object) => object.kind), ["task-card"]);
+  assert.equal(isPristineTaskDocument(statementOnly), true);
+  const scene = {
+    objects: [
+      { id: "card", kind: "task-card" as const, color: "#ffffff", label: "Спутники", text: "Ио и Ганимед", x: 760, y: 140, w: 1080, h: 200 },
+      {
+        id: "solution", kind: "solution-template" as const, color: "#ffffff", label: "Решение", parentId: "card",
+        x: 760, y: 640, w: 1080, h: 760,
+        solution: { mode: "guided" as const, hints: ["Сила тяготения создаёт центростремительное ускорение."], solutionSteps: [{ id: "law", prompt: "Закон" }] },
+      },
+    ],
+  };
+  const guided = createTaskDocument("v2-21", { mode: "guided", scene, statement: "Ио и Ганимед", title: "Спутники", sceneKind: "statement" });
+  const template = guided.objects.find((object) => object.kind === "solution-template");
+  assert.equal(template?.solution?.mode, "guided");
+  assert.equal(template?.solution?.hints.length, 1);
+  assert.equal(shouldRefreshTaskDocument(statementOnly, guided), true);
+  assert.equal(shouldRefreshTaskDocument(guided, guided), false);
+});
+
 test("правка эталона: шаблон решения собирается из готового решения задачи банка", async () => {
   const { withItemSolutionTemplate, splitAnswer } = await import("./task-scenes.ts");
   assert.deepEqual(splitAnswer("0,25 кг"), { value: "0,25", unit: "кг" });

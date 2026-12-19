@@ -25,6 +25,34 @@ test("удаление скрывает доску, запрещает стар�
   assert.ok(JSON.parse(store.getItem(`physics-boards:guest:${board.id}`)!).document);
 });
 
+test("локальная statement-задача без сцены даёт только карточку, со сценой банка — guided-шаблон", () => {
+  const local = new LocalBoards(storage());
+  const bare = local.create({ taskId: "v2-21" });
+  assert.deepEqual(bare.document.objects.map((object) => object.kind), ["task-card"]);
+  const scene = createTaskDocument("v2-21", {
+    mode: "guided",
+    sceneKind: "statement",
+    statement: "Ио и Ганимед",
+    title: "Спутники",
+    scene: {
+      objects: [
+        { id: "card", kind: "task-card", color: "#ffffff", label: "Спутники", text: "Ио и Ганимед", x: 760, y: 140, w: 1080, h: 200 },
+        { id: "solution", kind: "solution-template", color: "#ffffff", label: "Решение", parentId: "card", x: 760, y: 640, w: 1080, h: 680, solution: { mode: "guided", hints: ["Закон тяготения."] } },
+      ],
+    },
+  });
+  const guided = new LocalBoards(storage()).create({
+    taskId: "v2-21",
+    scene,
+    statement: "Ио и Ганимед",
+    title: "Спутники",
+    sceneKind: "statement",
+    taskRevision: 3,
+  });
+  assert.ok(guided.document.objects.some((object) => object.kind === "solution-template" && object.solution?.mode === "guided"));
+  assert.equal(guided.taskRevision, 3);
+});
+
 test("задача открывает подготовленное решение; повторный переход сохраняет работу", () => {
   const local = new LocalBoards(storage());
   const board = local.create({ taskId: "friction-spring" });

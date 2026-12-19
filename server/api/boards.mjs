@@ -5,7 +5,7 @@ import { groupId as groupIdOf, requireGroupTeacher } from "./groups.mjs";
 import { displayedBoardTaskId, parseBoardTaskOpenMode, storedBoardTaskId } from "../../src/data/boardTasks.ts";
 import { getBoardTask, sceneOf } from "./bank-cache.mjs";
 import { bankItemToBoardTask } from "../../src/lib/bank/convert.ts";
-import { createTaskDocument } from "../../src/scripts/physics/task-scenes.ts";
+import { createTaskDocument, shouldRefreshTaskDocument } from "../../src/scripts/physics/task-scenes.ts";
 import { getBankTaskMeta } from "./bank.mjs";
 
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
@@ -103,7 +103,7 @@ async function createHomeworkBoard(pool, userId, input) {
       WHERE owner_id = $1 AND assignment_item_id = $2 AND deleted_at IS NULL`,
     [userId, item.id],
   );
-  if (existing.rows[0]) return present(existing.rows[0]);
+  if (existing.rows[0]) return present(await refreshPristineTaskBoard(pool, existing.rows[0], taskId, "guided"));
   const { task, savedScene } = await homeworkTaskDocument(pool, taskId);
   const title = String(task?.title || "Домашняя работа").trim().slice(0, 160);
   try {
@@ -124,8 +124,24 @@ async function createHomeworkBoard(pool, userId, input) {
       [userId, item.id],
     );
     if (!raced.rows[0]) throw error;
-    return present(raced.rows[0]);
+    return present(await refreshPristineTaskBoard(pool, raced.rows[0], taskId, "guided"));
   }
+}
+
+async function refreshPristineTaskBoard(pool, row, taskId, mode) {
+  if (!taskId || !row?.document) return row;
+  const { task, savedScene } = await homeworkTaskDocument(pool, taskId);
+  if (!task) return row;
+  const next = createTaskDocument(taskId, {
+    mode, scene: savedScene, statement: task.statement, title: task.title, sceneKind: task.scene,
+  });
+  if (!shouldRefreshTaskDocument(row.document, next)) return row;
+  const { rows } = await pool.query(
+    `UPDATE boards SET document=$2::jsonb, task_revision=$3, revision=revision+1, updated_at=now()
+     WHERE id=$1 AND deleted_at IS NULL RETURNING *, 'owner' AS role`,
+    [row.id, JSON.stringify(next), task.revision ?? null],
+  );
+  return rows[0] ?? row;
 }
 
 export async function createBoard(pool, userId, input) {
@@ -154,7 +170,7 @@ export async function createBoard(pool, userId, input) {
     [userId, title, storedTaskId, task?.revision ?? null, JSON.stringify(createTaskDocument(taskId, {
       mode, scene: savedScene, statement: task?.statement, title: task?.title, sceneKind: task?.scene,
     })), groupId]);
-  return present(rows[0]);
+  return present(await refreshPristineTaskBoard(pool, rows[0], taskId, mode));
 }
 
 export async function getBoard(pool, userId, id) { return present(await requireBoard(pool, userId, id)); }

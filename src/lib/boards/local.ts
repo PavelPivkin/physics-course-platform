@@ -25,7 +25,7 @@ export class LocalBoards {
     readBoardPayload(board.document);
     return board;
   }
-  create(input: { taskId?: string; title?: string; legacy?: boolean; mode?: BoardTaskOpenMode; scene?: BoardDocument | null } = {}): SavedBoard {
+  create(input: { taskId?: string; title?: string; statement?: string; sceneKind?: "friction-spring" | "momentum-skater-recoil" | "statement" | null; taskRevision?: number | null; legacy?: boolean; mode?: BoardTaskOpenMode; scene?: BoardDocument | null } = {}): SavedBoard {
     const mode = parseBoardTaskOpenMode(input.mode);
     const taskBoard = input.taskId
       ? this.list().find((board) => board.id === localTaskBoardId(input.taskId!, mode) || (mode === "guided" && board.taskId === input.taskId && !board.id.endsWith("-seminar") && !board.id.endsWith("-template")))
@@ -36,7 +36,7 @@ export class LocalBoards {
     if (existing && !(JSON.parse(existing) as { deletedAt?: string }).deletedAt) return this.read(id);
     if (existing) id = `local-${crypto.randomUUID()}`;
     const task = input.taskId ? publishedBoardTaskById.get(input.taskId) : null;
-    let document = createTaskDocument(input.taskId || null, { mode, scene: input.scene });
+    let document = createTaskDocument(input.taskId || null, { mode, scene: input.scene, statement: input.statement, title: input.title ?? task?.title, sceneKind: input.sceneKind ?? task?.scene });
     if (input.legacy) {
       const previous = this.storage.getItem(STORAGE_KEY);
       if (previous) {
@@ -45,11 +45,12 @@ export class LocalBoards {
         document = createBoardDocument(parsed.objects, parsed.ink ?? parseInk(this.storage.getItem(INK_STORAGE_KEY)));
       }
     }
-    const title = task
-      ? (mode === "seminar" ? `${task.title} · семинар` : mode === "template" ? `${task.title} · без подсказок` : task.title)
+    const taskTitle = input.title?.trim() || task?.title;
+    const title = taskTitle
+      ? (mode === "seminar" ? `${taskTitle} · семинар` : mode === "template" ? `${taskTitle} · без подсказок` : taskTitle)
       : input.title?.trim().slice(0, 160) || "Моя доска";
     const board: SavedBoard = { id, ownerId: null, title,
-      taskId: task?.id || null, taskRevision: task?.revision || null, revision: 0, role: "owner", updatedAt: new Date().toISOString(), document };
+      taskId: input.taskId || task?.id || null, taskRevision: input.taskRevision ?? task?.revision ?? null, revision: 0, role: "owner", updatedAt: new Date().toISOString(), document };
     return this.save(board, document);
   }
   save(board: SavedBoard, document: BoardDocument): SavedBoard {

@@ -1,10 +1,31 @@
 import { getAccount } from "../gamification/account.ts";
 import { ApiClientError } from "../gamification/api.ts";
+import { createBankRepository } from "../bank/repository.ts";
+import { parseBoardTaskOpenMode } from "../../data/boardTasks.ts";
 import { LocalBoards } from "./local.ts";
 import { readBoardPayload, type BoardDocument } from "../../scripts/physics/scene-storage.ts";
+import { createTaskDocument, shouldRefreshTaskDocument } from "../../scripts/physics/task-scenes.ts";
 import type { SavedBoard } from "../../types/boards.ts";
+import type { BankItem } from "../bank/types.ts";
 import type { SavedBoardLive } from "./live.ts";
 import { pruneBackups } from "./live-undo.ts";
+
+async function loadBankTaskScene(taskId: string, api: ReturnType<typeof getAccount>["client"]) {
+  const repo = createBankRepository(api, import.meta.env.BASE_URL);
+  const item = await repo.get(taskId);
+  if (!item || item.kind !== "board") return { item: null, scene: null };
+  return { item, scene: await repo.scene(taskId) };
+}
+
+function taskDocumentFromBank(taskId: string, mode: ReturnType<typeof parseBoardTaskOpenMode>, item: BankItem, scene: BoardDocument | null) {
+  return createTaskDocument(taskId, {
+    mode,
+    scene,
+    statement: item.statement,
+    title: item.title,
+    sceneKind: item.sceneKind,
+  });
+}
 
 /** Один контроллер на открытую доску. Версия защищает от потери чужих правок. */
 export async function openBoardWorkspace(params: URLSearchParams, status: (text: string) => void) {
@@ -30,8 +51,26 @@ export async function openBoardWorkspace(params: URLSearchParams, status: (text:
   if (homeworkOpen && !cloud) throw new Error("Для домашней работы нужно войти в аккаунт через меню профиля, затем обновить страницу.");
   const access = new URLSearchParams(location.hash.slice(1)).get("access");
   if (cloud && id && access) await api!.joinBoardLink(id, access);
+  const openMode = parseBoardTaskOpenMode(mode);
+  const bankTask = taskId ? await loadBankTaskScene(taskId, api).catch(() => ({ item: null, scene: null })) : { item: null, scene: null };
   let board: SavedBoard = id ? (cloud ? await api!.board(id) : local.read(id))
-    : cloud ? await api!.createBoard(homeworkOpen ? { taskId, assignmentId, itemId } : { taskId, mode }) : local.create({ taskId, legacy: !taskId, mode });
+    : cloud ? await api!.createBoard(homeworkOpen ? { taskId, assignmentId, itemId } : { taskId, mode }) : local.create({
+      taskId,
+      legacy: !taskId,
+      mode,
+      scene: bankTask.scene,
+      statement: bankTask.item?.statement,
+      title: bankTask.item?.title,
+      sceneKind: bankTask.item?.sceneKind,
+      taskRevision: bankTask.item?.revision,
+    });
+  if (taskId && bankTask.item && board.role !== "viewer") {
+    const next = taskDocumentFromBank(taskId, homeworkOpen ? "guided" : openMode, bankTask.item, bankTask.scene);
+    if (shouldRefreshTaskDocument(board.document, next)) {
+      board = { ...board, taskRevision: bankTask.item.revision };
+      board = cloud ? await api!.saveBoard(board.id, board.revision, next) : local.save(board, next);
+    }
+  }
   if (homeworkOpen && board.assignmentItemId && board.assignmentItemId !== itemId) throw new Error("Эта доска относится к другому пункту домашней работы");
   if (board.assignmentItemId && liveRequested) throw new Error("Совместная работа на доске домашней работы недоступна");
   readBoardPayload(board.document);
