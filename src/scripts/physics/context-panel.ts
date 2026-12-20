@@ -16,7 +16,7 @@ export function contextPanelState(options: {
   canUseForces: boolean;
   canSimulate: boolean;
 }): ContextPanelState {
-  const inspector = options.canInspect && options.hasSelection;
+  const inspector = options.canInspect && options.hasSelection && options.primaryKind !== "text";
   const forces = options.canUseForces && (options.primaryKind === "vector" || options.activeTool === "vector");
   const simulation = options.canSimulate && (options.primaryKind === "frame" || options.simulationActive);
 

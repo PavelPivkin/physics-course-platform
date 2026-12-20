@@ -13,6 +13,15 @@ test("context panel stays closed without selection or an active contextual mode"
   });
 });
 
+test("text selection does not open the inspector", () => {
+  assert.deepEqual(contextPanelState({ ...capabilities, hasSelection: true, primaryKind: "text", activeTool: "select", simulationActive: false }), {
+    open: false,
+    inspector: false,
+    forces: false,
+    simulation: false,
+  });
+});
+
 test("body selection opens only the object inspector", () => {
   assert.deepEqual(contextPanelState({ ...capabilities, hasSelection: true, primaryKind: "block", activeTool: "select", simulationActive: false }), {
     open: true,

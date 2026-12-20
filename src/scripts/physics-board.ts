@@ -14,10 +14,12 @@ import { capabilityForTool, parseBoardEmbedConfig, type BoardEmbedCapability } f
 import { MAX_FORMULA_SOURCE_LENGTH, normalizeFormulaSource } from "./physics/formula-model";
 import { applySnippet } from "./physics/formula-snippet";
 import { FormulaOverlay, renderFormula } from "./physics/formula-overlay";
+import { BoardTextEditor } from "./physics/text-editor";
+import { fitBoardText, textCaretIndex } from "./physics/text-layout";
 import { nextIndexedForceLabel } from "./physics/force-label.ts";
 import type { MatterFrameEngine } from "./physics/matter-frame-engine";
 import { annotationHostAt, annotationLimits, annotationShiftInto, ensureTextSize, formulaAnchor, formulaClipboardItems, pastedFormulas, selectedAnnotationHost, templateAt, type FormulaClipboardItem } from "./physics/annotation-placement";
-import { BOARD_TEXT_LIMIT, forceRoleForLabel, PhysicsScene, type BoardObject, type Bounds, type ObjectKind, type Point, type ResizeHandle } from "./physics/model";
+import { BOARD_TEXT_LIMIT, TEXT_PAD_X, TEXT_PAD_Y, forceRoleForLabel, PhysicsScene, textBox, type BoardObject, type Bounds, type ObjectKind, type Point, type ResizeHandle } from "./physics/model";
 import { createDefaultFrame, createPlacementObject, isPlacementTool } from "./physics/object-factory";
 import { SceneHistory } from "./physics/scene-history";
 import { SelectionController } from "./physics/selection-controller";
@@ -60,6 +62,7 @@ const app = document.querySelector<HTMLElement>("[data-board-app]")!;
 const canvas = document.querySelector<HTMLDivElement>("[data-physics-canvas]")!;
 const boardWorkspace = document.querySelector<HTMLElement>(".board-workspace")!;
 const formulaOverlayRoot = document.querySelector<HTMLElement>("[data-formula-overlay]")!;
+const textEditorOverlayRoot = document.querySelector<HTMLElement>("[data-text-editor-overlay]")!;
 const taskSolutionOverlayRoot = document.querySelector<HTMLElement>("[data-task-solution-overlay]")!;
 const inkOverlayRoot = document.querySelector<HTMLElement>("[data-ink-overlay]")!;
 const contextPanel = document.querySelector<HTMLElement>("[data-context-panel]");
@@ -67,7 +70,7 @@ const inspectorPanelSection = document.querySelector<HTMLElement>("[data-context
 const forcePanelSection = document.querySelector<HTMLElement>("[data-context-section='forces']");
 const simulationPanelSection = document.querySelector<HTMLElement>("[data-context-section='simulation']");
 
-if (!app || !canvas || !boardWorkspace || !formulaOverlayRoot || !taskSolutionOverlayRoot || !inkOverlayRoot) {
+if (!app || !canvas || !boardWorkspace || !formulaOverlayRoot || !textEditorOverlayRoot || !taskSolutionOverlayRoot || !inkOverlayRoot) {
   throw new Error("Physics board root is missing");
 }
 
@@ -229,6 +232,9 @@ let pinchDistance = 0;
 let pinchCenter: Point | null = null;
 const renderer = new KonvaBoardRenderer(canvas);
 const formulaOverlay = new FormulaOverlay(formulaOverlayRoot);
+let textEditChanged = false;
+let pendingTextEditId: string | null = null;
+const textEditor = new BoardTextEditor(textEditorOverlayRoot, (value) => applyTextTyping(value), () => finishTextEdit());
 let formulaEditingId: string | null = null;
 let pendingFormula: { text: string; custom: boolean } | null = null;
 let formulaClipboard: FormulaClipboardItem[] = [];
@@ -837,7 +843,7 @@ labelInput?.addEventListener("change", () => {
       return;
     }
     if (object.kind === "formula") object.text = normalizeFormulaSource(labelInput.value);
-    else if (object.kind === "text") object.text = labelInput.value.slice(0, BOARD_TEXT_LIMIT);
+    else if (object.kind === "text") return;
     else {
       object.label = labelInput.value.slice(0, object.kind === "task-card" ? 160 : 24);
       if (object.kind === "vector") object.forceRole = forceRoleForLabel(object.label);
@@ -1119,6 +1125,7 @@ document.querySelector("[data-copy-link]")?.addEventListener("click", () => {
 });
 
 function handlePointerDown(event: PointerEvent) {
+  finishTextEdit();
   snapGuides = [];
   if (event.pointerType === "touch" && hasCapability("panZoom")) {
     touchPoints.set(event.pointerId, { x: event.clientX, y: event.clientY });
@@ -1319,6 +1326,7 @@ function handlePointerDown(event: PointerEvent) {
       });
       selection.replace([textId]);
       setTool("select");
+      pendingTextEditId = textId;
       render();
       return;
     }
@@ -1331,8 +1339,10 @@ function handlePointerDown(event: PointerEvent) {
       const object = createPlacementObject(placementTool, point, placementHost.id, createId());
       if (object) objects.push(object);
     });
-    selection.replace(objects.at(-1)?.id ? [objects.at(-1)!.id] : []);
+    const placedId = objects.at(-1)?.id;
+    selection.replace(placedId ? [placedId] : []);
     setTool("select");
+    if (placementTool === "text" && placedId) pendingTextEditId = placedId;
     render();
   }
 }
@@ -1563,12 +1573,27 @@ function handlePointerUp(event: PointerEvent) {
     sendCursor(point, false);
   }
 
+  const createdTextId = pendingTextEditId;
+  pendingTextEditId = null;
+  const editTextId = activeTool === "select"
+    && event.type === "pointerup"
+    && !event.shiftKey
+    && !selection.moved
+    && !selection.handle
+    && selection.ids.size === 1
+    && scene.get(selection.primaryId)?.kind === "text"
+    ? selection.primaryId
+    : null;
+  const editPoint = point;
+
   pointerStart = null;
   if (attachmentFeedbackTimer === undefined) activeAttachmentId = null;
   canvas.style.cursor = "";
   snapGuides = [];
   selection.endDrag();
   render();
+  if (createdTextId) beginTextEdit(createdTextId, "end");
+  else if (editTextId && textEditor.id !== editTextId) beginTextEdit(editTextId, editPoint);
   if (canvas.hasPointerCapture(event.pointerId)) canvas.releasePointerCapture(event.pointerId);
 }
 
@@ -1613,7 +1638,9 @@ function render() {
     computedForces: matterEngine?.computedForces() || [],
     motionTelemetry: matterEngine?.motionTelemetry() || [],
     showFrameSimulationControls: hasCapability("simulate"),
+    editingTextId: textEditor.id,
   });
+  syncTextEditor();
   fieldPreview.render();
   renderer.setTool(activeTool);
   updateInspector();
@@ -1731,11 +1758,11 @@ function updateInspector() {
   }
   if (selectionDelete) selectionDelete.textContent = multiple ? `Удалить выбранные (${selection.ids.size})` : "Удалить объект";
   if (labelInput && selected) {
-    labelInput.value = selected.kind === "formula" || selected.kind === "text" ? selected.text || "" : selected.label || "";
-    labelInput.maxLength = selected.kind === "formula" ? MAX_FORMULA_SOURCE_LENGTH : selected.kind === "text" ? BOARD_TEXT_LIMIT : selected.kind === "task-card" ? 160 : 24;
-    labelInput.placeholder = selected.kind === "formula" ? "Например, E_k = \\frac{mv^2}{2}" : selected.kind === "text" ? "Текст на доске" : selected.kind === "task-card" ? "Название задачи" : "Например, F1";
+    labelInput.value = selected.kind === "formula" ? selected.text || "" : selected.label || "";
+    labelInput.maxLength = selected.kind === "formula" ? MAX_FORMULA_SOURCE_LENGTH : selected.kind === "task-card" ? 160 : 24;
+    labelInput.placeholder = selected.kind === "formula" ? "Например, E_k = \\frac{mv^2}{2}" : selected.kind === "task-card" ? "Название задачи" : "Например, F1";
   }
-  if (labelCaption) labelCaption.textContent = selected?.kind === "formula" ? "Исходник LaTeX" : selected?.kind === "text" ? "Текст" : selected?.kind === "task-card" ? "Название" : "Подпись";
+  if (labelCaption) labelCaption.textContent = selected?.kind === "formula" ? "Исходник LaTeX" : selected?.kind === "task-card" ? "Название" : "Подпись";
   if (editFormulaButton) editFormulaButton.hidden = multiple || selected?.kind !== "formula";
   if (editSolutionTemplateButton) editSolutionTemplateButton.hidden = multiple || selected?.kind !== "solution-template";
   if (ungroupInkButton) ungroupInkButton.hidden = multiple || selected?.kind !== "ink-group";
@@ -2345,6 +2372,7 @@ function updateZoom() {
   syncFormulaOverlay();
   syncTaskSolutionOverlay();
   syncInkLayer();
+  syncTextEditor();
   fieldPreview.render(); renderPointer();
 }
 
@@ -2507,6 +2535,62 @@ function syncTaskSolutionOverlay() {
 function syncInkLayer() {
   inkLayer.setCamera(renderer.cameraTransform);
   inkLayer.setGroups(objects);
+}
+
+function syncTextEditor() {
+  if (!textEditor.id) return;
+  const object = objects.find((item) => item.id === textEditor.id);
+  if (!object || object.kind !== "text") {
+    textEditor.close();
+    textEditChanged = false;
+    return;
+  }
+  textEditor.sync(object, renderer.cameraTransform);
+}
+
+function beginTextEdit(id: string, caret: number | "end" | Point) {
+  if (!requireEditable()) return;
+  const object = objects.find((item) => item.id === id && item.kind === "text");
+  if (!object) return;
+  if (textEditor.id && textEditor.id !== id) finishTextEdit();
+  const text = object.text || "";
+  let index = text.length;
+  if (caret === "end") index = text.length;
+  else if (typeof caret === "number") index = caret;
+  else {
+    const box = textBox(object);
+    index = textCaretIndex(text, object.w, caret.x - box.left - TEXT_PAD_X, caret.y - box.top - TEXT_PAD_Y);
+  }
+  textEditChanged = false;
+  textEditor.open(object, index, renderer.cameraTransform);
+  render();
+}
+
+function applyTextTyping(value: string) {
+  const id = textEditor.id;
+  if (!id || !requireEditable()) return;
+  const object = objects.find((item) => item.id === id && item.kind === "text");
+  if (!object) return;
+  const next = value.slice(0, BOARD_TEXT_LIMIT);
+  if (next === (object.text || "")) return;
+  if (!textEditChanged) {
+    pushHistory();
+    textEditChanged = true;
+  }
+  object.text = next;
+  const fitted = fitBoardText(next, object.textFixedWidth ? object.w : undefined);
+  if (!object.textFixedWidth) object.w = fitted.w;
+  object.h = fitted.h;
+  scene = new PhysicsScene(objects);
+  saveAndSync();
+  render();
+}
+
+function finishTextEdit() {
+  if (!textEditor.id) return;
+  textEditor.close();
+  textEditChanged = false;
+  render();
 }
 
 function syncInkPanel() {
@@ -2874,6 +2958,7 @@ function normalizeObjects(value: unknown): BoardObject[] {
       pulleyId: typeof source.pulleyId === "string" ? source.pulleyId.slice(0, 64) : undefined,
       movable: source.movable === true,
       gravityEnabled: source.kind === "frame" && source.gravityEnabled === true,
+      textFixedWidth: source.kind === "text" && source.textFixedWidth === true ? true : undefined,
       solution: source.kind === "solution-template" ? normalizeTaskSolutionData(source.solution) : undefined,
       strokes: source.kind === "ink-group" ? normalizeInkStrokes(source.strokes, INK_GROUP_LIMIT) : undefined,
       solutionLayout: source.kind === "solution-template" ? normalizeTaskSolutionLayout(source.solutionLayout, typeof source.w === "number" ? source.w : 1080, typeof source.h === "number" ? source.h : 680) : undefined,

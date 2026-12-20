@@ -63,6 +63,8 @@ export type BoardObject = {
   solutionLayout?: TaskSolutionLayout;
   /** Для `ink-group`: штрихи рукописи в координатах относительно центра объекта. */
   strokes?: InkStroke[];
+  /** Ширина текста задана ручкой: при наборе переносится строка, а не растёт рамка. */
+  textFixedWidth?: boolean;
 };
 
 const number = (value: number | undefined, fallback = 0) => Number.isFinite(value) ? value as number : fallback;
@@ -535,10 +537,10 @@ export const BOARD_TEXT_LIMIT = 600;
 export const TEXT_FONT_SIZE = 25;
 export const TEXT_PAD_X = 12;
 export const TEXT_PAD_Y = 10;
-const TEXT_MIN_WIDTH = 48;
-const TEXT_MAX_WIDTH = 1600;
-const TEXT_MIN_HEIGHT = 36;
-const TEXT_MAX_HEIGHT = 1200;
+export const TEXT_MIN_WIDTH = 48;
+export const TEXT_MAX_WIDTH = 1600;
+export const TEXT_MIN_HEIGHT = 36;
+export const TEXT_MAX_HEIGHT = 1200;
 
 /** Размер текстовой рамки. Без записанных `w`/`h` совпадает со старой однострочной оценкой. */
 export function textBoxSize(text: string | undefined, w?: number, h?: number) {
@@ -604,6 +606,7 @@ export class TextEntity extends PhysicsEntity {
     this.data.h = cleanNumber(height);
     this.data.x = cleanNumber(nextLeft + TEXT_PAD_X);
     this.data.y = cleanNumber(nextTop + TEXT_FONT_SIZE + TEXT_PAD_Y);
+    if (horizontal) this.data.textFixedWidth = true;
     return true;
   }
 }

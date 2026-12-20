@@ -547,6 +547,33 @@
   pointer-events: none;
 }
 
+.text-editor-overlay {
+  position: absolute;
+  z-index: 3;
+  inset: 0;
+  overflow: hidden;
+  pointer-events: none;
+}
+
+.text-editor-overlay-world { position: absolute; inset: 0; transform-origin: 0 0; }
+
+.board-text-editor {
+  position: absolute;
+  box-sizing: border-box;
+  margin: 0;
+  border: 1px solid var(--orange);
+  border-radius: 5px;
+  outline: 0;
+  background: rgb(255 64 28 / 8%);
+  color: #f8fbff;
+  caret-color: #f8fbff;
+  resize: none;
+  overflow: hidden;
+  pointer-events: auto;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+
 .formula-overlay-world { position: absolute; inset: 0; transform-origin: 0 0; }
 .canvas-formula {
   position: absolute;

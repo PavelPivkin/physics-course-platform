@@ -56,9 +56,20 @@ test("текст растягивается по ширине и высоте и
   entity.resize({ point: { x: handle.point.x + 40, y: handle.point.y + 30 }, original: structuredClone(text), proportional: false, handle: "resize-se" });
   assert.equal(text.w, 240);
   assert.equal(text.h, 110);
+  assert.equal(text.textFixedWidth, true);
   const after = textBox(text);
   assert.equal(after.left, before.left);
   assert.equal(after.top, before.top);
+});
+
+test("вертикальная ручка текста не фиксирует ширину переноса", () => {
+  const text: BoardObject = { id: "label", kind: "text", color: "#fff", x: 100, y: 100, text: "подпись", w: 200, h: 80 };
+  const entity = new TextEntity(text);
+  const handle = entity.resizeHandles().find((item) => item.handle === "resize-s");
+  assert.ok(handle);
+  entity.resize({ point: { x: handle.point.x, y: handle.point.y + 20 }, original: structuredClone(text), proportional: false, handle: "resize-s" });
+  assert.equal(text.h, 100);
+  assert.equal(text.textFixedWidth, undefined);
 });
 
 test("TaskSolutionEntity наследует resize и переносит связанные элементы", () => {

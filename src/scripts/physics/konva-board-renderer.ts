@@ -24,6 +24,7 @@ export type BoardRenderState = {
   computedForces: ComputedForceVector[];
   motionTelemetry: BodyTelemetry[];
   showFrameSimulationControls: boolean;
+  editingTextId?: string | null;
 };
 
 export type BoardHit = {
@@ -64,6 +65,7 @@ export class KonvaBoardRenderer {
   private objectLookup = new Map<string, BoardObject>();
   private readonly solutionSiTransitions = new Map<string, { from: number; to: number; startedAt: number; collapsed: boolean }>();
   private lastState: BoardRenderState | null = null;
+  private editingTextId: string | null = null;
   private animationFrame: number | null = null;
   private solutionAnimationActive = false;
 
@@ -94,6 +96,7 @@ export class KonvaBoardRenderer {
 
   render(state: BoardRenderState) {
     this.lastState = state;
+    this.editingTextId = state.editingTextId || null;
     this.solutionAnimationActive = false;
     this.refreshPalette();
     this.objectLookup = new Map(state.objects.map((object) => [object.id, object]));
@@ -105,6 +108,7 @@ export class KonvaBoardRenderer {
     for (const id of this.solutionSiTransitions.keys()) if (!solutionIds.has(id)) this.solutionSiTransitions.delete(id);
     for (const object of ordered) this.content.add(this.objectNode(object, state.selectedIds.has(object.id), object.id === state.hoveredObjectId, state.simulatingFrameId, false, state.showFrameSimulationControls));
     for (const object of ordered.filter((item) => state.selectedIds.has(item.id))) {
+      if (object.id === state.editingTextId) continue;
       const handleGroup = new Konva.Group({ objectId: object.id });
       for (const target of this.resizeHitTargets(object)) handleGroup.add(target);
       if (!handleGroup.getChildren().length) continue;
@@ -504,20 +508,22 @@ export class KonvaBoardRenderer {
     const box = textBox(object);
     const size = textBoxSize(object.text, object.w, object.h);
     group.add(new Konva.Rect({ x: box.left, y: box.top, width: size.w, height: size.h, fill: "rgba(0,0,0,.001)" }));
-    group.add(new Konva.Text({
-      x: box.left + TEXT_PAD_X,
-      y: box.top + TEXT_PAD_Y,
-      width: Math.max(8, size.w - TEXT_PAD_X * 2),
-      height: Math.max(8, size.h - TEXT_PAD_Y * 2),
-      text: object.text || "",
-      fill: PALETTE.white,
-      fontFamily: "Rubik",
-      fontSize: TEXT_FONT_SIZE,
-      lineHeight: 1.25,
-      wrap: "word",
-      listening: false,
-    }));
-    if (selected) group.add(this.selectionRect(box.left, box.top, size.w, size.h, 5));
+    if (this.editingTextId !== object.id) {
+      group.add(new Konva.Text({
+        x: box.left + TEXT_PAD_X,
+        y: box.top + TEXT_PAD_Y,
+        width: Math.max(8, size.w - TEXT_PAD_X * 2),
+        height: Math.max(8, size.h - TEXT_PAD_Y * 2),
+        text: object.text || "",
+        fill: PALETTE.white,
+        fontFamily: "Rubik",
+        fontSize: TEXT_FONT_SIZE,
+        lineHeight: 1.25,
+        wrap: "word",
+        listening: false,
+      }));
+      if (selected) group.add(this.selectionRect(box.left, box.top, size.w, size.h, 5));
+    }
     return group;
   }
 
