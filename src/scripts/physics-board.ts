@@ -42,6 +42,10 @@ import { openBankEdit, saveBankEditDraft, type BankEditSession } from "../lib/bo
 import { getAccount } from "../lib/gamification/account";
 import { createBankRepository } from "../lib/bank/repository";
 import { SavedBoardLive } from "../lib/boards/live";
+import { GroupBoardLive, browserGroupDeps, type GroupRoomState } from "../lib/boards/group-live";
+import { INK_DELTA_NUMBERS } from "../lib/boards/group-protocol";
+import { RemoteParticipants } from "./physics/remote-participants";
+import { VoiceMesh } from "../lib/boards/voice-mesh";
 import { fetchIceServers } from "../lib/boards/ice";
 import { resolveApiBase } from "../lib/gamification/api";
 import { boardTaskById, displayedBoardTaskId } from "../data/boardTasks";
@@ -206,14 +210,10 @@ const history = new SceneHistory();
 const snapController = new SnapController();
 let snapGuides: SnapGuide[] = [];
 let toastTimer = 0;
-let remoteCursor: Point | null = null;
 let lastLocalCursor: Point | null = null;
 let sharedPointer: Point | null = null;
 let localPointerTrail: TimedPointerPoint[] = [];
-let remotePointerTrail: TimedPointerPoint[] = [];
 let localPointerStroke = 0;
-let remotePointerStroke = 0;
-let remotePointerDrawing = false;
 let pointerTrailFrame = 0;
 let pendingAutoFrame: BoardObject | null = null;
 let simulating = false;
@@ -331,11 +331,32 @@ applyEmbedConfiguration();
 
 // Аватары участников и подсветка говорящего: данные идут по P2P-каналу, рисует их React-оверлей.
 let savedLive: SavedBoardLive | null = null;
+let groupLive: GroupBoardLive | null = null;
+/** Чужие курсоры, следы, штрихи и поля ввода: один собеседник в паре, до семи в группе. */
+const remotes = new RemoteParticipants();
 const audio = new BoardAudio(
   (stream) => window.dispatchEvent(new CustomEvent("physics:remote-audio", { detail: { stream } })),
   () => window.dispatchEvent(new CustomEvent("physics:audio-error")),
 );
-window.addEventListener("physics:local-audio", (event) => void audio.setStream((event as CustomEvent<{ stream: MediaStream | null }>).detail.stream));
+/** Голос группы: сетка WebRTC между участниками, сервер доски передаёт только сигналы. Создаётся при входе в группу. */
+let voice: VoiceMesh | null = null;
+let voiceListen = false;
+let micStream: MediaStream | null = null;
+function applyVoice() {
+  if (!groupLive || !voice) return;
+  const mode = micStream ? "talk" : voiceListen ? "listen" : "off";
+  groupLive.sendVoice(mode); // сначала сервер узнаёт о нашем состоянии, затем уходят сигналы
+  voice.setLocalTrack(micStream?.getAudioTracks()[0] ?? null);
+  voice.setMode(mode);
+}
+window.addEventListener("physics:local-audio", (event) => {
+  const stream = (event as CustomEvent<{ stream: MediaStream | null }>).detail.stream;
+  if (groupLive) { micStream = stream; if (stream) voiceListen = true; applyVoice(); return; }
+  void audio.setStream(stream);
+});
+window.addEventListener("physics:voice-join", () => { voiceListen = true; applyVoice(); });
+window.addEventListener("physics:voice-leave", () => { voiceListen = false; micStream = null; applyVoice(); });
+window.addEventListener("physics:mute-all", () => groupLive?.requestMute(null));
 const fieldPreview = new BoardFieldPreview(boardWorkspace, (message) => sendRealtime(message), (input) => {
   if (!(input instanceof HTMLInputElement || input instanceof HTMLTextAreaElement)) return null;
   if (!input.matches("[data-property], [data-object-label], [data-formula-source]")) return null;
@@ -350,49 +371,99 @@ const fieldPreview = new BoardFieldPreview(boardWorkspace, (message) => sendReal
   const camera = renderer.cameraTransform;
   return { x: point.x * camera.scale + camera.x, y: point.y * camera.scale + camera.y };
 });
-let remoteInkExpires = 0;
 let localInk: { points: number[]; color?: string } | null = null;
 let inkPreviewAt = 0;
 inkLayer.setLiveCallback((points, color) => {
   localInk = points ? { points, color } : null;
-  if (points && performance.now() - inkPreviewAt < 40) return;
+  if (points && performance.now() - inkPreviewAt < 40) {
+    // В группе дельты уходят чаще раз в секунду: последние точки штриха догоняет короткий хвост.
+    if (groupLive && !groupInkTail) groupInkTail = window.setTimeout(() => { groupInkTail = 0; sendInkPreview(); }, 80);
+    return;
+  }
   inkPreviewAt = performance.now();
   sendInkPreview();
 });
-function sendInkPreview() { sendRealtime({ type: "ink-preview", points: localInk ? previewPoints(localInk.points) : null, color: localInk?.color }); }
+let groupInkTail = 0;
+let groupInkSent = 0;
+/** Группа: штрих уходит дельтами (`from` — смещение в полном списке), остальные дорисовывают его по мере прихода. */
+function sendGroupInk() {
+  if (!groupLive) return;
+  if (!localInk) { if (groupInkSent && groupLive.sendEphemeral({ k: "ink", pts: null, from: 0 }, true)) groupInkSent = 0; return; }
+  const all = localInk.points;
+  if (all.length < groupInkSent) groupInkSent = 0;
+  const chunk = all.slice(groupInkSent, groupInkSent + INK_DELTA_NUMBERS);
+  if (!chunk.length) return;
+  if (groupLive.sendEphemeral({ k: "ink", pts: chunk, from: groupInkSent, color: localInk.color })) groupInkSent += chunk.length;
+}
+function sendInkPreview() {
+  if (groupLive) { sendGroupInk(); return; }
+  sendRealtime({ type: "ink-preview", points: localInk ? previewPoints(localInk.points) : null, color: localInk?.color });
+}
 const previewTimer = window.setInterval(() => {
   if (localInk) sendInkPreview();
   if (lastLocalCursor) sendCursor(lastLocalCursor, activeTool === "pointer" && Boolean(pointerStart));
-  if (remoteInkExpires && Date.now() > remoteInkExpires) { remoteInkExpires = 0; inkLayer.setRemoteLive(null); }
+  // Предпросмотры чужих штрихов и полей сами гаснут по таймеру реестра; кадр нужен, чтобы это увидеть.
+  if (remotes.size) renderPointer();
 }, 1000);
-function sendRealtime(message: Record<string, unknown>) { return savedLive ? savedLive.sendMessage(message) : collaboration.sendRealtime(message); }
+function sendRealtime(message: Record<string, unknown>) {
+  if (groupLive) {
+    if (message.type !== "field-preview") return false;
+    const field = (message.field as Record<string, unknown> | null) ?? null;
+    return groupLive.sendEphemeral({ k: "field", field }, field === null);
+  }
+  return savedLive ? savedLive.sendMessage(message) : collaboration.sendRealtime(message);
+}
 function clearRemotePresence() {
-  presence.peerLeft(); fieldPreview.clear(); inkLayer.setRemoteLive(null); remoteCursor = null; remotePointerDrawing = false; remotePointerTrail = []; renderPointer();
+  presence.peerLeft(); remotes.clear(); renderPointer();
+}
+/** Курсор собеседника (парный режим): точка или `null`, если указатель ушёл. */
+function receiveCursor(point: Point | null, drawing: boolean, strokeStart: boolean) {
+  if (point) remotes.moveCursor(0, point, drawing, strokeStart); else remotes.hideCursor(0);
+  renderPointer();
 }
 function handleRealtime(message: Record<string, unknown>) {
   if (presence.handleMessage(message)) { renderPointer(); return; }
-  if (message.type === "field-preview") fieldPreview.receive(message, participantLabel(presence.participants().find((p) => p.id === "remote")));
+  if (message.type === "field-preview") {
+    const field = message.field === null ? null : BoardFieldPreview.read(message);
+    if (message.field === null || field) { remotes.setField(0, field); renderPointer(); }
+  }
   if (message.type === "ink-preview") {
-    if (message.points === null) { inkLayer.setRemoteLive(null); remoteInkExpires = 0; return; }
+    if (message.points === null) { remotes.setInkFull(0, null); renderPointer(); return; }
     const points = readPreviewPoints(message.points);
     if (!points) return;
-    remoteInkExpires = Date.now() + 4000;
-    inkLayer.setRemoteLive(points, typeof message.color === "string" && /^#[0-9a-f]{6}$/i.test(message.color) ? message.color : undefined);
+    remotes.setInkFull(0, points, typeof message.color === "string" && /^#[0-9a-f]{6}$/i.test(message.color) ? message.color : undefined);
+    renderPointer();
   }
 }
 window.addEventListener("pagehide", () => { clearInterval(previewTimer); fieldPreview.dispose(); collaboration.disconnect(); });
 const presence = new BoardPresence({
-  send: (message) => savedLive ? savedLive.sendMessage(message) : collaboration.sendMessage(message),
-  emit: (participants) => window.dispatchEvent(new CustomEvent("physics:board-participants", { detail: { participants } })),
+  send: (message) => groupLive ? false : savedLive ? savedLive.sendMessage(message) : collaboration.sendMessage(message),
+  emit: (participants) => window.dispatchEvent(new CustomEvent("physics:board-participants", { detail: groupLive ? groupDetail() : { participants } })),
   profile: () => {
     const state = getStore().getState();
     return { role: state.profile.role === "student" ? "student" : "teacher", name: state.profile.displayName, avatar: state.avatar as unknown as Record<string, string> };
   },
 });
-window.addEventListener("physics:participants-request", () => window.dispatchEvent(new CustomEvent("physics:board-participants", { detail: { participants: presence.participants() } })));
+window.addEventListener("physics:participants-request", () => window.dispatchEvent(new CustomEvent("physics:board-participants", { detail: groupLive ? groupDetail() : { participants: presence.participants() } })));
 window.addEventListener("physics:local-speaking", (event) => {
-  presence.setLocalSpeaking((event as CustomEvent<{ speaking?: boolean }>).detail?.speaking === true);
+  const speaking = (event as CustomEvent<{ speaking?: boolean }>).detail?.speaking === true;
+  if (groupLive) { localSpeaking = speaking; groupLive.sendEphemeral({ k: "pres", speaking }, true); emitGroupParticipants(); return; }
+  presence.setLocalSpeaking(speaking);
 });
+let localSpeaking = false;
+const speakingSlots = new Set<number>();
+/** Состав группы для панели участников: имя, роль и аватар выдаёт сервер, «говорит» приходит эфемерным сообщением. */
+function groupParticipants() {
+  if (!groupLive?.active) return [];
+  const mine = groupLive.slot;
+  return groupLive.roster.filter((member) => member.online || member.slot === mine).map((member) => ({
+    id: member.slot === mine ? "local" : `slot-${member.slot}`,
+    role: member.role, name: member.name, avatar: member.avatar,
+    speaking: member.slot === mine ? localSpeaking : speakingSlots.has(member.slot),
+  }));
+}
+function groupDetail() { return { participants: groupParticipants(), group: true, moderator: Boolean(groupLive?.moderator) }; }
+function emitGroupParticipants() { window.dispatchEvent(new CustomEvent("physics:board-participants", { detail: groupDetail() })); }
 
 const collaboration = new CollaborationController({
   audio,
@@ -408,13 +479,7 @@ const collaboration = new CollaborationController({
     if (!embedConfig.embedded && !workspace) try { localStorage.setItem(sceneStorageKey, JSON.stringify(createBoardDocument(objects))); } catch {}
     render();
   },
-  onCursor: (point, drawing, strokeStart) => {
-    remoteCursor = point;
-    if (drawing && (strokeStart || !remotePointerDrawing)) remotePointerStroke += 1;
-    remotePointerDrawing = drawing;
-    if (point && drawing) appendPointerTrail("remote", point, remotePointerStroke);
-    renderPointer();
-  },
+  onCursor: receiveCursor,
   onConnectionStatus: setConnectionStatus,
   onDialogStatus: setDialogStatus,
   onConnected: () => window.setTimeout(() => dialog?.close(), 650),
@@ -543,7 +608,7 @@ const togetherButton = document.querySelector<HTMLButtonElement>("[data-board-to
 const copyLiveButton = document.querySelector<HTMLButtonElement>("[data-board-live-link]")!;
 const leaveLiveButton = document.querySelector<HTMLButtonElement>("[data-board-leave-live]")!;
 togetherButton.hidden = !workspace?.cloud || Boolean(workspace.homework);
-if (workspace?.liveRequested && workspace.api && workspace.userId && !workspace.recovery) {
+if (workspace?.liveRequested && workspace.liveKind !== "group" && workspace.api && workspace.userId && !workspace.recovery) {
   savedLive = new SavedBoardLive(workspace.api, workspace.board, workspace.userId, {
     audio,
     realtime: handleRealtime,
@@ -557,13 +622,7 @@ if (workspace?.liveRequested && workspace.api && workspace.userId && !workspace.
       if (spinner) spinner.hidden = !active;
     },
     capture: () => createBoardDocument(objects, inkStore.all()),
-    cursor: (point, drawing, strokeStart) => {
-      remoteCursor = point;
-      if (drawing && (strokeStart || !remotePointerDrawing)) remotePointerStroke += 1;
-      remotePointerDrawing = drawing;
-      if (point && drawing) appendPointerTrail("remote", point, remotePointerStroke);
-      renderPointer();
-    },
+    cursor: receiveCursor,
     busy: () => Boolean(pointerStart || inkTools.active || document.activeElement?.matches("input, textarea, [contenteditable='true']")),
     status: (text) => {
       if (savedStatus) savedStatus.textContent = text;
@@ -581,10 +640,130 @@ if (workspace?.liveRequested && workspace.api && workspace.userId && !workspace.
   copyLiveButton.hidden = false; leaveLiveButton.hidden = false;
   void savedLive.connect();
 }
+const groupButton = document.querySelector<HTMLButtonElement>("[data-board-group]")!;
+const lockButton = document.querySelector<HTMLButtonElement>("[data-board-group-lock]")!;
+const groupBanner = document.querySelector<HTMLElement>("[data-group-banner]")!;
+const groupBannerText = groupBanner.querySelector<HTMLElement>("[data-group-banner-text]")!;
+const groupBannerAction = groupBanner.querySelector<HTMLButtonElement>("[data-group-banner-action]")!;
+groupButton.hidden = !workspace?.cloud || Boolean(workspace.homework);
+let groupRoomState: GroupRoomState | null = null;
+let groupIdleAt: number | null = null;
+let groupEnd: { message: string; retry: boolean } | null = null;
+let groupBannerTimer = 0;
+const clock = (ms: number) => { const total = Math.max(0, Math.ceil(ms / 1000)); return `${Math.floor(total / 60)}:${String(total % 60).padStart(2, "0")}`; };
+/** Одна строка о том, что важно сейчас: конец сессии, простой, нет преподавателя, доска закрыта. Обновляется раз в секунду, пока идёт обратный отсчёт. */
+function renderGroupBanner() {
+  window.clearTimeout(groupBannerTimer);
+  let text = "", tone = "info", action = "";
+  const live = groupLive;
+  const serverNow = Date.now() + (groupRoomState?.clockOffset ?? 0);
+  let countdown = false;
+  if (!live) { groupBanner.hidden = true; return; }
+  if (groupEnd) { text = groupEnd.message; tone = "warning"; action = "Подключиться"; }
+  else if (live.active && groupIdleAt) { text = `Нет активности. Сессия закроется через ${clock(groupIdleAt - Date.now())}. Любое действие продлит её.`; tone = "warning"; countdown = true; }
+  else if (live.active && groupRoomState?.orphanUntil) {
+    const grace = groupRoomState.orphanGraceUntil;
+    text = grace && serverNow < grace ? "Преподаватель переподключается…" : `Преподавателя нет. Сессия закроется через ${clock(groupRoomState.orphanUntil - serverNow)}.`;
+    tone = "warning"; countdown = true;
+  }
+  else if (live.active && live.isLocked && !live.moderator) text = "Доска закрыта: сейчас редактирует преподаватель.";
+  else if (!live.active && live.needsManualConnect) { text = "Нет соединения с групповой сессией."; tone = "warning"; action = "Подключиться"; }
+  groupBanner.hidden = !text; groupBanner.dataset.tone = tone;
+  groupBannerText.textContent = text;
+  groupBannerAction.hidden = !action; groupBannerAction.textContent = action;
+  if (countdown) groupBannerTimer = window.setTimeout(renderGroupBanner, 1000);
+}
+groupBannerAction.addEventListener("click", () => { groupEnd = null; void groupLive?.connect(); renderGroupBanner(); });
+function renderGroupControls() {
+  const live = groupLive;
+  lockButton.hidden = !live?.active || !live.moderator;
+  lockButton.textContent = live?.isLocked ? "Открыть доску для всех" : "Закрыть доску для редактирования";
+}
+lockButton.addEventListener("click", () => { if (groupLive) groupLive.setLocked(!groupLive.isLocked); });
+if (workspace?.liveRequested && workspace.liveKind === "group" && workspace.api && workspace.userId && !workspace.recovery) {
+  groupLive = new GroupBoardLive(workspace.api, workspace.board, workspace.userId, {
+    capture: () => createBoardDocument(objects, inkStore.all()),
+    busy: () => Boolean(pointerStart || inkTools.active || document.activeElement?.matches("input, textarea, [contenteditable='true']")),
+    status: (text) => {
+      if (savedStatus) savedStatus.textContent = text;
+      updateEditingAvailability(); syncTaskSolutionOverlay(); renderGroupBanner(); renderGroupControls();
+    },
+    connecting: (active) => {
+      if (active && statusPill) { statusPill.dataset.state = "waiting"; statusPill.innerHTML = `<span class="loading loading-dots loading-xs" aria-hidden="true"></span>Подключение`; }
+      savedStatus?.setAttribute("aria-busy", String(active));
+      const spinner = document.querySelector<HTMLElement>("[data-live-connecting]");
+      if (spinner) spinner.hidden = !active;
+    },
+    session: (active) => {
+      if (active) { groupEnd = null; applyVoice(); }
+      else { remotes.clear(); speakingSlots.clear(); groupIdleAt = null; voiceListen = false; micStream = null; voice?.setMode("off"); }
+      setConnectionStatus(active ? "online" : "offline", active ? "Групповая сессия" : "Групповая сессия отключена"); renderGroupBanner(); },
+    signal: (from, data) => voice?.signal(from, data),
+    muteRequest: () => window.dispatchEvent(new CustomEvent("physics:mute-request")),
+    roster: (members, self) => {
+      remotes.setRoster(members, self.slot);
+      voice?.update(self, members.map((member) => ({ slot: member.slot, userId: member.userId, voice: member.voice, online: member.online })));
+      // После переподключения сервер не помнит наше состояние голоса: сообщаем его заново.
+      const mine = members.find((member) => member.slot === self.slot);
+      const wanted = micStream ? "talk" : voiceListen ? "listen" : "off";
+      if (mine && mine.voice !== wanted && groupLive?.active) groupLive.sendVoice(wanted);
+      for (const slot of [...speakingSlots]) if (!members.some((member) => member.slot === slot && member.online)) speakingSlots.delete(slot);
+      const online = members.filter((member) => member.online).length;
+      if (online) setConnectionStatus("online", `В сессии: ${online}`);
+      emitGroupParticipants(); renderGroupControls(); schedulePointerFrame();
+    },
+    ephemeral: (slot, message) => {
+      if (message.k === "pres") { if (message.speaking) speakingSlots.add(slot); else speakingSlots.delete(slot); emitGroupParticipants(); return; }
+      remotes.apply(slot, message); schedulePointerFrame();
+    },
+    state: (state) => { groupRoomState = state; renderGroupBanner(); renderGroupControls(); },
+    idleWarning: (at) => { groupIdleAt = at; renderGroupBanner(); },
+    ended: (end) => { groupEnd = { message: end.message, retry: end.retry }; renderGroupBanner(); },
+    notice: (message) => showToast(message, 3500),
+    // Правки приходят часто: выделение сохраняем (исчезнувшие объекты убираем), а не сбрасываем, как при полной замене доски.
+    render: (doc) => {
+      const selected = [...selection.ids], primary = selection.primaryId;
+      objects = normalizeObjects(readBoardPayload(doc));
+      scene = new PhysicsScene(objects); snapGuides = [];
+      const alive = selected.filter((id) => scene.get(id));
+      selection.replace(alive, primary && alive.includes(primary) ? primary : undefined);
+      inkStore.replaceAll(readBoardInk(doc) || []); inkTools.pruneSelection(); inkDirty = false;
+      render();
+    },
+  }, browserGroupDeps());
+  voice = new VoiceMesh({
+    send: (to, data) => groupLive?.sendSignal(to, data),
+    remote: (slot, stream) => window.dispatchEvent(new CustomEvent("physics:remote-audio", { detail: { slot, stream } })),
+    iceServers: () => fetchIceServers(resolveApiBase()),
+    problem: () => showToast("Не удалось наладить звук с одним из участников. Проверьте сеть или попросите его переподключиться.", 4000),
+  });
+  window.addEventListener("pagehide", () => voice?.dispose());
+  workspace.attachLive(groupLive);
+  groupButton.textContent = "Переподключиться";
+  copyLiveButton.hidden = false; leaveLiveButton.hidden = false;
+  void groupLive.connect();
+}
+// Мягкая блокировка: поле, которое сейчас набирает другой, не запрещаем, но предупреждаем, чтобы правки не затёрли друг друга.
+document.addEventListener("focusin", (event) => {
+  if (!groupLive?.active) return;
+  const input = event.target instanceof HTMLElement ? event.target : null;
+  const editor = input?.closest<HTMLElement>("[data-object-id]");
+  const field = input?.dataset.solutionField;
+  if (!editor?.dataset.objectId || !field) return;
+  const other = fieldPreview.remoteFocus(editor.dataset.objectId, field, input?.dataset.rowId ?? "");
+  if (other) showToast(`Это поле сейчас редактирует ${other.label}. Ваши правки могут заменить его ввод.`, 3500);
+});
+groupButton.addEventListener("click", async () => {
+  try {
+    if (!workspace?.canJoinLive()) throw new Error("Проверьте аккаунт и локальную копию перед подключением.");
+    if (groupLive) { groupEnd = null; await groupLive.connect(); } else await workspace.startLive("group");
+  }
+  catch (error) { showToast(error instanceof Error ? error.message : "Не удалось начать групповую сессию"); }
+});
 togetherButton.addEventListener("click", async () => {
   try {
     if (!workspace?.canJoinLive()) throw new Error("Проверьте аккаунт и локальную копию перед подключением.");
-    if (savedLive) await savedLive.connect(); else await workspace.startLive();
+    if (savedLive) await savedLive.connect(); else if (groupLive) await groupLive.connect(); else await workspace.startLive();
   }
   catch (error) { showToast(error instanceof Error ? error.message : "Не удалось начать совместную работу"); }
 });
@@ -594,7 +773,7 @@ copyLiveButton.addEventListener("click", async () => {
 });
 leaveLiveButton.addEventListener("click", () => {
   // Выход не выбрасывает правки: неподтверждённое остаётся в браузере и уйдёт при следующем подключении.
-  savedLive?.stop();
+  savedLive?.stop(); groupLive?.stop();
   const target = new URL(location.href); target.searchParams.delete("together"); location.assign(target);
 });
 function downloadWorkingCopy() {
@@ -1629,11 +1808,9 @@ function render() {
     selectionBox,
     snapGuides,
     localCursor: activeTool === "pointer" ? sharedPointer : null,
-    remoteCursor,
-    remoteCursorLabel: participantLabel(presence.participants().find((p) => p.id === "remote")),
     localCursorLabel: participantLabel(presence.participants().find((p) => p.id === "local")),
     localTrail: visiblePointerTrail(localPointerTrail),
-    remoteTrail: visiblePointerTrail(remotePointerTrail),
+    remotes: remoteFrame().remotes,
     simulatingFrameId: simulating ? simulatingFrameId : null,
     computedForces: matterEngine?.computedForces() || [],
     motionTelemetry: matterEngine?.motionTelemetry() || [],
@@ -1911,7 +2088,7 @@ function stepHistory(direction: "undo" | "redo") {
   if (!hasCapability("history")) return;
   if (!requireEditable()) return;
   if (workspace?.liveRequested) {
-    const result = savedLive?.stepHistory(direction);
+    const result = (groupLive ?? savedLive)?.stepHistory(direction);
     if (result === "empty") showToast(direction === "undo" ? "Нечего отменять" : "Нечего повторять");
     else if (result === "conflict") showToast("Не получилось: этот объект уже изменил другой участник. Нажмите ещё раз, чтобы отменить предыдущую правку.");
     else if (result === "done") updateContextPanel();
@@ -2015,33 +2192,45 @@ function boardCenter(): Point {
 function snap(value: number) { return Math.round(value / 12) * 12; }
 function vectorForce(start: Point, end: Point) { return Math.round((Math.hypot(end.x - start.x, end.y - start.y) / 32) * forceUnit * 10) / 10; }
 
-function renderPointer() {
-  renderer.renderPointers({
-    localCursor: activeTool === "pointer" ? sharedPointer : null,
-    remoteCursor,
-    remoteCursorLabel: participantLabel(presence.participants().find((p) => p.id === "remote")),
-    localCursorLabel: participantLabel(presence.participants().find((p) => p.id === "local")),
-    localTrail: visiblePointerTrail(localPointerTrail),
-    remoteTrail: visiblePointerTrail(remotePointerTrail),
-  });
+/** Кадр чужого присутствия: курсоры, следы, предпросмотр штрихов и пузыри ввода. */
+function remoteFrame() {
+  // Парный режим: имя собеседника приходит из presence-сообщений, цвет собеседника прежний (оранжевый).
+  if (!groupLive) remotes.setPeer({ name: participantLabel(presence.participants().find((p) => p.id === "remote")), color: "#ff401c" });
+  const camera = renderer.cameraTransform;
+  const width = canvas.clientWidth, height = canvas.clientHeight;
+  return remotes.frame({ isOutside: (point) => { const x = point.x * camera.scale + camera.x, y = point.y * camera.scale + camera.y; return x < 0 || y < 0 || x > width || y > height; } });
 }
 
-function appendPointerTrail(target: "local" | "remote", point: Point, strokeId: number) {
-  const trail = target === "local" ? localPointerTrail : remotePointerTrail;
+function renderPointer() {
+  const frame = remoteFrame();
+  renderer.renderPointers({
+    localCursor: activeTool === "pointer" ? sharedPointer : null,
+    localCursorLabel: participantLabel(presence.participants().find((p) => p.id === "local")),
+    localTrail: visiblePointerTrail(localPointerTrail),
+    remotes: frame.remotes,
+  });
+  inkLayer.setRemoteLives(frame.inks.map((ink) => ({ id: String(ink.slot), points: ink.points, color: ink.color })));
+  fieldPreview.setRemotes(frame.fields);
+  if (frame.animating || remotes.active) schedulePointerFrame();
+}
+
+function schedulePointerFrame() { if (!pointerTrailFrame) pointerTrailFrame = requestAnimationFrame(animatePointerTrails); }
+
+function appendPointerTrail(_target: "local", point: Point, strokeId: number) {
+  const trail = localPointerTrail;
   const previous = trail.at(-1);
   if (previous && Math.hypot(point.x - previous.x, point.y - previous.y) < 2) return;
   trail.push({ ...point, createdAt: performance.now(), strokeId });
   if (trail.length > 140) trail.splice(0, trail.length - 140);
-  if (!pointerTrailFrame) pointerTrailFrame = requestAnimationFrame(animatePointerTrails);
+  schedulePointerFrame();
 }
 
 function animatePointerTrails() {
   pointerTrailFrame = 0;
   const cutoff = performance.now() - 1200;
   localPointerTrail = localPointerTrail.filter((point) => point.createdAt > cutoff);
-  remotePointerTrail = remotePointerTrail.filter((point) => point.createdAt > cutoff);
   renderPointer();
-  if (localPointerTrail.length || remotePointerTrail.length) pointerTrailFrame = requestAnimationFrame(animatePointerTrails);
+  if (localPointerTrail.length) schedulePointerFrame();
 }
 
 function visiblePointerTrail(trail: TimedPointerPoint[]) {
@@ -3016,6 +3205,7 @@ function sendBoardState() {
 
 function sendCursor(point: Point, drawing = false, strokeStart = false) {
   lastLocalCursor = point;
+  if (groupLive) { groupLive.sendEphemeral({ k: "cur", x: point.x, y: point.y, d: drawing ? 1 : 0, s: strokeStart ? 1 : 0 }, strokeStart); return; }
   if (savedLive) { savedLive.sendCursor(point, drawing, strokeStart); return; }
   collaboration.sendCursor(point, drawing, strokeStart);
 }

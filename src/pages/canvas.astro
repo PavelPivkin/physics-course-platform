@@ -243,14 +243,20 @@ const homeUrl = import.meta.env.BASE_URL.replace(/\/?$/, "/");
         <nav aria-label="Материалы и сохранение доски">
           <a data-board-access hidden>Доступ</a>
           <button type="button" data-board-together hidden>Работать вдвоём</button>
+          <button type="button" data-board-group hidden>Групповая сессия</button>
+          <button type="button" data-board-group-lock hidden>Закрыть доску для редактирования</button>
           <button type="button" data-board-live-link hidden>Ссылка участнику</button>
           <button type="button" data-board-leave-live hidden>Выйти из совместной сессии</button>
           <button type="button" data-retry-board-save>Сохранить</button>
           <button type="button" data-download-board-copy>Скачать копию</button>
           <button type="button" data-latest-board>Открыть актуальную версию</button>
         </nav>
-        <p>Для работы вдвоём владелец сначала выдаёт доступ в разделе «Доступ». Ссылка сама по себе прав не добавляет. В совместной сессии симуляция пока недоступна, а отмена и повтор действуют только на ваши собственные правки.</p>
+        <p>Для работы вдвоём или в группе (до 8 человек) владелец сначала выдаёт доступ в разделе «Доступ». Ссылка сама по себе прав не добавляет. В совместной сессии симуляция пока недоступна, а отмена и повтор действуют только на ваши собственные правки.</p>
       </details>
+      <div class="alert board-group-banner" role="status" aria-live="polite" data-group-banner hidden>
+        <span data-group-banner-text></span>
+        <button type="button" class="btn btn-sm" data-group-banner-action hidden></button>
+      </div>
       <div class="board-coordinate" aria-hidden="true">x</div>
       <div
         class="physics-canvas"

@@ -1,0 +1,51 @@
+#!/usr/bin/env bash
+# Квоты coturn под голосовую сетку группы (до 8 человек, до 7 ретранслируемых потоков на участника).
+# Запускать на VPS от root: `sudo bash coturn-tune`. Скрипт идемпотентен, делает резервную копию и ничего не перезапускает без проверки конфига.
+# Значения можно переопределить переменными окружения: USER_QUOTA, TOTAL_QUOTA, MIN_PORT, MAX_PORT, MAX_BPS, BPS_CAPACITY.
+set -euo pipefail
+
+CONF=${CONF:-/etc/turnserver.conf}
+USER_QUOTA=${USER_QUOTA:-10}
+TOTAL_QUOTA=${TOTAL_QUOTA:-150}
+MIN_PORT=${MIN_PORT:-49152}
+MAX_PORT=${MAX_PORT:-49651}
+MAX_BPS=${MAX_BPS:-512000}
+BPS_CAPACITY=${BPS_CAPACITY:-6000000}
+
+[ "$(id -u)" -eq 0 ] || { echo "Нужны права root" >&2; exit 1; }
+[ -f "$CONF" ] || { echo "Нет $CONF" >&2; exit 1; }
+
+backup="$CONF.bak-$(date +%Y%m%d%H%M%S)"
+cp -p "$CONF" "$backup"
+echo "Резервная копия: $backup"
+
+# Ставит `ключ=значение`: заменяет существующую строку или дописывает новую.
+set_option() {
+  local key=$1 value=$2
+  if grep -Eq "^[[:space:]]*${key}=" "$CONF"; then
+    sed -i -E "s|^[[:space:]]*${key}=.*|${key}=${value}|" "$CONF"
+  else
+    printf '%s=%s\n' "$key" "$value" >> "$CONF"
+  fi
+}
+
+set_option user-quota "$USER_QUOTA"
+set_option total-quota "$TOTAL_QUOTA"
+set_option min-port "$MIN_PORT"
+set_option max-port "$MAX_PORT"
+set_option max-bps "$MAX_BPS"
+set_option bps-capacity "$BPS_CAPACITY"
+
+echo "--- изменения ---"
+diff -u "$backup" "$CONF" || true
+
+if command -v ufw >/dev/null 2>&1; then
+  ufw allow "${MIN_PORT}:${MAX_PORT}/udp" >/dev/null
+  echo "ufw: открыт relay-диапазон ${MIN_PORT}:${MAX_PORT}/udp"
+  # Старое правило 49152:49252 теперь входит в новый диапазон: убираем дубль, если оно было.
+  ufw delete allow 49152:49252/udp >/dev/null 2>&1 || true
+fi
+
+systemctl restart coturn
+sleep 1
+systemctl is-active --quiet coturn && echo "coturn перезапущен" || { echo "coturn не поднялся, восстанавливаем конфиг" >&2; cp -p "$backup" "$CONF"; systemctl restart coturn; exit 1; }

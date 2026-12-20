@@ -63,7 +63,7 @@ export class InkCanvasLayer {
   private hidden: ReadonlySet<string> = new Set();
   private drag = { dx: 0, dy: 0 };
   private live: number[] | null = null;
-  private remoteLive: InkStroke | null = null;
+  private remoteLives: InkStroke[] = [];
   private onLive: ((points: number[] | null, color?: string) => void) | null = null;
   private liveColor: string | undefined;
   private inkColor = "#ffffff";
@@ -121,7 +121,21 @@ export class InkCanvasLayer {
   setDrag(dx: number, dy: number) { this.drag = { dx, dy }; this.invalidate(); }
   setLiveColor(color: string | undefined) { this.liveColor = color; }
   setLiveCallback(callback: (points: number[] | null, color?: string) => void) { this.onLive = callback; }
-  setRemoteLive(points: number[] | null, color?: string) { this.remoteLive = points ? { id: "remote-live", pts: points, color } : null; this.invalidate(); }
+  /** Штрихи, которые другие участники рисуют прямо сейчас (предпросмотр, не попадает в сохранение). */
+  setRemoteLives(lives: ReadonlyArray<{ id: string; points: number[]; color?: string }>) {
+    if (!lives.length && !this.remoteLives.length) return;
+    const previous = new Map(this.remoteLives.map((stroke) => [stroke.id, stroke]));
+    let changed = lives.length !== this.remoteLives.length;
+    this.remoteLives = lives.map((live) => {
+      const id = `remote-live-${live.id}`, old = previous.get(id);
+      // Точки копятся в одном массиве: путь пересобираем только при росте штриха или смене цвета.
+      if (old && old.pts.length === live.points.length && old.color === live.color) return old;
+      changed = true;
+      return { id, pts: live.points.slice(), color: live.color };
+    });
+    if (changed) this.invalidate();
+  }
+  setRemoteLive(points: number[] | null, color?: string) { this.setRemoteLives(points ? [{ id: "0", points, color }] : []); }
   setLive(points: number[] | null) { this.live = points; this.onLive?.(points, this.liveColor); this.invalidate(); }
   setLasso(points: InkPoint2[] | null) { this.lasso = points; this.invalidate(); }
 
@@ -258,7 +272,7 @@ export class InkCanvasLayer {
       context.strokeRect(box.left + this.drag.dx - pad, box.top + this.drag.dy - pad, box.right - box.left + pad * 2, box.bottom - box.top + pad * 2);
       context.restore();
     }
-    if (this.remoteLive) this.drawStroke(context, this.remoteLive);
+    for (const stroke of this.remoteLives) this.drawStroke(context, stroke);
     if (this.live && this.live.length >= 3) {
       this.drawStroke(context, { id: "live", pts: this.live }, this.liveColor ?? ink);
     }

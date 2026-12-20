@@ -1,6 +1,16 @@
 import { parseCreatorIds } from "../../src/lib/account/roles.ts";
 import "./tz.mjs";
 import { loadIceConfig } from "./ice.mjs";
+import { GROUP_LIMITS } from "../../src/lib/boards/group-protocol.ts";
+
+/** Числовые переопределения лимитов групповой доски: `BOARD_GROUP_LIMITS='{"orphanMs":600000}'`. Неизвестные ключи игнорируются. */
+function parseGroupLimits(value) {
+  if (!value) return {};
+  try {
+    const parsed = JSON.parse(value);
+    return Object.fromEntries(Object.entries(parsed).filter(([key, item]) => key in GROUP_LIMITS && Number.isFinite(item) && item >= 0));
+  } catch { return {}; }
+}
 
 /** Все настройки берутся из переменных окружения. Токены ботов и пароли в репозитории не хранятся. */
 export function loadConfig(env = process.env) {
@@ -16,6 +26,14 @@ export function loadConfig(env = process.env) {
     ice: loadIceConfig(env),
     // Источники, которым разрешён CORS (через запятую): https://<user>.github.io и т.п.
     allowedOrigins: (env.ALLOWED_ORIGINS || "").split(",").map((item) => item.trim()).filter(Boolean),
+    // Групповые доски (до 8 человек). Флаг — аварийный выключатель; лимиты подобраны под VPS 1 vCPU / ~1 ГБ.
+    groupLive: {
+      enabled: env.BOARD_GROUP_LIVE !== "false",
+      maxRooms: Math.max(1, Number(env.BOARD_GROUP_MAX_ROOMS || 6)),
+      maxConnections: Math.max(2, Number(env.BOARD_GROUP_MAX_CONNECTIONS || 40)),
+      maxMembers: Math.min(16, Math.max(2, Number(env.BOARD_GROUP_MAX_MEMBERS || GROUP_LIMITS.maxMembers))),
+      limits: parseGroupLimits(env.BOARD_GROUP_LIMITS),
+    },
     siteUrl: (env.PUBLIC_SITE_URL || "").replace(/\/$/, ""),
     loginTtlSeconds: Number(env.LOGIN_TTL_SECONDS || 300),
     sessionTtlDays: Number(env.SESSION_TTL_DAYS || 90),

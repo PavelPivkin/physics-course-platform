@@ -1,5 +1,6 @@
 import { ApiError } from "./service.mjs";
 import { withTransaction } from "./db.mjs";
+import { emitBoardAccess } from "./live-events.mjs";
 import { randomToken, secretsMatch } from "./tokens.mjs";
 import { groupId as groupIdOf, requireGroupTeacher } from "./groups.mjs";
 import { displayedBoardTaskId, parseBoardTaskOpenMode, storedBoardTaskId } from "../../src/data/boardTasks.ts";
@@ -47,12 +48,12 @@ function rejectHomeworkSharing(board) {
 // право выводится из group_members, поэтому исключение из группы сразу закрывает доступ.
 // Архивная группа закрыта для учеников, преподаватели доски сохраняют.
 // Доска пункта ДЗ открыта только владельцу: ссылка, личный доступ и группа на неё не действуют.
-const effectiveRole = (user) => `CASE
+export const effectiveRole = (user) => `CASE
   WHEN b.assignment_item_id IS NOT NULL THEN CASE WHEN b.owner_id = ${user} THEN 'owner' END
   WHEN b.owner_id = ${user} THEN 'owner'
   WHEN a.role = 'editor' OR (gm.user_id IS NOT NULL AND (gm.role='teacher' OR gr.archived_at IS NULL)) OR (l.token = b.link_token AND b.link_role = 'editor') THEN 'editor'
   WHEN a.role = 'viewer' OR (l.token = b.link_token AND b.link_role = 'viewer') THEN 'viewer' END`;
-const accessJoins = (user) => `LEFT JOIN board_access a ON a.board_id=b.id AND a.user_id=${user}
+export const accessJoins = (user) => `LEFT JOIN board_access a ON a.board_id=b.id AND a.user_id=${user}
   LEFT JOIN board_link_access l ON l.board_id=b.id AND l.user_id=${user}
   LEFT JOIN group_members gm ON gm.group_id=b.group_id AND gm.user_id=${user} AND gm.left_at IS NULL
   LEFT JOIN groups gr ON gr.id=b.group_id`;
@@ -184,7 +185,7 @@ export async function getBoardLink(pool, userId, id) {
 export async function setBoardLink(pool, userId, id, input) {
   if (!["viewer", "editor", null].includes(input.role)) throw new ApiError(400, "Неизвестное право доступа");
   if (input.regenerate !== undefined && typeof input.regenerate !== "boolean") throw new ApiError(400, "Некорректная настройка ссылки");
-  return withTransaction(pool, async (client) => {
+  const result = await withTransaction(pool, async (client) => {
     const board = await requireBoard(client, userId, id, "owner", true);
     rejectHomeworkSharing(board);
     const token = input.role === null ? null : input.regenerate || !board.link_token ? randomToken(32) : board.link_token;
@@ -192,6 +193,8 @@ export async function setBoardLink(pool, userId, id, input) {
     if (token !== board.link_token) await client.query("DELETE FROM board_link_access WHERE board_id=$1", [id]);
     return { role: input.role, token };
   });
+  emitBoardAccess(id);
+  return result;
 }
 
 export async function joinBoardLink(pool, userId, id, input) {
@@ -211,7 +214,7 @@ export async function joinBoardLink(pool, userId, id, input) {
 /** Владелец-преподаватель привязывает доску к своей группе или возвращает её в личное пространство. */
 export async function setBoardGroup(pool, userId, id, input) {
   if (input.groupId === undefined) throw new ApiError(400, "Укажите группу или null");
-  return withTransaction(pool, async (client) => {
+  const result = await withTransaction(pool, async (client) => {
     const board = await requireBoard(client, userId, id, "owner", true);
     rejectHomeworkSharing(board);
     let target = null;
@@ -228,14 +231,18 @@ export async function setBoardGroup(pool, userId, id, input) {
     }
     return { ok: true, groupId: target };
   });
+  emitBoardAccess(id);
+  return result;
 }
 
 export async function deleteBoard(pool, userId, id) {
-  return withTransaction(pool, async (client) => {
+  const result = await withTransaction(pool, async (client) => {
     await requireBoard(client, userId, id, "owner", true);
     await client.query("UPDATE boards SET deleted_at=now(),live_epoch=NULL,live_until=NULL WHERE id=$1", [id]);
     return { ok: true };
   });
+  emitBoardAccess(id);
+  return result;
 }
 
 /** Только уже знакомые пользователи, без открытого каталога всех учеников платформы. */
@@ -275,7 +282,7 @@ export async function listBoardMembers(pool, userId, id) {
 
 export async function setBoardAccess(pool, userId, id, input) {
   if (!["viewer", "editor", null].includes(input.role)) throw new ApiError(400, "Неизвестное право доступа");
-  return withTransaction(pool, async (client) => {
+  const result = await withTransaction(pool, async (client) => {
     const board = await requireBoard(client, userId, id, "owner", true);
     rejectHomeworkSharing(board);
     const code = String(input.friendCode || "").trim().toUpperCase();
@@ -295,4 +302,6 @@ export async function setBoardAccess(pool, userId, id, input) {
       [id, target, input.role]);
     return { ok: true };
   });
+  emitBoardAccess(id);
+  return result;
 }

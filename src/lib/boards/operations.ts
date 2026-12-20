@@ -76,3 +76,85 @@ export function applyBoardPatch(document: BoardDocument, patch: unknown): BoardD
   next.savedAt = new Date().toISOString();
   return next;
 }
+
+/* ---------- Групповой режим: последняя запись по полю побеждает ---------- */
+
+type Item = Record<string, unknown>;
+export type DocIndex = { objects: Map<string, Item>; ink: Map<string, Item> };
+
+/** Индексы по `id` для документа, который изменяется на месте (сервер групповой комнаты, реплика клиента). */
+export function indexBoard(document: BoardDocument): DocIndex {
+  const build = (items: unknown[] | undefined) => new Map((items || []).map((item) => [(item as Item).id as string, item as Item]));
+  return { objects: build(document.objects), ink: build(document.ink) };
+}
+
+/** Проверка формы операции до применения: после неё `applyBoardPatchInPlace` не бросает исключений. */
+export function checkPatchShape(patch: unknown): asserts patch is BoardPatch {
+  if (!Array.isArray(patch) || patch.length > 20000) throw new Error("Некорректная операция");
+  for (const change of patch as BoardPatch) {
+    if (!change || !["objects", "ink"].includes(change.collection) || typeof change.id !== "string" || !change.id || change.id.length > 128) throw new Error("Некорректный объект операции");
+    if (change.kind === "add") {
+      if (!plain(change.value) || change.value.id !== change.id) throw new Error("Некорректное добавление");
+    } else if (change.kind === "update") {
+      if (!Array.isArray(change.fields) || change.fields.length > 10000) throw new Error("Некорректные поля операции");
+      for (const field of change.fields) {
+        if (!field || !Array.isArray(field.path) || !field.path.length || field.path.length > 20 || field.path.some((key) => typeof key !== "string" || forbidden.has(key)) || field.path[0] === "id") throw new Error("Недопустимый путь поля");
+      }
+    } else if (change.kind !== "remove") throw new Error("Неизвестная операция");
+  }
+}
+
+/**
+ * Применяет операцию к документу **на месте** по правилу «последняя запись побеждает».
+ * Значения `before` не проверяются; правка удалённого объекта и конфликтное добавление пропускаются;
+ * удаление побеждает. Возвращает *эффективную* операцию — то, что реально изменилось, с актуальными `before`.
+ * Её рассылают всем участникам, а ожидающие правки клиента перебазируются поверх неё без исключений.
+ * Форму операции нужно проверить заранее через `checkPatchShape`.
+ */
+export function applyBoardPatchInPlace(document: BoardDocument, patch: BoardPatch, index: DocIndex = indexBoard(document)): BoardPatch {
+  const effective: BoardPatch = [];
+  for (const change of patch) {
+    const items = (document[change.collection] ||= []) as unknown as Item[];
+    const known = index[change.collection];
+    const current = known.get(change.id);
+    if (change.kind === "add") {
+      if (current) continue; // тот же id: либо повтор операции, либо коллизия — оставляем имеющееся
+      const value = structuredClone(change.value) as Item;
+      items.push(value); known.set(change.id, value);
+      effective.push({ collection: change.collection, id: change.id, kind: "add", value });
+    } else if (change.kind === "remove") {
+      if (!current) continue;
+      items.splice(items.indexOf(current), 1); known.delete(change.id);
+      effective.push({ collection: change.collection, id: change.id, kind: "remove", value: current });
+    } else {
+      if (!current) continue;
+      const applied: FieldChange[] = [];
+      for (const field of change.fields!) {
+        let target: Item = current, reachable = true;
+        for (const key of field.path.slice(0, -1)) {
+          const next = Object.hasOwn(target, key) ? target[key] : undefined;
+          if (!plain(next)) { reachable = false; break; }
+          target = next;
+        }
+        if (!reachable) continue;
+        const key = field.path.at(-1)!;
+        const before = Object.hasOwn(target, key) ? target[key] : undefined;
+        if (equalValue(before, field.after)) continue;
+        if (field.after === undefined) delete target[key];
+        else target[key] = structuredClone(field.after);
+        applied.push({ path: field.path, before, after: field.after });
+      }
+      if (applied.length) effective.push({ collection: change.collection, id: change.id, kind: "update", fields: applied });
+    }
+  }
+  return effective;
+}
+
+/** Копия документа + групповое применение. Клиентская реплика использует её для перебазирования. */
+export function applyBoardPatchLww(document: BoardDocument, patch: unknown): { document: BoardDocument; effective: BoardPatch } {
+  checkPatchShape(patch);
+  const next = structuredClone(document);
+  const effective = applyBoardPatchInPlace(next, patch);
+  next.savedAt = new Date().toISOString();
+  return { document: next, effective };
+}

@@ -10,7 +10,8 @@ export interface PresenceProfile {
 }
 
 export interface PresenceParticipant extends PresenceProfile {
-  id: "local" | "remote";
+  /** `local`, `remote` в паре; в группе `slot-N` у остальных. */
+  id: string;
   speaking: boolean;
 }
 

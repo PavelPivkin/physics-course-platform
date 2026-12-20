@@ -15,17 +15,18 @@ export type BoardRenderState = {
   selectionBox: { start: Point; end: Point } | null;
   snapGuides: SnapGuide[];
   localCursor: Point | null;
-  remoteCursor: Point | null;
-  remoteCursorLabel?: string;
   localCursorLabel?: string;
   localTrail: Array<Point & { opacity: number; breakBefore: boolean }>;
-  remoteTrail: Array<Point & { opacity: number; breakBefore: boolean }>;
+  /** Чужие курсоры и следы: один в парном режиме, до семи в группе. */
+  remotes: RemotePointerView[];
   simulatingFrameId: string | null;
   computedForces: ComputedForceVector[];
   motionTelemetry: BodyTelemetry[];
   showFrameSimulationControls: boolean;
   editingTextId?: string | null;
 };
+
+export type RemotePointerView = { label: string; color: string; cursor: Point | null; trail: Array<Point & { opacity: number; breakBefore: boolean }> };
 
 export type BoardHit = {
   objectId: string | null;
@@ -132,13 +133,13 @@ export class KonvaBoardRenderer {
   }
 
   /** Курсоры не пересобирают сцену и DOM полей при каждом движении. */
-  renderPointers(state: Pick<BoardRenderState, "localCursor" | "remoteCursor" | "localCursorLabel" | "remoteCursorLabel" | "localTrail" | "remoteTrail">) {
+  renderPointers(state: Pick<BoardRenderState, "localCursor" | "localCursorLabel" | "localTrail" | "remotes">) {
     if (this.lastState) Object.assign(this.lastState, state);
     this.pointers.destroyChildren();
     this.drawTrail(state.localTrail, PALETTE.blue);
-    this.drawTrail(state.remoteTrail, PALETTE.orange);
+    for (const remote of state.remotes) this.drawTrail(remote.trail, remote.color);
     if (state.localCursor) this.pointers.add(this.cursorNode(state.localCursor, state.localCursorLabel || "Вы", PALETTE.blue));
-    if (state.remoteCursor) this.pointers.add(this.cursorNode(state.remoteCursor, state.remoteCursorLabel || "Участник", PALETTE.orange));
+    for (const remote of state.remotes) if (remote.cursor) this.pointers.add(this.cursorNode(remote.cursor, remote.label || "Участник", remote.color));
     this.applyCamera();
     this.overlayLayer.batchDraw();
   }

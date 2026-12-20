@@ -20,6 +20,7 @@ import {
   settleDuel,
 } from "./logic.mjs";
 import { hashToken, randomFriendCode, randomToken } from "./tokens.mjs";
+import { emitUserAccess } from "./live-events.mjs";
 
 /** Слой работы с базой данных. Каждая публичная функция сама открывает нужные транзакции. */
 
@@ -353,7 +354,8 @@ export async function findAuthUser(pool, token) {
 }
 
 export async function revokeSession(pool, token) {
-  await pool.query("DELETE FROM sessions WHERE token_hash = $1", [hashToken(token)]);
+  const result = await pool.query("DELETE FROM sessions WHERE token_hash = $1 RETURNING user_id", [hashToken(token)]);
+  if (result.rowCount) emitUserAccess(result.rows[0].user_id);
 }
 
 /* ---------- Состояние и события ---------- */

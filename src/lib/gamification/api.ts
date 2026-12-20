@@ -163,7 +163,7 @@ export function createApiClient({ base, fetchImpl, storage = null, timeoutMs = 1
     deleteBoard: (id: string) => request<{ ok: boolean }>("DELETE", `/api/boards/${encodeURIComponent(id)}`),
     createBoard: (input: { taskId?: string; title?: string; groupId?: string; mode?: "seminar" | "guided" | "template"; assignmentId?: string; itemId?: string }) => request<SavedBoard>("POST", "/api/boards", input),
     board: (id: string) => request<SavedBoard>("GET", `/api/boards/${encodeURIComponent(id)}`),
-    boardLiveTicket: (id: string) => request<{ ticket: string; iceServers: RTCIceServer[] }>("POST", `/api/boards/${encodeURIComponent(id)}/live-ticket`),
+    boardLiveTicket: (id: string, mode: "pair" | "group" = "pair") => request<{ ticket: string; iceServers: RTCIceServer[] }>("POST", `/api/boards/${encodeURIComponent(id)}/live-ticket`, mode === "group" ? { mode } : undefined),
     saveBoard: (id: string, revision: number, document: BoardDocument) => request<SavedBoard>("PUT", `/api/boards/${encodeURIComponent(id)}`, { revision, document }),
     setBoardGroup: (id: string, groupId: string | null) => request<{ ok: boolean; groupId: string | null }>("PUT", `/api/boards/${encodeURIComponent(id)}/group`, { groupId }),
     boardMembers: (id: string) => request<{ members: BoardMember[] }>("GET", `/api/boards/${encodeURIComponent(id)}/access`),

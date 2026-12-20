@@ -1,5 +1,6 @@
 import { isTeachingRole } from "../../src/lib/account/roles.ts";
 import { withTransaction } from "./db.mjs";
+import { emitGroupAccess } from "./live-events.mjs";
 import { ApiError } from "./service.mjs";
 import { randomToken } from "./tokens.mjs";
 
@@ -139,6 +140,7 @@ export async function updateGroup(pool, userId, id, input) {
            invite_enabled = CASE WHEN $2 THEN false ELSE invite_enabled END WHERE id = $1`, [id, input.archived]);
     }
   });
+  if (input.archived !== undefined) emitGroupAccess(id);
   return getGroup(pool, userId, id);
 }
 
@@ -190,21 +192,25 @@ export async function setMemberLabel(pool, userId, id, targetId, input) {
 }
 
 export async function removeMember(pool, userId, id, targetId) {
-  return withTransaction(pool, async (client) => {
+  const result = await withTransaction(pool, async (client) => {
     await requireGroupTeacher(client, userId, id, { allowArchived: true });
     await requireStudent(client, id, targetId);
     await client.query("UPDATE group_members SET left_at = now() WHERE group_id = $1 AND user_id = $2", [id, targetId]);
     return { ok: true };
   });
+  emitGroupAccess(id, targetId);
+  return result;
 }
 
 export async function leaveGroup(pool, userId, id) {
-  return withTransaction(pool, async (client) => {
+  const result = await withTransaction(pool, async (client) => {
     const group = await membership(client, userId, id);
     if (group.member_role !== "student") throw new ApiError(400, "Преподаватель не может выйти из группы: заархивируйте её");
     await client.query("UPDATE group_members SET left_at = now() WHERE group_id = $1 AND user_id = $2", [id, userId]);
     return { ok: true };
   });
+  emitGroupAccess(id, userId);
+  return result;
 }
 
 /* ----- Приглашение ----- */

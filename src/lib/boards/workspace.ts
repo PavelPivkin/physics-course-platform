@@ -7,7 +7,16 @@ import { readBoardPayload, type BoardDocument } from "../../scripts/physics/scen
 import { createTaskDocument, shouldRefreshTaskDocument } from "../../scripts/physics/task-scenes.ts";
 import type { SavedBoard } from "../../types/boards.ts";
 import type { BankItem } from "../bank/types.ts";
-import type { SavedBoardLive } from "./live.ts";
+/** Что нужно рабочему пространству от совместной сессии; её выполняют и парный, и групповой режимы. */
+export interface LiveController {
+  editable(): boolean;
+  flush(): void;
+  queue(document: BoardDocument): void;
+  stop(): void;
+  useLatest(): void;
+  readonly recovery: BoardDocument | null;
+}
+export type LiveKind = "pair" | "group";
 import { pruneBackups } from "./live-undo.ts";
 
 async function loadBankTaskScene(taskId: string, api: ReturnType<typeof getAccount>["client"]) {
@@ -45,8 +54,10 @@ export async function openBoardWorkspace(params: URLSearchParams, status: (text:
   if (account.getState().status === "offline") throw new Error("Не удалось проверить аккаунт. Подключитесь к серверу и обновите страницу.");
   const legacy = params.get("legacy") === "1";
   const cloud = id ? !id.startsWith("local-") : !legacy && Boolean(userId);
-  const liveRequested = cloud && params.get("together") === "1";
-  let live: SavedBoardLive | null = null;
+  const together = params.get("together");
+  const liveKind: LiveKind = together === "group" ? "group" : "pair";
+  const liveRequested = cloud && (together === "1" || together === "group");
+  let live: LiveController | null = null;
   if (cloud && (!userId || !api)) throw new Error("Для этой доски нужно войти в аккаунт через меню профиля, затем обновить страницу.");
   if (homeworkOpen && !cloud) throw new Error("Для домашней работы нужно войти в аккаунт через меню профиля, затем обновить страницу.");
   const access = new URLSearchParams(location.hash.slice(1)).get("access");
@@ -140,20 +151,20 @@ export async function openBoardWorkspace(params: URLSearchParams, status: (text:
     if (pending || saving) { event.preventDefault(); }
   });
   return {
-    get board() { return board; }, cloud, editable, api, userId, liveRequested,
+    get board() { return board; }, cloud, editable, api, userId, liveRequested, liveKind,
     homework: board.assignmentId && board.assignmentItemId
       ? { assignmentId: board.assignmentId, itemId: board.assignmentItemId }
       : null,
     canJoinLive: () => identity() && !blocked,
-    attachLive(controller: SavedBoardLive) { live = controller; },
+    attachLive(controller: LiveController) { live = controller; },
     get recovery() { return recovery || live?.recovery || pending; },
-    async startLive() {
+    async startLive(kind: LiveKind = "pair") {
       if (!cloud) return;
       window.clearTimeout(timer);
       await flush();
       if (board.assignmentItemId) throw new Error("Совместная работа на доске домашней работы недоступна");
       if (pending || saving || blocked) throw new Error("Сначала завершите сохранение доски или скачайте копию и откройте актуальную версию.");
-      const target = new URL(location.href); target.searchParams.set("together", "1"); location.assign(target);
+      const target = new URL(location.href); target.searchParams.set("together", kind === "group" ? "group" : "1"); location.assign(target);
     },
     useLatest() {
       if (saving) throw new Error("Дождитесь завершения сохранения и повторите обновление");
