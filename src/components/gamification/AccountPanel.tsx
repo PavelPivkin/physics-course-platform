@@ -79,7 +79,7 @@ function LoginDialog() {
         {login.state === "waiting" && (
           <div className="grid gap-4">
             <p>
-              Откройте бота и нажмите «Запустить». Сайт сам заметит вход.
+              Откройте бота и нажмите «Запустить». Потом вернитесь на эту страницу — вход завершится сам.
             </p>
             <p className="text-sm text-base-content/70">Ссылка одноразовая, осталось {formatLeft(left)}.</p>
             <div className="grid gap-3">
@@ -238,7 +238,11 @@ export function AuthGate({ children, title, guestText }: { children: ReactNode; 
     <section className="social-gate" aria-label={title}>
       <h2>{title}</h2>
       {state.status === "disabled" && (
-        <p>Социальные функции работают через сервер, а он ещё не подключён к сайту. Для локальной проверки запустите <code>npm run api</code> и откройте сайт на <code>localhost</code>.</p>
+        <p>
+          {typeof location !== "undefined" && (location.hostname === "localhost" || location.hostname === "127.0.0.1")
+            ? <>Социальные функции работают через сервер, а он ещё не подключён к сайту. Для локальной проверки запустите <code>npm run api</code> и откройте сайт на <code>localhost</code>.</>
+            : "Вход сейчас недоступен. Обновите страницу или попробуйте позже."}
+        </p>
       )}
       {state.status === "connecting" && <p role="status">Подключаемся к серверу…</p>}
       {state.status === "offline" && (

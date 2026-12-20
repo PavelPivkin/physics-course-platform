@@ -43,6 +43,7 @@ export interface AccountState {
 }
 
 const POLL_MS = 2000;
+export const LOGIN_PENDING_KEY = "physics-login-pending:v1";
 
 export interface AccountDeps {
   api: ApiClient | null;
@@ -61,6 +62,8 @@ export class Account {
   private linkTimer: ReturnType<typeof setInterval> | null = null;
   private initPromise: Promise<void> | null = null;
   private loginRequest = 0;
+  private loginPollBusy = false;
+  private linkPollBusy = false;
 
   constructor(deps: AccountDeps) {
     this.deps = deps;
@@ -73,12 +76,23 @@ export class Account {
           onError: (message) => this.patch({ error: message }),
         })
       : null;
-    this.state = { status: deps.api ? (deps.api.hasSession() ? "connecting" : "guest") : "disabled", me: null, login: null, link: null, dev: false, error: "" };
+    const pending = this.readPendingLogin();
+    this.state = {
+      status: !deps.api ? "disabled" : deps.api.hasSession() || pending ? "connecting" : "guest",
+      me: null,
+      login: pending ? { token: pending.token, links: { max: null, telegram: null }, expiresAt: pending.expiresAt, state: "waiting", message: "" } : null,
+      link: null,
+      dev: false,
+      error: "",
+    };
+    this.watchReturnFromMessenger();
     this.api?.onUnauthorized(() => {
       this.sync?.detach();
       this.sync?.clear();
+      this.stopPolling();
       this.stopLinkPolling();
-      this.patch({ status: "guest", me: null, link: null, error: "Сессия закончилась, войдите снова." });
+      this.clearPendingLogin();
+      this.patch({ status: "guest", me: null, login: null, link: null, error: "Сессия закончилась, войдите снова." });
     });
   }
 
@@ -103,23 +117,43 @@ export class Account {
   /** Повторить подключение после ошибки сети. */
   retry(): Promise<void> {
     this.initPromise = null;
-    this.patch({ status: this.api?.hasSession() ? "connecting" : "guest", error: "" });
+    this.patch({ status: this.api?.hasSession() || this.readPendingLogin() ? "connecting" : "guest", error: "" });
     return this.init();
   }
 
   private async restore() {
     if (!this.api || !this.sync) return;
-    if (!this.api.hasSession()) return;
-    this.patch({ status: "connecting", error: "" });
-    // Подключаемся сразу: ответы, данные до ответа сервера, попадут в очередь и не потеряются.
-    this.sync.attach();
-    try {
-      const me = await this.api.me();
-      await this.sync.pull();
-      await this.finishOnline(me);
-    } catch (error) {
-      this.handleConnectError(error);
+    if (this.api.hasSession()) {
+      this.patch({ status: "connecting", error: "" });
+      // Подключаемся сразу: ответы, данные до ответа сервера, попадут в очередь и не потеряются.
+      this.sync.attach();
+      try {
+        const me = await this.api.me();
+        await this.sync.pull();
+        await this.finishOnline(me);
+      } catch (error) {
+        this.handleConnectError(error);
+      }
+      return;
     }
+    await this.resumePendingLogin();
+  }
+
+  /** Если бот уже подтвердил вход, а вкладка перезагрузилась или открылся профиль, забираем сессию сами. */
+  private async resumePendingLogin() {
+    const pending = this.readPendingLogin();
+    if (!pending || !this.api) {
+      if (this.state.status === "connecting") this.patch({ status: "guest", login: null });
+      return;
+    }
+    this.patch({
+      status: "connecting",
+      error: "",
+      login: { token: pending.token, links: { max: null, telegram: null }, expiresAt: pending.expiresAt, state: "waiting", message: "" },
+    });
+    this.stopPolling();
+    this.pollTimer = setInterval(() => void this.pollOnce(), this.deps.pollMs ?? POLL_MS);
+    await this.pollOnce();
   }
 
   private async finishOnline(me: Me) {
@@ -145,8 +179,10 @@ export class Account {
     try {
       const session = await this.api.startLogin();
       if (requestId !== this.loginRequest) return;
+      this.writePendingLogin({ token: session.token, expiresAt: session.expiresAt });
       this.patch({ login: { token: session.token, links: session.links, expiresAt: session.expiresAt, state: "waiting", message: "" } });
       this.pollTimer = setInterval(() => void this.pollOnce(), this.deps.pollMs ?? POLL_MS);
+      void this.pollOnce();
     } catch (error) {
       if (requestId !== this.loginRequest) return;
       this.patch({
@@ -164,20 +200,27 @@ export class Account {
   cancelLogin() {
     this.loginRequest += 1;
     this.stopPolling();
-    this.patch({ login: null });
+    this.clearPendingLogin();
+    this.patch({ login: null, status: this.api?.hasSession() ? this.state.status : "guest" });
   }
 
   private async pollOnce() {
     const login = this.state.login;
-    if (!login || login.state !== "waiting" || !login.token || !this.api || !this.sync) return;
+    if (!login || login.state !== "waiting" || !login.token || !this.api || !this.sync || this.loginPollBusy) return;
+    this.loginPollBusy = true;
     try {
       const result = await this.api.pollLogin(login.token);
       if (result.status === "pending") return;
       this.stopPolling();
       if (result.status === "expired") {
-        this.patch({ login: { ...login, state: "failed", message: "Ссылка устарела. Нажмите «Войти» ещё раз." } });
+        this.clearPendingLogin();
+        this.patch({
+          status: this.api.hasSession() ? this.state.status : "guest",
+          login: { ...login, state: "failed", message: "Ссылка устарела. Нажмите «Войти» ещё раз." },
+        });
         return;
       }
+      this.clearPendingLogin();
       this.api.setSession({ token: result.sessionToken, expiresAt: result.expiresAt });
       this.patch({ status: "connecting", login: null });
       const me = await this.api.me();
@@ -185,9 +228,13 @@ export class Account {
       await this.sync.importGuest();
       await this.finishOnline(me);
     } catch (error) {
+      // На телефоне вкладка часто замирает, пока открыт Telegram: обрыв одного опроса не должен срывать вход.
+      if (isTransientNetworkError(error) && this.state.login?.state === "waiting") return;
       this.stopPolling();
       if (this.api.hasSession()) this.handleConnectError(error);
-      else this.patch({ login: { ...login, state: "failed", message: error instanceof Error ? error.message : "Вход не удался" } });
+      else this.patch({ status: "guest", login: { ...login, state: "failed", message: error instanceof Error ? error.message : "Вход не удался" } });
+    } finally {
+      this.loginPollBusy = false;
     }
   }
 
@@ -209,6 +256,7 @@ export class Account {
     this.sync?.clear();
     this.deps.store.resetToGuest();
     this.stopLinkPolling();
+    this.clearPendingLogin();
     this.patch({ status: "guest", me: null, login: null, link: null, error: "" });
   }
 
@@ -248,7 +296,8 @@ export class Account {
 
   private async pollLinkOnce() {
     const link = this.state.link;
-    if (!link || !this.api) return;
+    if (!link || !this.api || this.linkPollBusy) return;
+    this.linkPollBusy = true;
     try {
       const result = await this.api.pollLink(link.token);
       if (result.status === "pending") return;
@@ -261,9 +310,24 @@ export class Account {
         this.patch({ me: await this.api.me(), link: null });
       }
     } catch (error) {
+      if (isTransientNetworkError(error) && this.state.link?.state === "waiting") return;
       this.stopLinkPolling();
       if (this.state.status === "online") this.patch({ link: { ...link, state: "failed", message: error instanceof Error ? error.message : "Привязка не удалась" } });
+    } finally {
+      this.linkPollBusy = false;
     }
+  }
+
+  /** После возврата из Telegram или MAX сразу проверяем, нажал ли человек «Запустить». */
+  private watchReturnFromMessenger() {
+    if (typeof document === "undefined") return;
+    const resume = () => {
+      if (document.visibilityState !== "visible") return;
+      if (this.state.login?.state === "waiting") void this.pollOnce();
+      if (this.state.link?.state === "waiting") void this.pollLinkOnce();
+    };
+    document.addEventListener("visibilitychange", resume);
+    window.addEventListener("pageshow", resume);
   }
 
   private stopLinkPolling() {
@@ -319,10 +383,46 @@ export class Account {
     }
   }
 
+  private readPendingLogin(): { token: string; expiresAt: string } | null {
+    try {
+      const raw = this.deps.storage?.getItem(LOGIN_PENDING_KEY);
+      if (!raw) return null;
+      const pending = JSON.parse(raw) as { token?: string; expiresAt?: string };
+      if (!pending.token || !pending.expiresAt) return null;
+      if (new Date(pending.expiresAt).getTime() <= Date.now()) {
+        this.clearPendingLogin();
+        return null;
+      }
+      return { token: pending.token, expiresAt: pending.expiresAt };
+    } catch {
+      return null;
+    }
+  }
+
+  private writePendingLogin(pending: { token: string; expiresAt: string }) {
+    try {
+      this.deps.storage?.setItem(LOGIN_PENDING_KEY, JSON.stringify(pending));
+    } catch {
+      // Без хранилища вход завершится только на этой вкладке.
+    }
+  }
+
+  private clearPendingLogin() {
+    try {
+      this.deps.storage?.removeItem(LOGIN_PENDING_KEY);
+    } catch {
+      // Нечего чистить.
+    }
+  }
+
   private patch(partial: Partial<AccountState>) {
     this.state = { ...this.state, ...partial };
     this.listeners.forEach((listener) => listener());
   }
+}
+
+function isTransientNetworkError(error: unknown) {
+  return error instanceof ApiClientError && error.status === 0;
 }
 
 let instance: Account | null = null;

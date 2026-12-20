@@ -35,7 +35,7 @@ export function createBotHandler({ pool, config, send = sendBotMessage, onNewUse
       if (result.ok && result.isNew && onNewUser) await onNewUser(result.userId);
       await reply(
         result.ok
-          ? `Готово! Вход выполнен — можно вернуться в ${profile()}. Здесь я буду напоминать о домашках и присылать уведомления.`
+          ? `Готово! Вход выполнен. Вернитесь во вкладку сайта, где нажимали «Войти» — она сама завершит вход. Если вкладка закрылась, откройте ${profile("сайт")} в том же браузере.`
           : `Эта ссылка входа устарела. Открой ${profile()} и нажми «Войти» ещё раз.`,
       );
       return;

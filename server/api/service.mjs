@@ -197,7 +197,10 @@ export async function completeBotLogin(pool, parsed, config) {
   });
 }
 
-/** Сайт опрашивает сессию. Постоянный токен выдаём один раз, после чего сессия считается использованной. */
+/**
+ * Сайт опрашивает сессию. Пока ссылка входа не истекла, повторный опрос выдаёт новый токен:
+ * на телефоне первый ответ часто теряется, когда вкладка замирает в Telegram или MAX.
+ */
 export async function pollLoginSession(pool, config, token) {
   return withTransaction(pool, async (client) => {
     const result = await client.query(
@@ -206,8 +209,10 @@ export async function pollLoginSession(pool, config, token) {
     );
     if (!result.rowCount) return { status: "expired" };
     const row = result.rows[0];
-    if (row.status === "consumed") return { status: "expired" };
-    if (row.status === "pending") return new Date(row.expires_at) > new Date() ? { status: "pending" } : { status: "expired" };
+    const alive = new Date(row.expires_at) > new Date();
+    if (row.status === "pending") return alive ? { status: "pending" } : { status: "expired" };
+    if (!row.user_id) return { status: "expired" };
+    if (row.status === "consumed" && !alive) return { status: "expired" };
     const sessionToken = randomToken(32);
     const expires = new Date(Date.now() + config.sessionTtlDays * 86_400_000);
     await client.query("INSERT INTO sessions (token_hash, user_id, expires_at) VALUES ($1, $2, $3)", [hashToken(sessionToken), row.user_id, expires]);

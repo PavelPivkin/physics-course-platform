@@ -108,7 +108,7 @@ export function createApiClient({ base, fetchImpl, storage = null, timeoutMs = 1
         signal: AbortSignal.timeout(timeoutMs),
       });
     } catch {
-      throw new ApiClientError(0, "Сервер недоступен. Проверьте, что он запущен (npm run api).");
+      throw new ApiClientError(0, "Нет связи с сервером. Проверьте интернет и попробуйте ещё раз.");
     }
     const payload = (await response.json().catch(() => null)) as { error?: string } | null;
     if (!response.ok) {

@@ -55,8 +55,10 @@ export async function createHarness(t, extraEnv = {}) {
     }
     const ready = (await app.inject({ method: "GET", url: `/api/auth/bot-session/${created.token}` })).json();
     assert.equal(ready.status, "ready");
-    // Повторный опрос не выдаёт второй токен.
-    assert.equal((await app.inject({ method: "GET", url: `/api/auth/bot-session/${created.token}` })).json().status, "expired");
+    // Пока ссылка жива, повторный опрос выдаёт новый токен: первый ответ на телефоне мог не дойти.
+    const again = (await app.inject({ method: "GET", url: `/api/auth/bot-session/${created.token}` })).json();
+    assert.equal(again.status, "ready");
+    assert.equal((await app.inject({ method: "GET", url: "/api/me", headers: { authorization: `Bearer ${again.sessionToken}` } })).statusCode, 200);
     return { headers: { authorization: `Bearer ${ready.sessionToken}` }, isNew: ready.isNew };
   }
   const call = async (auth, method, path, payload) => {

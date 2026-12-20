@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import test from "node:test";
 import type { PlayerState } from "../../types/gamification.ts";
 import type { LoginSession } from "../../types/social.ts";
-import { Account } from "./account.ts";
+import { Account, LOGIN_PENDING_KEY } from "./account.ts";
 import { ApiClientError, createApiClient, SESSION_KEY } from "./api.ts";
 import { OUTBOX_KEY, ServerSync, type OutboxStorage } from "./serverSync.ts";
 import type { EventSink } from "./store.ts";
@@ -85,7 +85,7 @@ test("клиент API: недоступный сервер превращает
       throw new TypeError("fetch failed");
     }) as unknown as typeof fetch,
   });
-  await assert.rejects(api.health(), (error: unknown) => error instanceof ApiClientError && error.status === 0 && /Сервер недоступен/.test(error.message));
+  await assert.rejects(api.health(), (error: unknown) => error instanceof ApiClientError && error.status === 0 && /Нет связи с сервером/.test(error.message) && !/npm run api/.test(error.message));
 });
 
 test("клиент API: старый сервер без маршрута досок даёт понятное сообщение вместо Not Found", async () => {
@@ -263,6 +263,37 @@ test("аккаунт: ошибка создания ссылки остаётс�
   await account.beginLogin();
   assert.equal(account.getState().login?.state, "failed");
   assert.match(account.getState().login!.message, /недоступен/i);
+});
+
+test("аккаунт: обрыв сети во время ожидания бота не срывает вход", async () => {
+  const { api } = fakeLoginApi();
+  let polls = 0;
+  api.pollLogin = async () => {
+    polls += 1;
+    if (polls === 1) throw new ApiClientError(0, "Нет связи с сервером. Проверьте интернет и попробуйте ещё раз.");
+    return polls < 3
+      ? { status: "pending" as const }
+      : { status: "ready" as const, sessionToken: "session-1", isNew: true, expiresAt: "2999-01-01T00:00:00Z" };
+  };
+  const account = new Account({ api: api as never, store: fakeStore().store, storage: new MemoryStorage(), pollMs: 5 });
+  await account.beginLogin();
+  for (let i = 0; i < 80 && account.getState().status !== "online"; i += 1) await new Promise((resolve) => setTimeout(resolve, 10));
+  assert.equal(account.getState().status, "online");
+  assert.equal(account.getState().login, null);
+  assert.ok(polls >= 3, "после обрыва опрос продолжился");
+});
+
+test("аккаунт: после возврата в профиль незавершённый вход сам доводится до конца", async () => {
+  const { api } = fakeLoginApi();
+  const storage = new MemoryStorage();
+  storage.setItem(LOGIN_PENDING_KEY, JSON.stringify({ token: "login-1", expiresAt: "2999-01-01T00:00:00Z" }));
+  const account = new Account({ api: api as never, store: fakeStore().store, storage, pollMs: 5 });
+  assert.equal(account.getState().status, "connecting");
+  await account.init();
+  for (let i = 0; i < 80 && account.getState().status !== "online"; i += 1) await new Promise((resolve) => setTimeout(resolve, 10));
+  assert.equal(account.getState().status, "online");
+  assert.equal(account.getState().me?.displayName, "Аня");
+  assert.equal(storage.getItem(LOGIN_PENDING_KEY), null);
 });
 
 test("аккаунт: вход через бота — ссылка, ожидание, перенос гостевого прогресса, выход очищает локальные данные", async () => {
