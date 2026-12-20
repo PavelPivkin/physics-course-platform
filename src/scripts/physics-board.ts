@@ -234,7 +234,7 @@ const renderer = new KonvaBoardRenderer(canvas);
 const formulaOverlay = new FormulaOverlay(formulaOverlayRoot);
 let textEditChanged = false;
 let pendingTextEditId: string | null = null;
-const textEditor = new BoardTextEditor(textEditorOverlayRoot, (value) => applyTextTyping(value), () => finishTextEdit());
+const textEditor = new BoardTextEditor(textEditorOverlayRoot, (value) => applyTextTyping(value), () => finishTextEdit(), (handle, event) => startTextHandleDrag(handle, event));
 let formulaEditingId: string | null = null;
 let pendingFormula: { text: string; custom: boolean } | null = null;
 let formulaClipboard: FormulaClipboardItem[] = [];
@@ -2779,6 +2779,19 @@ function finishTextEdit() {
   if (!textEditor.id) return;
   textEditor.close();
   textEditChanged = false;
+  render();
+}
+
+function startTextHandleDrag(handle: ResizeHandle, event: PointerEvent) {
+  if (!requireEditable()) return;
+  const id = textEditor.id;
+  if (!id) return;
+  finishTextEdit();
+  const point = toBoardPoint(event);
+  selection.selectHit(id, false);
+  selection.beginDrag(id, handle, objects, simulationSceneLocked() || !hasCapability("edit"));
+  pointerStart = point;
+  canvas.setPointerCapture(event.pointerId);
   render();
 }
 

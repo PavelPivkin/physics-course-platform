@@ -20,11 +20,7 @@ const lineWidth = (text: string) => text.length * CHAR_WIDTH;
 function wrapSource(source: string, contentWidth: number): LaidLine[] {
   const lines: LaidLine[] = [];
   let index = 0;
-  while (index <= source.length) {
-    if (index === source.length) {
-      if (source.length === 0 || source.endsWith("\n")) lines.push({ text: "", start: index, end: index });
-      break;
-    }
+  while (index < source.length) {
     if (source[index] === "\n") {
       lines.push({ text: "", start: index, end: index });
       index += 1;
@@ -46,10 +42,12 @@ function wrapSource(source: string, contentWidth: number): LaidLine[] {
     lines.push({ text: source.slice(index, end), start: index, end });
     if (end < source.length && source[end] === "\n") {
       index = end + 1;
-      if (index === source.length) lines.push({ text: "", start: index, end: index });
       continue;
     }
     index = end;
+  }
+  if (source.length === 0 || source.endsWith("\n")) {
+    lines.push({ text: "", start: source.length, end: source.length });
   }
   return lines.length ? lines : [{ text: "", start: 0, end: 0 }];
 }

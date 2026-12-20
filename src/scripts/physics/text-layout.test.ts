@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { fitBoardText } from "./text-layout.ts";
+import { fitBoardText, layoutBoardText } from "./text-layout.ts";
 
 test("длинная строка увеличивает ширину текстовой рамки", () => {
   const short = fitBoardText("да");
@@ -19,6 +19,13 @@ test("перевод строки и упор в зафиксированную 
   const locked = fitBoardText(phrase, 80);
   assert.ok(locked.h > free.h);
   assert.equal(locked.w, 80);
+});
+
+test("перевод строки в конце добавляет одну пустую строку", () => {
+  assert.equal(layoutBoardText("строка").lines.length, 1);
+  assert.equal(layoutBoardText("строка\nещё").lines.length, 2);
+  assert.equal(layoutBoardText("строка\nещё\n").lines.length, 3);
+  assert.equal(layoutBoardText("строка\n").lines.length, 2);
 });
 
 test("удаление символов уменьшает рамку вслед за текстом", () => {

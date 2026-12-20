@@ -565,10 +565,12 @@
   position: absolute;
   box-sizing: border-box;
   margin: 0;
-  border: 1px solid var(--orange);
+  min-width: 0;
+  min-height: 0;
+  border: 2px dashed var(--orange);
   border-radius: 5px;
   outline: 0;
-  background: rgb(255 64 28 / 8%);
+  background: transparent;
   color: #f8fbff;
   caret-color: #f8fbff;
   resize: none;
@@ -576,6 +578,22 @@
   pointer-events: auto;
   white-space: pre-wrap;
   overflow-wrap: anywhere;
+  appearance: none;
+}
+
+.board-text-handle {
+  position: absolute;
+  z-index: 1;
+  width: 13px;
+  height: 13px;
+  margin: 0;
+  padding: 0;
+  border: 1.5px solid #5278ad;
+  border-radius: 50%;
+  background: #c7d8f6;
+  box-shadow: 0 1px 5px rgb(7 21 37 / 22%);
+  transform: translate(-50%, -50%);
+  pointer-events: auto;
 }
 
 .formula-overlay-world { position: absolute; inset: 0; transform-origin: 0 0; }
