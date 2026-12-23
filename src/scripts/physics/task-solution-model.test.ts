@@ -1,10 +1,22 @@
 import assert from "node:assert/strict";
 import test from "node:test";
+import katex from "katex";
 import { createTaskSolutionData, identifierToLatex, normalizeTaskSolutionData, normalizeTaskSolutionLayout, taskSolutionCheckMessage, validateTaskSolution } from "./task-solution-model.ts";
 
 test("преобразует цифровой суффикс физической величины в индекс KaTeX", () => {
   assert.equal(identifierToLatex("M1"), "M_{1}");
+  assert.equal(identifierToLatex("M 1"), "M_{1}");
   assert.equal(identifierToLatex("v_0"), "v_0");
+});
+
+test("сохраняет пробел после команды LaTeX в обозначении величины", () => {
+  assert.equal(identifierToLatex("\\Delta T"), "\\Delta T");
+  assert.equal(identifierToLatex("\\Delta t"), "\\Delta t");
+  assert.equal(identifierToLatex("\\Delta\\ell"), "\\Delta\\ell");
+  assert.equal(identifierToLatex("  \\Delta   T  "), "\\Delta T");
+  const html = katex.renderToString(identifierToLatex("\\Delta T"), { throwOnError: false, strict: false });
+  assert.equal(html.includes("katex-error") || html.includes("\\DeltaT"), false);
+  assert.match(html, /Δ/);
 });
 
 test("автоматически оставляет одну пустую строку в Дано и Найти", () => {

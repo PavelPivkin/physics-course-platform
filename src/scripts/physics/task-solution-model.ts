@@ -123,11 +123,13 @@ export function normalizeTaskSolutionLayout(value: unknown, width = 1080, height
 }
 
 export function identifierToLatex(value: unknown) {
-  const normalized = text(value, 48).replace(/\s+/g, "");
-  if (!normalized) return "\\vphantom{x}";
-  if (/[_\\{}^]/.test(normalized)) return normalized;
-  const match = normalized.match(/^([^0-9]+)([0-9]+)$/u);
-  return match ? `${match[1]}_{${match[2]}}` : normalized;
+  const trimmed = text(value, 48);
+  if (!trimmed) return "\\vphantom{x}";
+  // В LaTeX пробел завершает имя команды: `\Delta T` нельзя склеивать в `\DeltaT`.
+  if (/[_\\{}^]/.test(trimmed)) return trimmed.replace(/\s+/g, " ");
+  const compact = trimmed.replace(/\s+/g, "");
+  const match = compact.match(/^([^0-9]+)([0-9]+)$/u);
+  return match ? `${match[1]}_{${match[2]}}` : compact;
 }
 
 export function valueToLatex(value: unknown) {
