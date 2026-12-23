@@ -63,6 +63,7 @@ function cardOf(item, hasScene) {
 async function tx(pool, work) {
   const result = await withTransaction(pool, work);
   invalidateBankSnapshot();
+  await refreshBankCache(pool);
   return result;
 }
 

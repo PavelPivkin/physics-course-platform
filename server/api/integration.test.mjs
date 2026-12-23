@@ -8,7 +8,7 @@ import { seedBank } from "./seed-bank.mjs";
 import { seedTests } from "./seed-tests.mjs";
 import { issueAiToken, revokeAiTokens } from "./ai-token.mjs";
 import { expireDuelsAndSessions } from "./scheduler.mjs";
-import { refreshBankCache } from "./bank-cache.mjs";
+import { getBoardTask, getQuestion, refreshBankCache } from "./bank-cache.mjs";
 import { createHarness } from "./test-harness.mjs";
 import { sendHomeworkDueReminders } from "./assignments.mjs";
 import { normalizeTaskSolutionData } from "../../src/scripts/physics/task-solution-model.ts";
@@ -924,6 +924,37 @@ test("банк задач: публичное чтение, права creator, 
   const allFacets = (await app.inject({ method: "GET", url: "/api/bank/facets" })).json();
   const kindFacets = (await app.inject({ method: "GET", url: "/api/bank/facets?kind=number" })).json();
   assert.deepEqual(kindFacets.kinds, allFacets.kinds);
+
+  // После записи банка кеш снова читает PostgreSQL: домашка видит задачу, которой нет в TS-реестре.
+  const boardOnlyInDb = {
+    id: "it-bank-board-cache",
+    kind: "board",
+    status: "published",
+    title: "Нагрев пластины",
+    statement: "На сколько нагреется пластина?",
+    explanation: "Через тепловой баланс.",
+    sectionId: "thermal",
+    sceneKind: "statement",
+    payload: { answer: "5 °C", solution: ["Найти переданную энергию.", "Найти нагрев."] },
+  };
+  const publishedBoard = await call(author, "POST", "/api/bank/items", boardOnlyInDb);
+  assert.equal(publishedBoard.status, 200);
+  assert.equal(getBoardTask(boardOnlyInDb.id)?.title, "Нагрев пластины");
+  const publishedQuestion = await call(author, "PATCH", `/api/bank/items/${created.id}`, {
+    baseRevision: (await call(author, "GET", `/api/bank/items/${created.id}`)).body.item.revision,
+    status: "published",
+  });
+  assert.equal(publishedQuestion.status, 200);
+  assert.equal(getQuestion(created.id)?.prompt, "Что измеряют пружинным динамометром?");
+  const group = (await call(teacher, "POST", "/api/groups", { title: "Кеш банка" })).body;
+  const homework = (await call(teacher, "POST", `/api/groups/${group.id}/assignments`, { title: "Пластина" })).body;
+  const homeworkItems = await call(teacher, "PUT", `/api/assignments/${homework.id}/items`, {
+    items: [{ sourceKind: "board_task", sourceId: boardOnlyInDb.id }],
+  });
+  assert.equal(homeworkItems.status, 200);
+  assert.equal(homeworkItems.body.items[0].sourceId, boardOnlyInDb.id);
+  assert.equal((await call(author, "DELETE", `/api/bank/items/${boardOnlyInDb.id}`)).status, 200);
+  assert.equal(getBoardTask(boardOnlyInDb.id), undefined);
 });
 
 
