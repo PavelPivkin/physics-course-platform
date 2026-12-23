@@ -1,6 +1,10 @@
 import assert from "node:assert/strict";
 import test from "node:test";
+import { legacyBankItems } from "../bank/fromLegacy.ts";
+import { hydratePublishedBank } from "../bank/published.ts";
+import type { BankItem } from "../bank/types.ts";
 import {
+  describeHomeworkSource,
   homeworkAttemptContext,
   homeworkCellLabel,
   homeworkItemSortKey,
@@ -78,6 +82,58 @@ test("продолжить с первого открытого или возв�
   assert.equal(nextHomeworkResumeIndex([{ status: "confirmed" }, { status: "open" }, { status: "returned" }]), 1);
   assert.equal(nextHomeworkResumeIndex([{ status: "submitted" }, { status: "returned" }]), 1);
   assert.equal(nextHomeworkResumeIndex([{}]), 0);
+});
+
+test("домашка описывает вопрос и задачу, которых нет в TS-снимке", () => {
+  const question: BankItem = {
+    id: "hw-live-rail-gap",
+    kind: "single",
+    revision: 1,
+    status: "published",
+    title: "Зазор между рельсами",
+    statement: "Какое явление учитывают?",
+    explanation: "Тепловое расширение.",
+    node: "",
+    sectionId: "thermal",
+    topicIds: ["thermal-expansion"],
+    skillIds: ["thermal.expansion-gap"],
+    tags: [],
+    source: { type: "analog", title: "Авторский аналог" },
+    typicalErrors: [],
+    inVariablePools: true,
+    payload: { options: ["Расширение рельса", "Расширение грунта"], answer: 0 },
+  };
+  const board: BankItem = {
+    id: "hw-live-plate-warming",
+    kind: "board",
+    revision: 1,
+    status: "published",
+    title: "Нагрев пластины при ударе",
+    statement: "На сколько нагреется пластина?",
+    explanation: "Тепловой баланс.",
+    node: "",
+    sectionId: "thermal",
+    topicIds: ["mechanical-energy"],
+    skillIds: ["thermal.from-impact"],
+    tags: [],
+    source: { type: "analog", title: "Авторский аналог" },
+    typicalErrors: [],
+    inVariablePools: true,
+    payload: { answer: "5 °C", solution: ["Найти энергию.", "Найти нагрев."] },
+    sceneKind: "statement",
+  };
+  hydratePublishedBank([...legacyBankItems(), question, board]);
+  try {
+    const describedQuestion = describeHomeworkSource({ sourceKind: "question", sourceId: question.id });
+    assert.equal(describedQuestion.title, question.title);
+    assert.equal(describedQuestion.statement, question.statement);
+    assert.equal(describedQuestion.questionKind, "single");
+    const describedBoard = describeHomeworkSource({ sourceKind: "board_task", sourceId: board.id });
+    assert.equal(describedBoard.title, board.title);
+    assert.equal(describedBoard.statement, board.statement);
+  } finally {
+    hydratePublishedBank(legacyBankItems());
+  }
 });
 
 test("кнопка у списка: начать, продолжить или скрыть", () => {

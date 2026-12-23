@@ -953,6 +953,8 @@ test("банк задач: публичное чтение, права creator, 
   });
   assert.equal(homeworkItems.status, 200);
   assert.equal(homeworkItems.body.items[0].sourceId, boardOnlyInDb.id);
+  assert.equal(homeworkItems.body.items[0].title, "Нагрев пластины");
+  assert.equal(homeworkItems.body.items[0].statement, "На сколько нагреется пластина?");
   assert.equal((await call(author, "DELETE", `/api/bank/items/${boardOnlyInDb.id}`)).status, 200);
   assert.equal(getBoardTask(boardOnlyInDb.id), undefined);
 });

@@ -1,5 +1,6 @@
 import { bankItemToBoardTask, bankItemToQuestion } from "../../src/lib/bank/convert.ts";
 import { legacyBankItems } from "../../src/lib/bank/fromLegacy.ts";
+import { hydratePublishedBank } from "../../src/lib/bank/published.ts";
 import { ITEM_COLUMNS, rowToBankItem } from "../../src/lib/bank/row.ts";
 
 function mapsFrom(items, scenes = {}) {
@@ -29,6 +30,7 @@ function mapsFrom(items, scenes = {}) {
 }
 
 let cache = mapsFrom(legacyBankItems());
+hydratePublishedBank(cache.items);
 
 export function getBankCache() {
   return cache;
@@ -60,6 +62,7 @@ export function sceneOf(id) {
 
 export function invalidateBankCache() {
   cache = mapsFrom(legacyBankItems());
+  hydratePublishedBank(cache.items);
 }
 
 export async function refreshBankCache(pool) {
@@ -75,6 +78,7 @@ export async function refreshBankCache(pool) {
     );
     for (const row of sceneRows.rows) scenes[row.item_id] = row.document;
     cache = mapsFrom(items, scenes);
+    hydratePublishedBank(items);
   } catch {
     /* оставляем TS-снимок, если таблицы ещё нет */
   }

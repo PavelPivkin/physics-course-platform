@@ -1,5 +1,6 @@
 import { boardTaskById, type BoardTaskOpenMode } from "../../data/boardTasks.ts";
 import { catalogCardText, catalogItemById } from "../../data/itemCatalog.ts";
+import { publishedBoardTaskById } from "../../lib/bank/published.ts";
 import { visualNeedLabel } from "../../data/catalogTaxonomy.ts";
 import { createGuidedFrictionDemo } from "./task-solution-demo.ts";
 import { createGuidedMomentumSkaterTask } from "./momentum-task-solution-demo.ts";
@@ -126,7 +127,7 @@ function applyStatement(objects: BoardObject[], title?: string, statement?: stri
 export function createTaskDocument(taskId: string | null, options: TaskDocumentOptions | (() => string) = {}) {
   const { mode, idFactory, preserveIds, scene, statement, title, sceneKind } = normalizeTaskDocumentOptions(options);
   if (!taskId) return createBoardDocument([], []);
-  const task = boardTaskById.get(taskId);
+  const task = publishedBoardTaskById.get(taskId) ?? boardTaskById.get(taskId);
   const saved = Array.isArray(scene?.objects) ? scene!.objects : null;
   const kind = sceneKind ?? task?.scene ?? null;
   if (!saved?.length && !kind && !statement && !task) throw new Error("Задача недоступна для доски");
@@ -159,7 +160,7 @@ export function createTaskDocument(taskId: string | null, options: TaskDocumentO
 
 export function objectsForCatalogItem(itemId: string, options: TaskDocumentOptions | (() => string) = {}): BoardObject[] {
   const { mode, idFactory, scene, statement, title, sceneKind } = normalizeTaskDocumentOptions(options);
-  const task = boardTaskById.get(itemId);
+  const task = publishedBoardTaskById.get(itemId) ?? boardTaskById.get(itemId);
   if (task?.scene || scene?.objects?.length) return createTaskDocument(itemId, { mode, idFactory, scene, statement, title, sceneKind }).objects;
   const item = catalogItemById.get(itemId);
   if (!item && (statement || title || sceneKind)) return createTaskDocument(itemId, { mode, idFactory, scene, statement, title, sceneKind: sceneKind ?? "statement" }).objects;

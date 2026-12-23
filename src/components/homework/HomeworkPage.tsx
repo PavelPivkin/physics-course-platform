@@ -1,6 +1,7 @@
 import { useEffect, useMemo, useState } from "react";
 import { homeworkBoardHref } from "../../data/boardTasks.ts";
 import { questionById } from "../../lib/bank/published.ts";
+import { loadPublishedQuestions } from "../../lib/tests/repository.ts";
 import {
   formatHomeworkDue,
   homeworkAttemptContext,
@@ -43,6 +44,7 @@ function HomeworkStep({
   canSubmit,
   busy,
   problem,
+  bankReady,
   onExit,
   onMove,
   onSubmit,
@@ -55,6 +57,7 @@ function HomeworkStep({
   canSubmit: boolean;
   busy: boolean;
   problem: string;
+  bankReady: boolean;
   onExit: () => void;
   onMove: (delta: number) => void;
   onSubmit: (itemId: string) => void;
@@ -83,7 +86,12 @@ function HomeworkStep({
       {waiting && <p className="text-sm opacity-70">Ждёт проверки преподавателя.</p>}
       {accepted && <p className="text-sm text-success">Принято</p>}
 
-      {item.mode === "auto" && question && (
+      {item.mode === "auto" && !bankReady && (
+        <p className="flex items-center gap-2" role="status">
+          <span className="loading loading-spinner loading-sm" /> Загружаем задание…
+        </p>
+      )}
+      {item.mode === "auto" && bankReady && question && (
         <QuestionRunner
           key={item.id}
           question={question}
@@ -93,7 +101,7 @@ function HomeworkStep({
           mode="hosted"
         />
       )}
-      {item.mode === "auto" && !question && (
+      {item.mode === "auto" && bankReady && !question && (
         <div className="alert" role="alert"><span>Это задание сейчас недоступно: его нет в опубликованном банке.</span></div>
       )}
 
@@ -137,6 +145,7 @@ function HomeworkContent({ id, base }: { id: string; base: string }) {
   const [solving, setSolving] = useState<AssignmentItem | null>(null);
   const [localStatus, setLocalStatus] = useState<Record<string, AssignmentItemStatus>>({});
   const [stepId, setStepId] = useState(() => readItemParam());
+  const [bankReady, setBankReady] = useState(false);
   const assignment = loaded.data;
   const me = state.me;
   const needsNotify = me && (!me.notifyEnabled || me.notifyChannel !== "max");
@@ -170,6 +179,14 @@ function HomeworkContent({ id, base }: { id: string; base: string }) {
     window.addEventListener("pageshow", onShow);
     return () => window.removeEventListener("pageshow", onShow);
   }, [loaded]);
+
+  useEffect(() => {
+    let gone = false;
+    void loadPublishedQuestions(base, api).finally(() => {
+      if (!gone) setBankReady(true);
+    });
+    return () => { gone = true; };
+  }, [api, base]);
 
   useEffect(() => {
     const onAnswer = (event: Event) => {
@@ -231,6 +248,7 @@ function HomeworkContent({ id, base }: { id: string; base: string }) {
         canSubmit={canSubmit}
         busy={busy}
         problem={problem}
+        bankReady={bankReady}
         onExit={exitStep}
         onMove={(delta) => {
           const next = items[stepIndex + delta];

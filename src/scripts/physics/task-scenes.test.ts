@@ -138,6 +138,40 @@ test("задача на импульс содержит подсказки и п
   assert.ok(document.objects.some((object) => object.kind === "frame"));
 });
 
+test("задача из опубликованного банка открывается, даже если её нет в TS-реестре", async () => {
+  const { hydratePublishedBank } = await import("../../lib/bank/published.ts");
+  const { legacyBankItems } = await import("../../lib/bank/fromLegacy.ts");
+  hydratePublishedBank([
+    ...legacyBankItems(),
+    {
+      id: "hw-live-plate-warming",
+      kind: "board",
+      revision: 1,
+      status: "published",
+      title: "Нагрев пластины при ударе",
+      statement: "На сколько нагреется пластина?",
+      explanation: "Тепловой баланс.",
+      node: "",
+      sectionId: "thermal",
+      topicIds: ["mechanical-energy"],
+      skillIds: ["thermal.from-impact"],
+      tags: [],
+      source: { type: "analog", title: "Авторский аналог" },
+      typicalErrors: [],
+      inVariablePools: true,
+      payload: { answer: "5 °C", solution: ["Найти энергию."] },
+      sceneKind: "statement",
+    },
+  ]);
+  try {
+    const document = createTaskDocument("hw-live-plate-warming");
+    assert.equal(document.objects.find((object) => object.kind === "task-card")?.label, "Нагрев пластины при ударе");
+    assert.equal(document.objects.find((object) => object.kind === "task-card")?.text, "На сколько нагреется пластина?");
+  } finally {
+    hydratePublishedBank(legacyBankItems());
+  }
+});
+
 test("сохранённая сцена statement-задачи открывается с guided-шаблоном, без сцены — только карточка", async () => {
   const { isPristineTaskDocument, shouldRefreshTaskDocument } = await import("./task-scenes.ts");
   const statementOnly = createTaskDocument("v2-21", { mode: "guided", sceneKind: "statement" });
