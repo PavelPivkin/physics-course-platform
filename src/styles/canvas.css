@@ -1284,7 +1284,7 @@
 @media (prefers-reduced-motion: reduce) { .connection-pill .loading, [data-live-connecting] { animation: none; } }
 
 /* ---------- Порядок инструментов и элементы тач-режима (на десктопе скрыты) ---------- */
-.board-touch-back,
+.board-touch-undo,
 .tool-more-toggle { display: none; }
 .tool-more-menu { display: contents; }
 .tool-rail [data-tool="select"] { order: 1; }
@@ -1343,7 +1343,7 @@
   touch-action: none;
 }
 
-:root[data-board-touch] .board-app :is(input, textarea, select, button, a, dialog, .board-modal, .physics-panel, .formula-palette-drawer, .physics-palette-drawer, .bank-edit-panel, .ink-selection-panel, .tool-rail, .board-touch-back, .board-brand) {
+:root[data-board-touch] .board-app :is(input, textarea, select, button, a, dialog, .board-modal, .physics-panel, .formula-palette-drawer, .physics-palette-drawer, .bank-edit-panel, .ink-selection-panel, .tool-rail, .board-touch-undo, .board-brand) {
   touch-action: manipulation;
 }
 
@@ -1372,12 +1372,26 @@
 }
 :root[data-board-touch] .board-brand span { display: none; }
 :root[data-board-touch] .board-brand svg { width: 1.7rem; }
-:root[data-board-touch] .board-touch-back {
+:root[data-board-touch] .board-touch-undo {
   position: fixed;
   z-index: 30;
   top: var(--touch-top);
   right: var(--touch-edge-end);
   display: inline-flex;
+}
+
+/* Пока инструмент работает с холстом, поля шаблона, текст и рукопись не перехватывают жест. */
+.board-workspace[data-overlay-pass] .task-solution-overlay,
+.board-workspace[data-overlay-pass] .task-solution-overlay *,
+.board-workspace[data-overlay-pass] .text-editor-overlay,
+.board-workspace[data-overlay-pass] .text-editor-overlay *,
+.board-workspace[data-overlay-pass] .ink-overlay,
+.board-workspace[data-overlay-pass] .ink-overlay * {
+  pointer-events: none !important;
+}
+.board-workspace[data-board-tool="lasso"] .ink-selection-panel,
+.board-workspace[data-board-tool="lasso"] .ink-selection-panel * {
+  pointer-events: auto !important;
 }
 
 /* Нижняя плашка инструментов. */

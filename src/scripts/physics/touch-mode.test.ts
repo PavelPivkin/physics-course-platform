@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { backTarget, isTouchBoardMode, startingTool, TOUCH_BOARD_ATTRIBUTE } from "./touch-mode.ts";
+import { isTouchBoardMode, overlayPassesPointer, startingTool, TOUCH_BOARD_ATTRIBUTE } from "./touch-mode.ts";
 import { pointerDownIntent } from "./pointer-intent.ts";
 
 test("на таче доска открывается с рукой, на десктопе — с выбором", () => {
@@ -19,11 +19,11 @@ test("признак тач-режима читается с корневого 
   assert.equal(isTouchBoardMode({ hasAttribute: () => false }), false);
 });
 
-test("«Назад» возвращает на страницу сайта или ведёт в «Мои доски»", () => {
-  assert.equal(backTarget("https://example.org/board/", "https://example.org", 3), "history");
-  assert.equal(backTarget("", "https://example.org", 3), "boards");
-  assert.equal(backTarget("https://other.example/", "https://example.org", 3), "boards");
-  assert.equal(backTarget("https://example.org/board/", "https://example.org", 1), "boards");
+test("поля шаблона и текста пропускают жест, пока инструмент не «Выбор»", () => {
+  assert.equal(overlayPassesPointer("pan"), true);
+  assert.equal(overlayPassesPointer("pen"), true);
+  assert.equal(overlayPassesPointer("pointer"), true);
+  assert.equal(overlayPassesPointer("select"), false);
 });
 
 test("один палец с инструментом pan двигает доску", () => {

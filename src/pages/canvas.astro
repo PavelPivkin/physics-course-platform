@@ -68,11 +68,11 @@ const homeUrl = import.meta.env.BASE_URL.replace(/\/?$/, "/");
       </div>
     </header>
 
-    <a class="board-touch-back btn btn-circle btn-ghost" data-board-back href={`${homeUrl}board/`} aria-label="Назад" title="Назад">
+    <button class="board-touch-undo btn btn-circle btn-ghost" type="button" data-action="undo" aria-label="Отменить" title="Отменить">
       <svg xmlns="http://www.w3.org/2000/svg" fill="none" viewBox="0 0 24 24" stroke-width="1.5" stroke="currentColor" aria-hidden="true" class="size-5">
-        <path stroke-linecap="round" stroke-linejoin="round" d="M10.5 19.5 3 12m0 0 7.5-7.5M3 12h18" />
+        <path stroke-linecap="round" stroke-linejoin="round" d="M9 15 3 9m0 0 6-6M3 9h12a6 6 0 0 1 0 12h-3" />
       </svg>
-    </a>
+    </button>
 
     <aside class="tool-rail" aria-label="Инструменты доски">
       <button class="tool-button" type="button" data-tool="pan" aria-label="Перемещение бесконечной доски" title="Перемещение доски (H)">

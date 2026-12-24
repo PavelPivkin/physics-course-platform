@@ -52,7 +52,7 @@ import { boardTaskById, displayedBoardTaskId } from "../data/boardTasks";
 import { formulaPaletteSections, parseFormulaPaletteSection } from "../data/boardFormulas";
 import { cloneTaskGroup, createTaskDocument, objectsForCatalogItem, type TaskPlacementMode } from "./physics/task-scenes";
 import { pointerDownIntent } from "./physics/pointer-intent";
-import { backTarget, isTouchBoardMode, startingTool } from "./physics/touch-mode";
+import { isTouchBoardMode, overlayPassesPointer, startingTool } from "./physics/touch-mode";
 
 async function startBoard() {
 
@@ -202,6 +202,8 @@ syncAllSolutionFrameLayouts(objects);
 let scene = new PhysicsScene(objects);
 const selection = new SelectionController();
 let activeTool = embedConfig.embedded ? "none" : isTouchBoardMode() ? "pan" : "select";
+boardWorkspace.toggleAttribute("data-overlay-pass", overlayPassesPointer(activeTool));
+boardWorkspace.dataset.boardTool = activeTool;
 let activeForce: string | null = null;
 let pointerStart: Point | null = null;
 let draftObject: BoardObject | null = null;
@@ -862,13 +864,6 @@ toolRail?.addEventListener("click", (event) => {
 });
 document.addEventListener("pointerdown", (event) => {
   if (app.hasAttribute("data-tools-more") && !(event.target as HTMLElement | null)?.closest(".tool-rail")) setToolMoreOpen(false);
-});
-
-document.querySelector<HTMLAnchorElement>("[data-board-back]")?.addEventListener("click", (event) => {
-  if (backTarget(document.referrer, window.location.origin, window.history.length) === "history") {
-    event.preventDefault();
-    window.history.back();
-  }
 });
 
 formulaPaletteToggle?.addEventListener("click", () => setFormulaPaletteOpen(Boolean(formulaPalette?.hidden)));
@@ -2109,6 +2104,8 @@ function setTool(tool: string) {
   toolButtons.forEach((button) => button.classList.toggle("is-active", button.dataset.tool === tool));
   syncToolMoreToggle();
   renderer.setTool(tool);
+  boardWorkspace.toggleAttribute("data-overlay-pass", overlayPassesPointer(tool));
+  boardWorkspace.dataset.boardTool = tool;
   updateContextPanel();
 }
 

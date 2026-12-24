@@ -22,7 +22,7 @@ export function startingTool({ touch, select, panZoom }: StartingToolInput): str
   return panZoom ? "pan" : "none";
 }
 
-/** Куда ведёт кнопка «Назад»: на прошлую страницу сайта или в «Мои доски». */
-export function backTarget(referrer: string, origin: string, historyLength: number): "history" | "boards" {
-  return historyLength > 1 && referrer !== "" && referrer.startsWith(origin) ? "history" : "boards";
+/** Поля и кнопки поверх холста не должны перехватывать жест, пока инструмент работает с самой доской. */
+export function overlayPassesPointer(tool: string) {
+  return tool !== "select";
 }
