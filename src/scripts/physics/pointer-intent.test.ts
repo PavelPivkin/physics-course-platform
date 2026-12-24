@@ -62,6 +62,10 @@ test("двойной щелчок открывает формулу или ша�
   );
 });
 
+test("один палец с инструментом pan двигает доску, даже если под пальцем объект", () => {
+  assert.equal(pointerDownIntent(input({ tool: "pan", pointerType: "touch", touchCount: 1, hit: { objectId: "body" }, objectKind: "block" })).type, "pan");
+});
+
 test("на locked-доске нельзя ставить объекты", () => {
   assert.equal(pointerDownIntent(input({ tool: "block", editable: false })).type, "ignore");
   assert.equal(pointerDownIntent(input({ tool: "frame", editable: false })).type, "ignore");

@@ -52,6 +52,7 @@ import { boardTaskById, displayedBoardTaskId } from "../data/boardTasks";
 import { formulaPaletteSections, parseFormulaPaletteSection } from "../data/boardFormulas";
 import { cloneTaskGroup, createTaskDocument, objectsForCatalogItem, type TaskPlacementMode } from "./physics/task-scenes";
 import { pointerDownIntent } from "./physics/pointer-intent";
+import { backTarget, isTouchBoardMode, startingTool } from "./physics/touch-mode";
 
 async function startBoard() {
 
@@ -98,6 +99,9 @@ const formulaPaletteToggle = document.querySelector<HTMLButtonElement>("[data-to
 const penColorButtons = [...document.querySelectorAll<HTMLButtonElement>("[data-ink-color]")];
 const penPopover = document.querySelector<HTMLElement>("[data-pen-popover]");
 const penToggle = document.querySelector<HTMLButtonElement>("[data-pen-toggle]");
+const toolRail = document.querySelector<HTMLElement>(".tool-rail");
+const toolMoreToggle = document.querySelector<HTMLButtonElement>("[data-tool-more-toggle]");
+const toolMoreMenu = document.querySelector<HTMLElement>("[data-tool-more-menu]");
 const physicsPalette = document.querySelector<HTMLElement>("[data-physics-palette]");
 const physicsPaletteToggle = document.querySelector<HTMLButtonElement>("[data-toggle-physics-palette]");
 const toast = document.querySelector<HTMLElement>("[data-board-toast]");
@@ -197,7 +201,7 @@ let objects: BoardObject[] = bankEdit
 syncAllSolutionFrameLayouts(objects);
 let scene = new PhysicsScene(objects);
 const selection = new SelectionController();
-let activeTool = embedConfig.embedded ? "none" : "select";
+let activeTool = embedConfig.embedded ? "none" : isTouchBoardMode() ? "pan" : "select";
 let activeForce: string | null = null;
 let pointerStart: Point | null = null;
 let draftObject: BoardObject | null = null;
@@ -493,7 +497,7 @@ const collaboration = new CollaborationController({
 
 render();
 window.dispatchEvent(new Event("physics:board-ready"));
-setTool(hasCapability("select") ? "select" : hasCapability("panZoom") ? "pan" : "none");
+setTool(startingTool({ touch: isTouchBoardMode() && !embedConfig.embedded, select: hasCapability("select"), panZoom: hasCapability("panZoom") }));
 updateZoom();
 if (embedConfig.embedded) void loadEmbeddedScene();
 if ((workspace || bankEdit) && objects.length) requestAnimationFrame(() => {
@@ -817,6 +821,7 @@ function setFormulaPaletteOpen(open: boolean) {
   formulaPalette.hidden = !open;
   formulaPaletteToggle.classList.toggle("is-active", open);
   formulaPaletteToggle.setAttribute("aria-expanded", String(open));
+  syncToolMoreToggle();
 }
 
 function setPhysicsPaletteOpen(open: boolean) {
@@ -828,7 +833,43 @@ function setPhysicsPaletteOpen(open: boolean) {
   physicsPalette.hidden = !open;
   physicsPaletteToggle.classList.toggle("is-active", open);
   physicsPaletteToggle.setAttribute("aria-expanded", String(open));
+  syncToolMoreToggle();
 }
+
+/** Тач-режим: редкие инструменты лежат в меню «три точки» над нижней плашкой. */
+function setToolMoreOpen(open: boolean) {
+  if (!toolMoreToggle) return;
+  if (open) {
+    setPenPopoverOpen(false);
+    setFormulaPaletteOpen(false);
+    setPhysicsPaletteOpen(false);
+  }
+  app.toggleAttribute("data-tools-more", open);
+  toolMoreToggle.setAttribute("aria-expanded", String(open));
+}
+
+/** Кнопка «три точки» подсвечена, пока активен инструмент или палитра из меню. */
+function syncToolMoreToggle() {
+  if (!toolMoreToggle || !toolMoreMenu) return;
+  const active = [...toolMoreMenu.querySelectorAll<HTMLElement>(".tool-button")].some((button) => button.classList.contains("is-active"));
+  toolMoreToggle.classList.toggle("is-active", active);
+}
+
+toolMoreToggle?.addEventListener("click", () => setToolMoreOpen(!app.hasAttribute("data-tools-more")));
+toolRail?.addEventListener("click", (event) => {
+  const button = (event.target as HTMLElement | null)?.closest<HTMLElement>(".tool-button");
+  if (button && button !== toolMoreToggle) setToolMoreOpen(false);
+});
+document.addEventListener("pointerdown", (event) => {
+  if (app.hasAttribute("data-tools-more") && !(event.target as HTMLElement | null)?.closest(".tool-rail")) setToolMoreOpen(false);
+});
+
+document.querySelector<HTMLAnchorElement>("[data-board-back]")?.addEventListener("click", (event) => {
+  if (backTarget(document.referrer, window.location.origin, window.history.length) === "history") {
+    event.preventDefault();
+    window.history.back();
+  }
+});
 
 formulaPaletteToggle?.addEventListener("click", () => setFormulaPaletteOpen(Boolean(formulaPalette?.hidden)));
 document.querySelector("[data-close-formula-palette]")?.addEventListener("click", () => setFormulaPaletteOpen(false));
@@ -839,6 +880,7 @@ document.addEventListener("keydown", (event) => {
   if (event.key === "Escape" && formulaPalette && !formulaPalette.hidden && !formulaDialog?.open) setFormulaPaletteOpen(false);
   if (event.key === "Escape" && physicsPalette && !physicsPalette.hidden) setPhysicsPaletteOpen(false);
   if (event.key === "Escape" && penPopover && !penPopover.hidden) setPenPopoverOpen(false);
+  if (event.key === "Escape" && app.hasAttribute("data-tools-more")) setToolMoreOpen(false);
 });
 
 document.querySelectorAll<HTMLButtonElement>("[data-force]").forEach((button) => {
@@ -1224,7 +1266,8 @@ boardWorkspace.addEventListener("gesturestart", handleNativeGesture, { passive: 
 boardWorkspace.addEventListener("gesturechange", handleNativeGesture, { passive: false, capture: true });
 boardWorkspace.addEventListener("gestureend", handleNativeGesture, { passive: false, capture: true });
 boardWorkspace.addEventListener("touchmove", (event) => {
-  if (event.touches.length > 1 && hasCapability("panZoom")) event.preventDefault();
+  // Мультитач и однопальцевое перемещение доски не должны прокручивать страницу.
+  if ((event.touches.length > 1 || cameraDrag) && hasCapability("panZoom")) event.preventDefault();
 }, { passive: false, capture: true });
 
 document.querySelectorAll<HTMLButtonElement>("[data-zoom]").forEach((button) => {
@@ -2064,6 +2107,7 @@ function setTool(tool: string) {
   placementPreview = null;
   snapGuides = [];
   toolButtons.forEach((button) => button.classList.toggle("is-active", button.dataset.tool === tool));
+  syncToolMoreToggle();
   renderer.setTool(tool);
   updateContextPanel();
 }

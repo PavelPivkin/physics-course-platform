@@ -15,6 +15,7 @@ const homeUrl = import.meta.env.BASE_URL.replace(/\/?$/, "/");
   title="Физическая доска — Физика"
   description="Совместная интерактивная доска для разбора задач по физике: тела, силы, нити, формулы и схемы."
   hideFooter
+  boardScreen
 >
   <main class="board-app" data-board-app>
     <div class="board-loading" data-board-loading role="status"><p data-board-loading-message>Открываем доску…</p><a href={`${homeUrl}board/`}>К моим доскам</a><a href={`${homeUrl}profile/`}>Войти в аккаунт</a></div>
@@ -67,10 +68,13 @@ const homeUrl = import.meta.env.BASE_URL.replace(/\/?$/, "/");
       </div>
     </header>
 
+    <a class="board-touch-back btn btn-circle btn-ghost" data-board-back href={`${homeUrl}board/`} aria-label="Назад" title="Назад">
+      <svg xmlns="http://www.w3.org/2000/svg" fill="none" viewBox="0 0 24 24" stroke-width="1.5" stroke="currentColor" aria-hidden="true" class="size-5">
+        <path stroke-linecap="round" stroke-linejoin="round" d="M10.5 19.5 3 12m0 0 7.5-7.5M3 12h18" />
+      </svg>
+    </a>
+
     <aside class="tool-rail" aria-label="Инструменты доски">
-      <button class="tool-button is-active" type="button" data-tool="select" aria-label="Выбор и перемещение" title="Выбор (V)">
-        <span class="tool-icon">↖</span><span>Выбор</span>
-      </button>
       <button class="tool-button" type="button" data-tool="pan" aria-label="Перемещение бесконечной доски" title="Перемещение доски (H)">
         <span class="tool-icon">✋</span><span>Доска</span>
       </button>
@@ -83,14 +87,23 @@ const homeUrl = import.meta.env.BASE_URL.replace(/\/?$/, "/");
       <button class="tool-button" type="button" data-tool="lasso" aria-label="Лассо: выделить рукопись" title="Лассо — выделить, переместить, превратить в слой или удалить рукопись (L)">
         <span class="tool-icon">◌</span><span>Лассо</span>
       </button>
+      <button class="tool-button" type="button" data-tool="pointer" aria-label="Общая указка" title="Общая указка">
+        <span class="tool-icon">⌖</span><span>Указка</span>
+      </button>
+      <button class="tool-button tool-more-toggle" type="button" data-tool-more-toggle aria-haspopup="true" aria-expanded="false" aria-label="Другие инструменты" title="Другие инструменты">
+        <svg xmlns="http://www.w3.org/2000/svg" fill="none" viewBox="0 0 24 24" stroke-width="1.5" stroke="currentColor" aria-hidden="true" class="size-6">
+          <path stroke-linecap="round" stroke-linejoin="round" d="M6.75 12a.75.75 0 1 1-1.5 0 .75.75 0 0 1 1.5 0ZM12.75 12a.75.75 0 1 1-1.5 0 .75.75 0 0 1 1.5 0ZM18.75 12a.75.75 0 1 1-1.5 0 .75.75 0 0 1 1.5 0Z" />
+        </svg>
+      </button>
+      <div class="tool-more-menu" data-tool-more-menu role="group" aria-label="Другие инструменты">
+      <button class="tool-button is-active" type="button" data-tool="select" aria-label="Выбор и перемещение" title="Выбор (V)">
+        <span class="tool-icon">↖</span><span>Выбор</span>
+      </button>
       <button class="tool-button" type="button" data-tool="vector" aria-label="Вектор силы" title="Вектор силы (F)">
         <span class="tool-icon vector-icon">→</span><span>Сила</span>
       </button>
       <button class="tool-button" type="button" data-tool="rope" aria-label="Нить" title="Нить (R)">
         <span class="tool-icon">⌁</span><span>Нить</span>
-      </button>
-      <button class="tool-button" type="button" data-tool="pointer" aria-label="Общая указка" title="Общая указка">
-        <span class="tool-icon">⌖</span><span>Указка</span>
       </button>
       <button class="tool-button" type="button" data-toggle-physics-palette data-physics-capability aria-label="Открыть палитру физических объектов" aria-expanded="false" title="Физические объекты">
         <span class="tool-icon">◈</span><span>Объекты</span>
@@ -110,6 +123,7 @@ const homeUrl = import.meta.env.BASE_URL.replace(/\/?$/, "/");
       <button class="tool-button" type="button" data-tool="text" aria-label="Добавить подпись" title="Подпись (T)">
         <span class="tool-icon">T</span><span>Текст</span>
       </button>
+      </div>
     </aside>
 
     <aside class="formula-palette-drawer pen-popover" data-pen-popover hidden aria-label="Настройки карандаша">

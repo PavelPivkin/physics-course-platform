@@ -63,8 +63,10 @@ export class InkSelectionPanel {
     const left = x + box.left * scale, top = y + box.top * scale, bottom = y + box.bottom * scale;
     const width = this.element.offsetWidth, height = this.element.offsetHeight;
     const maxLeft = Math.max(8, this.root.clientWidth - width - 8);
+    const bottomReserve = document.documentElement.hasAttribute("data-board-touch") ? 88 : 8;
+    const maxTop = Math.max(8, this.root.clientHeight - height - bottomReserve);
     const above = top - height - 12;
-    const placedTop = above >= 8 ? above : Math.min(Math.max(8, this.root.clientHeight - height - 8), bottom + 12);
+    const placedTop = above >= 8 ? Math.min(above, maxTop) : Math.min(maxTop, bottom + 12);
     this.element.style.left = `${Math.min(maxLeft, Math.max(8, left))}px`;
     this.element.style.top = `${Math.max(8, placedTop)}px`;
   }

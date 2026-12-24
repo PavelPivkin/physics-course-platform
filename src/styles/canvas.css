@@ -1080,26 +1080,29 @@
   .solution-config-dialog, .solution-hints-dialog { width: 100vw; max-height: 100svh; border-inline: 0; border-radius: 0; }
   .solution-config-card, .solution-hints-card { padding: 1rem; }
   .solution-answer-config { grid-template-columns: minmax(0, 1fr) 5rem; }
+}
 
-  .board-app {
+/* Узкий экран с мышью остаётся десктопным. Старая мобильная сетка — только запас для встроенной доски. */
+@media (max-width: 720px) and (pointer: coarse) {
+  :root:not([data-board-touch]) .board-app {
     grid-template-columns: 1fr;
     grid-template-rows: 4rem 5.4rem minmax(0, 1fr);
   }
 
-  .board-topbar {
+  :root:not([data-board-touch]) .board-topbar {
     grid-template-columns: 1fr auto;
     padding-inline: 0.8rem;
   }
 
-  .board-brand-section,
-  .board-history,
-  .connection-pill {
+  :root:not([data-board-touch]) .board-brand-section,
+  :root:not([data-board-touch]) .board-history,
+  :root:not([data-board-touch]) .connection-pill {
     display: none;
   }
 
-  .mobile-clear-button { display: grid; }
+  :root:not([data-board-touch]) .mobile-clear-button { display: grid; }
 
-  .tool-rail {
+  :root:not([data-board-touch]) .tool-rail {
     position: fixed;
     z-index: 18;
     top: 4rem;
@@ -1118,32 +1121,32 @@
     border-bottom: 1px solid var(--board-line);
   }
 
-  .tool-button {
+  :root:not([data-board-touch]) .tool-button {
     width: 100%;
     min-height: 2.4rem;
     padding: .1rem;
   }
 
-  .tool-button > span:last-child { display: none; }
-  .tool-icon { min-height: auto; font-size: 1.18rem; }
-  .tool-shape { transform: scale(.78); }
+  :root:not([data-board-touch]) .tool-button > span:last-child { display: none; }
+  :root:not([data-board-touch]) .tool-icon { min-height: auto; font-size: 1.18rem; }
+  :root:not([data-board-touch]) .tool-shape { transform: scale(.78); }
 
-  .tool-divider {
+  :root:not([data-board-touch]) .tool-divider {
     display: none;
   }
 
-  .board-workspace {
+  :root:not([data-board-touch]) .board-workspace {
     grid-column: 1;
     grid-row: 3;
   }
 
-  .physics-panel {
+  :root:not([data-board-touch]) .physics-panel {
     top: 9.4rem;
     bottom: 0;
   }
 
-  .formula-palette-drawer,
-  .physics-palette-drawer {
+  :root:not([data-board-touch]) .formula-palette-drawer,
+  :root:not([data-board-touch]) .physics-palette-drawer {
     top: 9.4rem;
     right: .5rem;
     left: .5rem;
@@ -1153,12 +1156,12 @@
     border-radius: .45rem;
   }
 
-  .zoom-controls {
+  :root:not([data-board-touch]) .zoom-controls {
     right: 0.7rem;
     bottom: 0.7rem;
   }
 
-  .mobile-simulation-controls {
+  :root:not([data-board-touch]) .mobile-simulation-controls {
     position: absolute;
     z-index: 4;
     top: .65rem;
@@ -1167,8 +1170,8 @@
     gap: .35rem;
   }
 
-  .mobile-simulation,
-  .mobile-simulation-step {
+  :root:not([data-board-touch]) .mobile-simulation,
+  :root:not([data-board-touch]) .mobile-simulation-step {
     min-height: 2.3rem;
     border: 1px solid var(--orange);
     border-radius: .25rem;
@@ -1179,7 +1182,7 @@
     font-size: .68rem;
   }
 
-  .mobile-simulation-step { border-color: var(--board-line); color: var(--white); }
+  :root:not([data-board-touch]) .mobile-simulation-step { border-color: var(--board-line); color: var(--white); }
 }
 
 .board-app[data-embed="true"] [hidden] { display: none !important; }
@@ -1279,3 +1282,233 @@
 
 [data-live-connecting][hidden] { display: none; }
 @media (prefers-reduced-motion: reduce) { .connection-pill .loading, [data-live-connecting] { animation: none; } }
+
+/* ---------- Порядок инструментов и элементы тач-режима (на десктопе скрыты) ---------- */
+.board-touch-back,
+.tool-more-toggle { display: none; }
+.tool-more-menu { display: contents; }
+.tool-rail [data-tool="select"] { order: 1; }
+.tool-rail [data-tool="pan"] { order: 2; }
+.tool-rail [data-tool="pen"] { order: 3; }
+.tool-rail [data-tool="eraser"] { order: 4; }
+.tool-rail [data-tool="lasso"] { order: 5; }
+.tool-rail [data-tool="vector"] { order: 6; }
+.tool-rail [data-tool="rope"] { order: 7; }
+.tool-rail [data-tool="pointer"] { order: 8; }
+.tool-rail [data-toggle-physics-palette] { order: 9; }
+.tool-rail [data-toggle-formula-palette] { order: 10; }
+.tool-rail [data-tool="frame"] { order: 11; }
+.tool-rail [data-open-tasks] { order: 12; }
+.tool-rail [data-tool="solution-template"] { order: 13; }
+.tool-rail [data-tool="text"] { order: 14; }
+
+/* ---------- Тач-режим полной доски: телефон и планшет ----------
+   Признак `data-board-touch` на <html> ставит BaseLayout по (pointer: coarse).
+   Доска занимает весь экран, страница не прокручивается, инструменты — нижняя плашка. */
+:root[data-board-touch],
+:root[data-board-touch] body {
+  height: 100%;
+  overflow: hidden;
+  overscroll-behavior: none;
+}
+:root[data-board-touch] body {
+  position: fixed;
+  inset: 0;
+  min-height: 0;
+  width: 100%;
+  -webkit-tap-highlight-color: transparent;
+}
+
+:root[data-board-touch] .board-app {
+  --touch-top: calc(.6rem + env(safe-area-inset-top, 0px));
+  --touch-edge: calc(.6rem + env(safe-area-inset-left, 0px));
+  --touch-edge-end: calc(.6rem + env(safe-area-inset-right, 0px));
+  --touch-bar: 3.6rem;
+  --touch-bottom: calc(.6rem + env(safe-area-inset-bottom, 0px));
+  --touch-clear: calc(var(--touch-bottom) + var(--touch-bar) + .6rem);
+  position: fixed;
+  inset: 0;
+  display: block;
+  width: auto;
+  height: auto;
+  overflow: hidden;
+  touch-action: none;
+}
+
+:root[data-board-touch] .board-workspace {
+  position: absolute;
+  inset: 0;
+  grid-column: auto;
+  grid-row: auto;
+  touch-action: none;
+}
+
+:root[data-board-touch] .board-app :is(input, textarea, select, button, a, dialog, .board-modal, .physics-panel, .formula-palette-drawer, .physics-palette-drawer, .bank-edit-panel, .ink-selection-panel, .tool-rail, .board-touch-back, .board-brand) {
+  touch-action: manipulation;
+}
+
+/* Хедер скрыт: остаётся только атом в углу. */
+:root[data-board-touch] .board-topbar { display: contents; }
+:root[data-board-touch] .board-history,
+:root[data-board-touch] .board-session-actions,
+:root[data-board-touch] .board-coordinate,
+:root[data-board-touch] .saved-board-bar { display: none !important; }
+
+:root[data-board-touch] .board-brand {
+  position: fixed;
+  z-index: 30;
+  top: var(--touch-top);
+  left: var(--touch-edge);
+  display: grid;
+  place-items: center;
+  gap: 0;
+  width: 2.5rem;
+  height: 2.5rem;
+  border: 1px solid var(--board-line);
+  border-radius: 50%;
+  background: color-mix(in srgb, var(--navy) 88%, transparent);
+  color: var(--white);
+  backdrop-filter: blur(12px);
+}
+:root[data-board-touch] .board-brand span { display: none; }
+:root[data-board-touch] .board-brand svg { width: 1.7rem; }
+:root[data-board-touch] .board-touch-back {
+  position: fixed;
+  z-index: 30;
+  top: var(--touch-top);
+  right: var(--touch-edge-end);
+  display: inline-flex;
+}
+
+/* Нижняя плашка инструментов. */
+:root[data-board-touch] .tool-rail {
+  position: fixed;
+  z-index: 18;
+  inset: auto 0 var(--touch-bottom) 0;
+  grid-column: auto;
+  grid-row: auto;
+  display: flex;
+  flex-direction: row;
+  align-items: center;
+  justify-content: center;
+  gap: .15rem;
+  width: max-content;
+  max-width: calc(100% - 1rem);
+  height: auto;
+  margin-inline: auto;
+  padding: .35rem;
+  overflow: visible;
+  border: 1px solid var(--board-line);
+  border-radius: 1.6rem;
+  background: color-mix(in srgb, var(--navy) 92%, transparent);
+  box-shadow: 0 .5rem 1.5rem rgb(0 0 0 / 32%);
+  backdrop-filter: blur(12px);
+  user-select: none;
+  -webkit-user-select: none;
+}
+:root[data-board-touch] .tool-rail > .tool-button {
+  width: 2.75rem;
+  height: 2.75rem;
+  min-height: 0;
+  padding: 0;
+  border-radius: 1.2rem;
+}
+:root[data-board-touch] .tool-rail > .tool-button > span:last-child { display: none; }
+:root[data-board-touch] .tool-button .tool-icon { min-height: auto; font-size: 1.35rem; }
+:root[data-board-touch] .tool-more-toggle { display: flex; order: 20; }
+
+/* Меню «три точки»: остальные инструменты над плашкой. */
+:root[data-board-touch] .tool-more-menu {
+  position: absolute;
+  right: 0;
+  bottom: calc(100% + .5rem);
+  display: none;
+  grid-template-columns: repeat(3, minmax(0, 5.2rem));
+  gap: .25rem;
+  width: min(16.8rem, calc(100dvw - 1.2rem));
+  padding: .4rem;
+  border: 1px solid var(--board-line);
+  border-radius: 1.2rem;
+  background: color-mix(in srgb, var(--navy) 96%, transparent);
+  box-shadow: 0 .75rem 2rem rgb(0 0 0 / 36%);
+  backdrop-filter: blur(12px);
+}
+:root[data-board-touch] .board-app[data-tools-more] .tool-more-menu { display: grid; }
+:root[data-board-touch] .tool-more-menu .tool-button {
+  width: 100%;
+  min-height: 3.6rem;
+  padding: .2rem;
+  border-radius: .9rem;
+}
+:root[data-board-touch] .tool-more-menu .tool-button > span:last-child { display: block; }
+
+/* Палитры, настройки маркера и инспектор — над плашкой. */
+:root[data-board-touch] .formula-palette-drawer,
+:root[data-board-touch] .physics-palette-drawer {
+  top: auto;
+  right: var(--touch-edge-end);
+  bottom: var(--touch-clear);
+  left: var(--touch-edge);
+  width: auto;
+  max-width: 28rem;
+  max-height: min(60dvh, calc(100dvh - var(--touch-clear) - 4.5rem));
+  margin-inline: auto;
+  border: 1px solid var(--board-line);
+  border-radius: 1.1rem;
+  box-shadow: 0 .75rem 2rem rgb(0 0 0 / 30%);
+}
+:root[data-board-touch] .physics-panel {
+  top: calc(3.9rem + env(safe-area-inset-top, 0px));
+  bottom: var(--touch-clear);
+  width: min(18.5rem, 88%);
+  border-radius: 1.1rem 0 0 1.1rem;
+}
+
+:root[data-board-touch] .zoom-controls {
+  right: var(--touch-edge-end);
+  bottom: var(--touch-clear);
+}
+:root[data-board-touch] .bank-edit-panel {
+  top: auto;
+  right: var(--touch-edge-end);
+  bottom: var(--touch-clear);
+  left: var(--touch-edge);
+  width: auto;
+  height: min(52%, calc(100% - var(--touch-clear) - 4.5rem));
+}
+:root[data-board-touch] .bank-edit-panel[data-collapsed] { height: auto; }
+:root[data-board-touch] .board-workspace:has(.bank-edit-panel:not([data-collapsed])) .zoom-controls {
+  right: var(--touch-edge-end);
+  bottom: calc(var(--touch-clear) + min(52%, 100% - var(--touch-clear) - 4.5rem) + .6rem);
+}
+:root[data-board-touch] .board-group-banner { bottom: calc(var(--touch-clear) + 3.1rem); }
+:root[data-board-touch] .mobile-simulation-controls {
+  position: absolute;
+  z-index: 4;
+  top: var(--touch-top);
+  right: calc(var(--touch-edge-end) + 3.2rem);
+  display: flex;
+  gap: .35rem;
+}
+:root[data-board-touch] .mobile-simulation,
+:root[data-board-touch] .mobile-simulation-step {
+  min-height: 2.3rem;
+  border: 1px solid var(--orange);
+  border-radius: .25rem;
+  background: var(--navy);
+  color: var(--orange-text);
+  padding: .4rem .6rem;
+  font: inherit;
+  font-size: .68rem;
+}
+:root[data-board-touch] .mobile-simulation-step { border-color: var(--board-line); color: var(--white); }
+:root[data-board-touch] .board-toast {
+  right: var(--touch-edge-end);
+  bottom: calc(var(--touch-clear) + 3.1rem);
+  left: var(--touch-edge);
+  max-width: none;
+}
+:root[data-board-touch] .board-speakers {
+  top: calc(3.9rem + env(safe-area-inset-top, 0px));
+  right: var(--touch-edge-end);
+}
