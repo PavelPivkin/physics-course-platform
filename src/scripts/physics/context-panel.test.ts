@@ -22,6 +22,17 @@ test("text selection does not open the inspector", () => {
   });
 });
 
+test("task card and solution template selection do not open the inspector", () => {
+  for (const primaryKind of ["task-card", "solution-template"] as const) {
+    assert.deepEqual(contextPanelState({ ...capabilities, hasSelection: true, primaryKind, activeTool: "select", simulationActive: false }), {
+      open: false,
+      inspector: false,
+      forces: false,
+      simulation: false,
+    });
+  }
+});
+
 test("body selection opens only the object inspector", () => {
   assert.deepEqual(contextPanelState({ ...capabilities, hasSelection: true, primaryKind: "block", activeTool: "select", simulationActive: false }), {
     open: true,

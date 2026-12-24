@@ -7,6 +7,8 @@ export type ContextPanelState = {
   simulation: boolean;
 };
 
+const INSPECTOR_HIDDEN_KINDS = new Set<ObjectKind>(["text", "task-card", "solution-template"]);
+
 export function contextPanelState(options: {
   hasSelection: boolean;
   primaryKind?: ObjectKind;
@@ -16,7 +18,7 @@ export function contextPanelState(options: {
   canUseForces: boolean;
   canSimulate: boolean;
 }): ContextPanelState {
-  const inspector = options.canInspect && options.hasSelection && options.primaryKind !== "text";
+  const inspector = options.canInspect && options.hasSelection && !(options.primaryKind && INSPECTOR_HIDDEN_KINDS.has(options.primaryKind));
   const forces = options.canUseForces && (options.primaryKind === "vector" || options.activeTool === "vector");
   const simulation = options.canSimulate && (options.primaryKind === "frame" || options.simulationActive);
 
