@@ -29,7 +29,6 @@
 .bank-edit-panel { position: absolute; z-index: 15; top: .5rem; right: .5rem; bottom: .5rem; display: flex; flex-direction: column; width: min(26rem, calc(100% - 1rem)); overflow: hidden; border: 1px solid var(--board-line); border-radius: .5rem; background: var(--board-panel); color: var(--color-base-content, var(--white)); box-shadow: 0 12px 32px rgb(0 0 0 / 28%); }
 .bank-edit-panel[data-collapsed] { bottom: auto; width: min(20rem, calc(100% - 1rem)); }
 .board-workspace:has(.bank-edit-panel:not([data-collapsed])) .zoom-controls { right: calc(min(26rem, 100% - 1rem) + 1.2rem); }
-.board-workspace:has(.bank-edit-panel:not([data-collapsed])) .canvas-tip { display: none; }
 @media (max-width: 640px) {
   .bank-edit-panel { top: auto; left: .5rem; width: auto; height: 58%; }
   .bank-edit-panel[data-collapsed] { height: auto; }
@@ -753,22 +752,6 @@
 .physics-canvas[data-tool="pan"] { cursor: grab; }
 .physics-canvas[data-tool="pan"]:active { cursor: grabbing; }
 
-.canvas-tip {
-  position: absolute;
-  bottom: 1.2rem;
-  left: 1.2rem;
-  padding: 0.55rem 0.75rem;
-  border: 1px solid var(--board-line);
-  background: color-mix(in srgb, var(--board-surface) 88%, transparent);
-  color: var(--board-muted);
-  font-size: 0.68rem;
-  backdrop-filter: blur(8px);
-}
-
-.canvas-tip span {
-  color: var(--orange-text);
-}
-
 .zoom-controls {
   position: absolute;
   right: 1.2rem;
@@ -1168,10 +1151,6 @@
     max-height: calc(100svh - 10.4rem);
     border: 1px solid var(--board-line);
     border-radius: .45rem;
-  }
-
-  .canvas-tip {
-    display: none;
   }
 
   .zoom-controls {
