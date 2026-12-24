@@ -53,6 +53,17 @@ import { formulaPaletteSections, parseFormulaPaletteSection } from "../data/boar
 import { cloneTaskGroup, createTaskDocument, objectsForCatalogItem, type TaskPlacementMode } from "./physics/task-scenes";
 import { pointerDownIntent } from "./physics/pointer-intent";
 import { isTouchBoardMode, overlayPassesPointer, startingTool } from "./physics/touch-mode";
+import {
+  beginOverlayGesture,
+  cancelOverlayGesture,
+  endOverlayGesture,
+  idleOverlayGesture,
+  isBoardOverlayTarget,
+  isOverlayTextField,
+  moveOverlayGesture,
+  shouldHandleOverlayPanGesture,
+  type OverlayGestureState,
+} from "./physics/touch-overlay-gesture";
 
 async function startBoard() {
 
@@ -202,7 +213,7 @@ syncAllSolutionFrameLayouts(objects);
 let scene = new PhysicsScene(objects);
 const selection = new SelectionController();
 let activeTool = embedConfig.embedded ? "none" : isTouchBoardMode() ? "pan" : "select";
-boardWorkspace.toggleAttribute("data-overlay-pass", overlayPassesPointer(activeTool));
+boardWorkspace.toggleAttribute("data-overlay-pass", overlayPassesPointer(activeTool, isTouchBoardMode()));
 boardWorkspace.dataset.boardTool = activeTool;
 let activeForce: string | null = null;
 let pointerStart: Point | null = null;
@@ -236,6 +247,10 @@ let cameraDrag: { pointerId: number; x: number; y: number } | null = null;
 const touchPoints = new Map<number, { x: number; y: number }>();
 let pinchDistance = 0;
 let pinchCenter: Point | null = null;
+let overlayGesture: OverlayGestureState = idleOverlayGesture();
+let overlayGestureTarget: Element | null = null;
+let suppressOverlayClick = false;
+const overlayTouchIds = new Set<number>();
 const renderer = new KonvaBoardRenderer(canvas);
 const formulaOverlay = new FormulaOverlay(formulaOverlayRoot);
 let textEditChanged = false;
@@ -1203,6 +1218,20 @@ document.querySelectorAll<HTMLButtonElement>("[data-simulation]").forEach((butto
 
 canvas.addEventListener("pointerdown", handlePointerDown);
 canvas.addEventListener("pointermove", handlePointerMove);
+boardWorkspace.addEventListener("pointerdown", handleOverlayPointerDown, { capture: true });
+boardWorkspace.addEventListener("pointermove", handleOverlayPointerMove, { capture: true });
+boardWorkspace.addEventListener("pointerup", handleOverlayPointerUp, { capture: true });
+boardWorkspace.addEventListener("pointercancel", handleOverlayPointerUp, { capture: true });
+boardWorkspace.addEventListener("click", (event) => {
+  if (!suppressOverlayClick) return;
+  suppressOverlayClick = false;
+  event.preventDefault();
+  event.stopPropagation();
+}, { capture: true });
+boardWorkspace.addEventListener("dragstart", (event) => {
+  if (!shouldHandleOverlayPanGesture({ tool: activeTool, touchBoard: isTouchBoardMode(), panZoom: hasCapability("panZoom") })) return;
+  if (isBoardOverlayTarget(event.target)) event.preventDefault();
+}, { capture: true });
 boardWorkspace.addEventListener("pointermove", (event) => {
   if (activeTool !== "pointer") sendCursor(toBoardPoint(event));
 }, { capture: true });
@@ -1262,7 +1291,7 @@ boardWorkspace.addEventListener("gesturechange", handleNativeGesture, { passive:
 boardWorkspace.addEventListener("gestureend", handleNativeGesture, { passive: false, capture: true });
 boardWorkspace.addEventListener("touchmove", (event) => {
   // Мультитач и однопальцевое перемещение доски не должны прокручивать страницу.
-  if ((event.touches.length > 1 || cameraDrag) && hasCapability("panZoom")) event.preventDefault();
+  if ((event.touches.length > 1 || cameraDrag || overlayGesture.phase !== "idle") && hasCapability("panZoom")) event.preventDefault();
 }, { passive: false, capture: true });
 
 document.querySelectorAll<HTMLButtonElement>("[data-zoom]").forEach((button) => {
@@ -1341,7 +1370,118 @@ document.querySelector("[data-copy-link]")?.addEventListener("click", () => {
   void copyShareLink();
 });
 
+function overlayPanGestureActive() {
+  return shouldHandleOverlayPanGesture({
+    tool: activeTool,
+    touchBoard: isTouchBoardMode(),
+    panZoom: hasCapability("panZoom"),
+  });
+}
+
+function startPinchFromTouches() {
+  const [a, b] = [...touchPoints.values()];
+  if (!a || !b) return;
+  pinchDistance = Math.hypot(b.x - a.x, b.y - a.y);
+  pinchCenter = { x: (a.x + b.x) / 2, y: (a.y + b.y) / 2 };
+  pointerStart = null;
+  selectionBox = null;
+  draftObject = null;
+  cameraDrag = null;
+  overlayGesture = idleOverlayGesture();
+  overlayGestureTarget = null;
+  inkTools.cancel();
+  render();
+}
+
+function applyPinchFromTouches() {
+  if (touchPoints.size < 2) return false;
+  const [a, b] = [...touchPoints.values()];
+  const distance = Math.hypot(b.x - a.x, b.y - a.y);
+  const center = { x: (a.x + b.x) / 2, y: (a.y + b.y) / 2 };
+  if (pinchCenter) renderer.panBy(center.x - pinchCenter.x, center.y - pinchCenter.y);
+  if (pinchDistance > 0) renderer.zoomAt(distance / pinchDistance, center.x, center.y);
+  pinchDistance = distance;
+  pinchCenter = center;
+  updateZoom();
+  return true;
+}
+
+function releaseOverlayCapture(pointerId: number) {
+  if (boardWorkspace.hasPointerCapture(pointerId)) boardWorkspace.releasePointerCapture(pointerId);
+}
+
+function focusOverlayTapTarget(target: Element | null) {
+  const field = target instanceof HTMLElement
+    ? (isOverlayTextField(target) ? target : target.closest("input, textarea, select"))
+    : null;
+  if (!(field instanceof HTMLElement) || field.hasAttribute("readonly") || field.hasAttribute("disabled")) return;
+  field.focus();
+}
+
+function handleOverlayPointerDown(event: PointerEvent) {
+  suppressOverlayClick = false;
+  if (!isBoardOverlayTarget(event.target)) return;
+  overlayTouchIds.add(event.pointerId);
+  if (event.pointerType === "touch" && hasCapability("panZoom")) {
+    touchPoints.set(event.pointerId, { x: event.clientX, y: event.clientY });
+    if (touchPoints.size >= 2) {
+      startPinchFromTouches();
+      event.preventDefault();
+      return;
+    }
+  }
+  if (!overlayPanGestureActive() || event.button !== 0) return;
+  overlayGesture = beginOverlayGesture(event.pointerId, event.clientX, event.clientY);
+  overlayGestureTarget = event.target instanceof Element ? event.target : null;
+  if (isOverlayTextField(event.target) || (event.target instanceof Element && event.target.closest("input, textarea, select"))) {
+    event.preventDefault();
+  }
+  boardWorkspace.setPointerCapture(event.pointerId);
+}
+
+function handleOverlayPointerMove(event: PointerEvent) {
+  const overlayOwned = overlayTouchIds.has(event.pointerId) || overlayGesture.pointerId === event.pointerId;
+  if (!overlayOwned) return;
+  if (event.pointerType === "touch" && hasCapability("panZoom") && touchPoints.has(event.pointerId)) {
+    touchPoints.set(event.pointerId, { x: event.clientX, y: event.clientY });
+    if (applyPinchFromTouches()) return;
+  }
+  if (overlayGesture.pointerId !== event.pointerId) return;
+  const previous = overlayGesture;
+  overlayGesture = moveOverlayGesture(overlayGesture, event.pointerId, event.clientX, event.clientY);
+  if (overlayGesture.phase !== "pan") return;
+  if (previous.phase === "pending") {
+    suppressOverlayClick = true;
+    const field = overlayGestureTarget?.closest("input, textarea, select");
+    if (field instanceof HTMLElement) field.blur();
+  }
+  renderer.panBy(event.clientX - previous.lastX, event.clientY - previous.lastY);
+  cameraDrag = { pointerId: event.pointerId, x: event.clientX, y: event.clientY };
+  updateZoom();
+}
+
+function handleOverlayPointerUp(event: PointerEvent) {
+  if (!overlayTouchIds.has(event.pointerId) && overlayGesture.pointerId !== event.pointerId) return;
+  overlayTouchIds.delete(event.pointerId);
+  touchPoints.delete(event.pointerId);
+  if (touchPoints.size < 2) { pinchDistance = 0; pinchCenter = null; }
+  if (cameraDrag?.pointerId === event.pointerId && overlayGesture.phase === "pan") cameraDrag = null;
+  if (event.type === "pointercancel") {
+    overlayGesture = cancelOverlayGesture(overlayGesture, event.pointerId);
+    overlayGestureTarget = null;
+    releaseOverlayCapture(event.pointerId);
+    return;
+  }
+  const ended = endOverlayGesture(overlayGesture, event.pointerId);
+  overlayGesture = ended.state;
+  if (ended.result === "tap") focusOverlayTapTarget(overlayGestureTarget);
+  if (ended.result === "pan") suppressOverlayClick = true;
+  overlayGestureTarget = null;
+  releaseOverlayCapture(event.pointerId);
+}
+
 function handlePointerDown(event: PointerEvent) {
+  suppressOverlayClick = false;
   finishTextEdit();
   snapGuides = [];
   if (event.pointerType === "touch" && hasCapability("panZoom")) {
@@ -1365,14 +1505,7 @@ function handlePointerDown(event: PointerEvent) {
   });
 
   if (intent.type === "pinch-start") {
-    const [a, b] = [...touchPoints.values()];
-    pinchDistance = Math.hypot(b.x - a.x, b.y - a.y);
-    pinchCenter = { x: (a.x + b.x) / 2, y: (a.y + b.y) / 2 };
-    pointerStart = null;
-    selectionBox = null;
-    draftObject = null;
-    inkTools.cancel();
-    render();
+    startPinchFromTouches();
     return;
   }
   if (intent.type === "pan") {
@@ -1567,17 +1700,7 @@ function handlePointerDown(event: PointerEvent) {
 function handlePointerMove(event: PointerEvent) {
   if (event.pointerType === "touch" && hasCapability("panZoom") && touchPoints.has(event.pointerId)) {
     touchPoints.set(event.pointerId, { x: event.clientX, y: event.clientY });
-    if (touchPoints.size >= 2) {
-      const [a, b] = [...touchPoints.values()];
-      const distance = Math.hypot(b.x - a.x, b.y - a.y);
-      const center = { x: (a.x + b.x) / 2, y: (a.y + b.y) / 2 };
-      if (pinchCenter) renderer.panBy(center.x - pinchCenter.x, center.y - pinchCenter.y);
-      if (pinchDistance > 0) renderer.zoomAt(distance / pinchDistance, center.x, center.y);
-      pinchDistance = distance;
-      pinchCenter = center;
-      updateZoom();
-      return;
-    }
+    if (applyPinchFromTouches()) return;
   }
   if (cameraDrag?.pointerId === event.pointerId) {
     renderer.panBy(event.clientX - cameraDrag.x, event.clientY - cameraDrag.y);
@@ -2095,6 +2218,9 @@ function setTool(tool: string) {
   }
   if (tool !== activeTool) inkTools.cancel();
   if (tool !== "pen") setPenPopoverOpen(false);
+  overlayGesture = idleOverlayGesture();
+  overlayGestureTarget = null;
+  overlayTouchIds.clear();
   activeTool = tool;
   if (tool !== "lasso") inkTools.clearSelection();
   if (tool !== "select") hoveredObjectId = null;
@@ -2104,7 +2230,7 @@ function setTool(tool: string) {
   toolButtons.forEach((button) => button.classList.toggle("is-active", button.dataset.tool === tool));
   syncToolMoreToggle();
   renderer.setTool(tool);
-  boardWorkspace.toggleAttribute("data-overlay-pass", overlayPassesPointer(tool));
+  boardWorkspace.toggleAttribute("data-overlay-pass", overlayPassesPointer(tool, isTouchBoardMode()));
   boardWorkspace.dataset.boardTool = tool;
   updateContextPanel();
 }

@@ -19,11 +19,18 @@ test("признак тач-режима читается с корневого 
   assert.equal(isTouchBoardMode({ hasAttribute: () => false }), false);
 });
 
-test("поля шаблона и текста пропускают жест, пока инструмент не «Выбор»", () => {
+test("на таче рука принимает поля шаблона, карандаш и указка пропускают жест", () => {
+  assert.equal(overlayPassesPointer("pan", true), false);
+  assert.equal(overlayPassesPointer("select", true), false);
+  assert.equal(overlayPassesPointer("pen", true), true);
+  assert.equal(overlayPassesPointer("pointer", true), true);
+  assert.equal(overlayPassesPointer("eraser", true), true);
+});
+
+test("на мыши pan по-прежнему проходит сквозь поля шаблона", () => {
   assert.equal(overlayPassesPointer("pan"), true);
-  assert.equal(overlayPassesPointer("pen"), true);
-  assert.equal(overlayPassesPointer("pointer"), true);
   assert.equal(overlayPassesPointer("select"), false);
+  assert.equal(overlayPassesPointer("pen"), true);
 });
 
 test("один палец с инструментом pan двигает доску", () => {

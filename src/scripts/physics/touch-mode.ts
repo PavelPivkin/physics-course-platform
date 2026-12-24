@@ -22,7 +22,13 @@ export function startingTool({ touch, select, panZoom }: StartingToolInput): str
   return panZoom ? "pan" : "none";
 }
 
-/** Поля и кнопки поверх холста не должны перехватывать жест, пока инструмент работает с самой доской. */
-export function overlayPassesPointer(tool: string) {
-  return tool !== "select";
+/**
+ * Поля пропускают жест, пока инструмент рисует, указывает или ставит объекты.
+ * На таче рука сама разбирает тап и сдвиг по шаблону; на мыши pan по-прежнему
+ * проходит сквозь поля, чтобы пробел и рука двигали доску как раньше.
+ */
+export function overlayPassesPointer(tool: string, touchBoard = false) {
+  if (tool === "select") return false;
+  if (touchBoard && tool === "pan") return false;
+  return true;
 }
