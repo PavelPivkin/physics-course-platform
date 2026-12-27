@@ -9,6 +9,7 @@ import { buildPhysicsBoardEmbedUrl } from "../scripts/physics/embed-url";
 interface Props {
   scene?: string;
   taskId?: string;
+  boardId?: string;
   frameId?: string;
   capabilities?: BoardEmbedCapability[];
   chrome?: BoardEmbedChrome;
@@ -21,6 +22,7 @@ interface Props {
 const {
   scene,
   taskId,
+  boardId,
   frameId,
   capabilities = ["panZoom", "select"],
   chrome = "compact",
@@ -30,7 +32,7 @@ const {
   activation = "visible",
 } = Astro.props;
 const base = import.meta.env.BASE_URL.replace(/\/?$/, "/");
-const iframeSource = buildPhysicsBoardEmbedUrl({ baseUrl: base, scene, taskId, frameId, capabilities, chrome });
+const iframeSource = buildPhysicsBoardEmbedUrl({ baseUrl: base, scene, taskId, boardId, frameId, capabilities, chrome });
 ---
 
 <div

@@ -29,6 +29,14 @@ test("встроенная доска принимает только извес
   assert.deepEqual([...config.capabilities], ["panZoom", "simulate"]);
   assert.equal(config.frameId, "demo");
   assert.equal(config.taskId, "momentum-skater-recoil");
+  assert.equal(config.boardId, null);
+});
+
+test("встроенная доска может открыть сохранённую доску ученика", () => {
+  const config = parseBoardEmbedConfig(new URLSearchParams("embed=1&chrome=none&capabilities=panZoom&board=board-1&frame=scheme"));
+  assert.equal(config.boardId, "board-1");
+  assert.equal(config.frameId, "scheme");
+  assert.equal(config.taskId, null);
 });
 
 test("сопоставляет инструменты с возможностями embed-режима", () => {

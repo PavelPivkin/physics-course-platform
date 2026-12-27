@@ -1,0 +1,333 @@
+import { useMemo, useState } from "react";
+import {
+  identifierToLatex,
+  siConversionRequired,
+  solutionSlotIds,
+  validateTaskSolution,
+  type TaskSolutionData,
+  type TaskSolutionValidation,
+} from "../../scripts/physics/task-solution-model.ts";
+import { parsePrompt } from "../../scripts/physics/task-solution-text.ts";
+import { filterUnitSuggestions } from "../../scripts/physics/unit-catalog.ts";
+import {
+  firstEmptySolutionSlot,
+  placeSolutionBlock,
+  removeSolutionBlock,
+  solutionStepsComplete,
+  stepSlotRange,
+  visibleSolutionStepCount,
+} from "../../lib/homework/guided-progress.ts";
+import { BlockContent, Latex } from "../tasks/ui.tsx";
+
+type Props = {
+  data: TaskSolutionData;
+  reveal: boolean;
+  locked: boolean;
+  onChange: (next: TaskSolutionData) => void;
+  onCheck: () => void;
+};
+
+function fieldState(reveal: boolean, state: string | undefined) {
+  if (!reveal) return undefined;
+  return state === "correct" ? "correct" : "incorrect";
+}
+
+function UnitField({
+  value,
+  disabled,
+  label,
+  onChange,
+}: {
+  value: string;
+  disabled: boolean;
+  label: string;
+  onChange: (value: string) => void;
+}) {
+  const [open, setOpen] = useState(false);
+  const suggestions = useMemo(() => filterUnitSuggestions(value), [value]);
+  return (
+    <div className="relative min-w-0">
+      <input
+        className="input w-full"
+        value={value}
+        disabled={disabled}
+        aria-label={label}
+        placeholder="единица"
+        onChange={(event) => { onChange(event.target.value); setOpen(true); }}
+        onFocus={() => setOpen(true)}
+        onBlur={() => window.setTimeout(() => setOpen(false), 120)}
+      />
+      {open && suggestions.length > 0 && (
+        <ul className="menu absolute z-10 mt-1 max-h-48 w-full overflow-auto rounded-box border border-base-content/15 bg-base-100 p-1 shadow">
+          {suggestions.map((unit) => (
+            <li key={unit.symbol}>
+              <button type="button" onMouseDown={(event) => event.preventDefault()} onClick={() => { onChange(unit.symbol); setOpen(false); }}>
+                {unit.symbol} · {unit.name}
+              </button>
+            </li>
+          ))}
+        </ul>
+      )}
+    </div>
+  );
+}
+
+export function HomeworkSolutionForm({ data, reveal, locked, onChange, onCheck }: Props) {
+  const [activeSlot, setActiveSlot] = useState<number | null>(null);
+  const validation: TaskSolutionValidation | null = reveal ? validateTaskSolution(data) : null;
+  const visibleCount = visibleSolutionStepCount(data);
+  const used = new Set(data.assembledBlockIds.filter(Boolean));
+  const available = data.blocks.filter((block) => !used.has(block.id));
+  const showAnswer = solutionStepsComplete(data);
+  const givenRows = data.givenRows.filter((row) => row.symbol);
+  const findRows = data.findRows.filter((row) => row.symbol);
+  const answerSymbol = findRows[0]?.symbol || data.expected.find[0] || "";
+
+  const commit = (mutate: (draft: TaskSolutionData) => void) => {
+    if (locked) return;
+    const next = structuredClone(data);
+    mutate(next);
+    onChange(next);
+  };
+
+  const fillSlot = (blockId: string) => {
+    const target = activeSlot ?? firstEmptySolutionSlot(data);
+    commit((draft) => placeSolutionBlock(draft, blockId, target));
+    setActiveSlot(null);
+  };
+
+  return (
+    <div className="grid gap-4">
+      <div className="homework-given-track" aria-label="Дано и СИ">
+        <section className="homework-given-pane">
+          <h3 className="text-lg">Дано</h3>
+          {givenRows.map((row) => (
+            <div key={row.id} className="homework-quantity-row" data-state={fieldState(reveal, validation?.given[row.id])}>
+              <Latex source={identifierToLatex(row.symbol)} />
+              <span>=</span>
+              <div className="grid grid-cols-[minmax(0,1fr)_minmax(5.5rem,7rem)] gap-2">
+                <input
+                  className="input w-full"
+                  value={row.value}
+                  disabled={locked}
+                  aria-label={`Значение ${row.symbol}`}
+                  onChange={(event) => commit((draft) => {
+                    const target = draft.givenRows.find((item) => item.id === row.id);
+                    if (target) target.value = event.target.value;
+                  })}
+                />
+                <UnitField
+                  value={row.unit}
+                  disabled={locked}
+                  label={`Единица ${row.symbol}`}
+                  onChange={(unit) => commit((draft) => {
+                    const target = draft.givenRows.find((item) => item.id === row.id);
+                    if (target) target.unit = unit;
+                  })}
+                />
+              </div>
+            </div>
+          ))}
+          {findRows.length > 0 && (
+            <>
+              <h3 className="text-lg">Найти</h3>
+              {findRows.map((row) => (
+                <div key={row.id} className="homework-quantity-row" data-state={fieldState(reveal, validation?.find[row.id])}>
+                  <Latex source={identifierToLatex(row.symbol)} />
+                  <span>— ?</span>
+                </div>
+              ))}
+            </>
+          )}
+        </section>
+        <section className="homework-given-pane">
+          <div className="flex items-center justify-between gap-2">
+            <h3 className="text-lg">СИ</h3>
+            <button
+              className="btn btn-ghost btn-sm"
+              type="button"
+              disabled={locked}
+              onClick={() => commit((draft) => {
+                for (const row of draft.siRows) {
+                  const numeric = Number(row.coefficient.replace(",", "."));
+                  if (!Number.isFinite(numeric) || numeric === 0) continue;
+                  if (draft.siMode === "decimal") {
+                    const exponent = Math.floor(Math.log10(Math.abs(numeric)));
+                    row.coefficient = String(numeric / 10 ** exponent).replace(".", ",");
+                    row.exponent = exponent;
+                  } else {
+                    row.coefficient = String(numeric * 10 ** row.exponent).replace(".", ",");
+                    row.exponent = 0;
+                  }
+                }
+                draft.siMode = draft.siMode === "decimal" ? "scientific" : "decimal";
+              })}
+            >
+              {data.siMode === "scientific" ? "×10ⁿ" : "123"}
+            </button>
+          </div>
+          {givenRows.map((row) => {
+            const si = data.siRows.find((item) => item.sourceId === row.id) || { sourceId: row.id, coefficient: "", exponent: 0, unit: "" };
+            const expected = data.expected.given.find((item) => item.symbol.replace(/[\s_{}\\]/g, "") === row.symbol.replace(/[\s_{}\\]/g, ""));
+            const required = expected ? siConversionRequired(expected) : false;
+            return (
+              <div key={row.id} className="homework-quantity-row" data-state={fieldState(reveal, validation?.si[row.id] ?? (required ? "incorrect" : undefined))}>
+                <Latex source={identifierToLatex(row.symbol)} />
+                <span>=</span>
+                <div className="grid grid-cols-[minmax(0,1fr)_auto_minmax(5.5rem,7rem)] gap-2">
+                  <input
+                    className="input w-full"
+                    value={si.coefficient}
+                    disabled={locked}
+                    aria-label={`СИ ${row.symbol}`}
+                    onChange={(event) => commit((draft) => {
+                      const target = draft.siRows.find((item) => item.sourceId === row.id);
+                      if (target) target.coefficient = event.target.value;
+                      else draft.siRows.push({ sourceId: row.id, coefficient: event.target.value, exponent: 0, unit: "" });
+                    })}
+                  />
+                  {data.siMode === "scientific" && (
+                    <input
+                      className="input w-16"
+                      type="number"
+                      min={-24}
+                      max={24}
+                      value={si.exponent}
+                      disabled={locked}
+                      aria-label={`Степень десяти ${row.symbol}`}
+                      onChange={(event) => commit((draft) => {
+                        const target = draft.siRows.find((item) => item.sourceId === row.id);
+                        if (target) target.exponent = Number(event.target.value) || 0;
+                      })}
+                    />
+                  )}
+                  <UnitField
+                    value={si.unit}
+                    disabled={locked}
+                    label={`Единица СИ ${row.symbol}`}
+                    onChange={(unit) => commit((draft) => {
+                      const target = draft.siRows.find((item) => item.sourceId === row.id);
+                      if (target) target.unit = unit;
+                      else draft.siRows.push({ sourceId: row.id, coefficient: "", exponent: 0, unit });
+                    })}
+                  />
+                </div>
+              </div>
+            );
+          })}
+        </section>
+      </div>
+
+      <section className="grid gap-3">
+        <h3 className="text-lg">Решение</h3>
+        <div className="homework-steps">
+          {data.solutionSteps.slice(0, visibleCount).map((step, stepIndex) => {
+            const { start } = stepSlotRange(data.solutionSteps, stepIndex);
+            let slotCursor = start;
+            return (
+              <article key={step.id} className="homework-step">
+                <span className="homework-step-number">{stepIndex + 1}</span>
+                <div className="grid gap-2 leading-relaxed">
+                  {parsePrompt(step.prompt).map((line, lineIndex) => {
+                    if (line.block) {
+                      const index = slotCursor;
+                      slotCursor += 1;
+                      return <Slot key={lineIndex} data={data} index={index} block wide active={activeSlot === index} reveal={reveal} locked={locked} onSelect={() => setActiveSlot(index)} onClear={() => commit((draft) => removeSolutionBlock(draft, index))} />;
+                    }
+                    return (
+                      <p key={lineIndex}>
+                        {line.segments.map((segment, segmentIndex) => {
+                          if (segment.type === "text") return <span key={segmentIndex}>{segment.value}</span>;
+                          if (segment.type === "math") return <Latex key={segmentIndex} source={segment.latex} />;
+                          const index = slotCursor;
+                          slotCursor += 1;
+                          return <Slot key={segmentIndex} data={data} index={index} active={activeSlot === index} reveal={reveal} locked={locked} onSelect={() => setActiveSlot(index)} onClear={() => commit((draft) => removeSolutionBlock(draft, index))} />;
+                        })}
+                      </p>
+                    );
+                  })}
+                  {step.expectedBlockId && !parsePrompt(step.prompt).some((line) => line.segments.some((segment) => segment.type === "slot")) && (
+                    <Slot data={data} index={start} block wide active={activeSlot === start} reveal={reveal} locked={locked} onSelect={() => setActiveSlot(start)} onClear={() => commit((draft) => removeSolutionBlock(draft, start))} />
+                  )}
+                </div>
+              </article>
+            );
+          })}
+        </div>
+        {available.length > 0 && !locked && (
+          <div className="homework-palette" aria-label="Блоки решения">
+            {available.map((block) => (
+              <button key={block.id} className="btn homework-block" type="button" onClick={() => fillSlot(block.id)}>
+                <BlockContent kind={block.kind} content={block.content} />
+              </button>
+            ))}
+          </div>
+        )}
+      </section>
+
+      {showAnswer && (
+        <section className="homework-answer grid gap-3 rounded-box border border-base-content/15 bg-base-200 p-4" data-state={fieldState(reveal, validation?.answer)}>
+          <h3 className="text-lg">Ответ</h3>
+          <div className="homework-quantity-row">
+            {answerSymbol ? <Latex source={identifierToLatex(answerSymbol)} /> : <span>Ответ</span>}
+            <span>=</span>
+            <div className="grid grid-cols-[minmax(0,1fr)_minmax(5.5rem,7rem)] gap-2">
+              <input
+                className="input w-full"
+                value={data.answer.value}
+                disabled={locked}
+                aria-label="Значение ответа"
+                onChange={(event) => commit((draft) => { draft.answer.value = event.target.value; })}
+              />
+              <UnitField
+                value={data.answer.unit}
+                disabled={locked}
+                label="Единица ответа"
+                onChange={(unit) => commit((draft) => { draft.answer.unit = unit; })}
+              />
+            </div>
+          </div>
+          <button className="btn w-fit" type="button" disabled={locked} onClick={onCheck}>Проверить</button>
+        </section>
+      )}
+      <div className="homework-solver-end" aria-hidden="true" />
+    </div>
+  );
+}
+
+function Slot({
+  data,
+  index,
+  block,
+  wide,
+  active,
+  reveal,
+  locked,
+  onSelect,
+  onClear,
+}: {
+  data: TaskSolutionData;
+  index: number;
+  block?: boolean;
+  wide?: boolean;
+  active: boolean;
+  reveal: boolean;
+  locked: boolean;
+  onSelect: () => void;
+  onClear: () => void;
+}) {
+  const blockId = data.assembledBlockIds[index];
+  const filled = blockId ? data.blocks.find((item) => item.id === blockId) : undefined;
+  const expected = solutionSlotIds(data.solutionSteps)[index];
+  const incorrect = reveal && filled && expected && filled.id !== expected;
+  return (
+    <button
+      type="button"
+      className={`homework-slot${wide || block ? " is-block" : ""}${active ? " is-active" : ""}${incorrect ? " is-incorrect" : ""}`}
+      disabled={locked}
+      onClick={() => { if (filled) onClear(); else onSelect(); }}
+    >
+      {filled ? <BlockContent kind={filled.kind} content={filled.content} /> : <span className="opacity-60">блок</span>}
+    </button>
+  );
+}

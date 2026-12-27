@@ -4,6 +4,7 @@ export type BoardEmbedUrlOptions = {
   baseUrl: string;
   scene?: string;
   taskId?: string;
+  boardId?: string;
   frameId?: string;
   capabilities?: BoardEmbedCapability[];
   chrome?: BoardEmbedChrome;
@@ -13,11 +14,13 @@ export function buildPhysicsBoardEmbedUrl({
   baseUrl,
   scene,
   taskId,
+  boardId,
   frameId,
   capabilities = ["panZoom", "select"],
   chrome = "compact",
 }: BoardEmbedUrlOptions) {
-  if ((!scene && !taskId) || (scene && taskId)) throw new Error("Укажите либо JSON-сцену, либо taskId встроенной доски");
+  const sources = [scene, taskId, boardId].filter(Boolean);
+  if (sources.length !== 1) throw new Error("Укажите JSON-сцену, taskId или сохранённую доску встроенного просмотра");
   const base = baseUrl.replace(/\/?$/, "/");
   const query = new URLSearchParams({ embed: "1", chrome, capabilities: capabilities.join(",") });
   if (scene) {
@@ -25,6 +28,7 @@ export function buildPhysicsBoardEmbedUrl({
     query.set("scene", sceneUrl);
   }
   if (taskId) query.set("task", taskId);
+  if (boardId) query.set("board", boardId);
   if (frameId) query.set("frame", frameId);
   return `${base}canvas/?${query.toString()}`;
 }

@@ -15,6 +15,7 @@ import type { Assignment, AssignmentItem, AssignmentItemStatus } from "../../typ
 import { AuthGate } from "../gamification/AccountPanel.tsx";
 import { OrbitLoader } from "../gamification/OrbitLoader.tsx";
 import { HomeworkBoardOpen } from "./HomeworkBoardOpen.tsx";
+import { HomeworkBoardSolver } from "./HomeworkBoardSolver.tsx";
 import { useLoad } from "../gamification/socialShared.tsx";
 import { useAccount } from "../gamification/useAccount.ts";
 import { IconCheck, IconChevronLeft, IconChevronRight, IconPlay } from "../tasks/icons.tsx";
@@ -49,6 +50,7 @@ function HomeworkStep({
   onMove,
   onSubmit,
   onSolve,
+  onConfirmed,
 }: {
   assignment: Assignment;
   items: AssignmentItem[];
@@ -62,6 +64,7 @@ function HomeworkStep({
   onMove: (delta: number) => void;
   onSubmit: (itemId: string) => void;
   onSolve: (item: AssignmentItem) => void;
+  onConfirmed: (itemId: string) => void;
 }) {
   const item = items[index];
   const status = item.status ?? "open";
@@ -105,14 +108,21 @@ function HomeworkStep({
         <div className="alert" role="alert"><span>Это задание сейчас недоступно: его нет в опубликованном банке.</span></div>
       )}
 
-      {item.mode !== "auto" && (
+      {item.mode === "board_guided" && (
+        <HomeworkBoardSolver
+          item={item}
+          assignmentId={assignment.id}
+          accepted={accepted}
+          onSolveOnBoard={() => onSolve(item)}
+          onConfirmed={() => onConfirmed(item.id)}
+        />
+      )}
+
+      {item.mode === "offline" && (
         <div className="grid gap-4">
           <h2 className="text-xl leading-snug">{item.title}</h2>
           {item.statement && item.statement !== item.title && (
             <p className="whitespace-pre-wrap text-base leading-relaxed">{item.statement}</p>
-          )}
-          {item.mode === "board_guided" && (
-            <button className="btn w-fit" type="button" onClick={() => onSolve(item)}>Решать</button>
           )}
           {showSubmit && (
             <button className="btn w-fit" type="button" disabled={busy} onClick={() => onSubmit(item.id)}>
@@ -258,6 +268,9 @@ function HomeworkContent({ id, base }: { id: string; base: string }) {
         onSolve={(item) => {
           setProblem("");
           setSolving(item);
+        }}
+        onConfirmed={(itemId) => {
+          setLocalStatus((prev) => (prev[itemId] === "confirmed" ? prev : { ...prev, [itemId]: "confirmed" }));
         }}
       />
     );

@@ -2781,13 +2781,18 @@ function applyEmbedConfiguration() {
 }
 
 async function loadEmbeddedScene() {
-  if (!embedConfig.sceneUrl && !embedConfig.taskId) {
-    showToast("Для встроенной доски не указана сцена или задача");
+  if (!embedConfig.sceneUrl && !embedConfig.taskId && !embedConfig.boardId) {
+    showToast("Для встроенной доски не указана сцена, задача или сохранённая доска");
     return;
   }
   try {
     let scenePayload: unknown;
-    if (embedConfig.taskId) {
+    if (embedConfig.boardId) {
+      const account = getAccount();
+      await account.init();
+      if (!account.client) throw new Error("Для схемы домашней работы нужно войти в аккаунт");
+      scenePayload = (await account.client.board(embedConfig.boardId)).document;
+    } else if (embedConfig.taskId) {
       scenePayload = createTaskDocument(embedConfig.taskId, { mode: "guided" });
     } else {
       const url = new URL(embedConfig.sceneUrl!, window.location.href);

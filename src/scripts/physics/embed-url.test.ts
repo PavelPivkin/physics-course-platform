@@ -28,3 +28,18 @@ test("строит ссылку на задачу без отдельного JS
   assert.equal(query.has("scene"), false);
   assert.equal(query.get("capabilities"), "panZoom,select,edit");
 });
+
+test("строит ссылку на сохранённую доску и выбранный фрейм", () => {
+  const url = buildPhysicsBoardEmbedUrl({
+    baseUrl: "/",
+    boardId: "board-1",
+    frameId: "scheme",
+    chrome: "none",
+    capabilities: ["panZoom"],
+  });
+  const query = new URLSearchParams(url.split("?")[1]);
+  assert.equal(query.get("board"), "board-1");
+  assert.equal(query.get("frame"), "scheme");
+  assert.equal(query.has("task"), false);
+  assert.equal(query.has("scene"), false);
+});
