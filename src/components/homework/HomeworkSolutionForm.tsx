@@ -1,4 +1,4 @@
-import { useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import {
   identifierToLatex,
   siConversionRequired,
@@ -8,6 +8,7 @@ import {
   type TaskSolutionValidation,
 } from "../../scripts/physics/task-solution-model.ts";
 import { parsePrompt } from "../../scripts/physics/task-solution-text.ts";
+import { stickyPaletteTranslation } from "../../scripts/physics/sticky-palette.ts";
 import { filterUnitSuggestions } from "../../scripts/physics/unit-catalog.ts";
 import {
   firstEmptySolutionSlot,
@@ -72,33 +73,13 @@ function UnitField({
   );
 }
 
-function limitPaletteRows(palette: HTMLElement, rows: number) {
-  const scrollTop = palette.scrollTop;
-  palette.scrollTop = 0;
-  const buttons = [...palette.children].filter((node): node is HTMLElement => node instanceof HTMLElement);
-  const paletteTop = palette.getBoundingClientRect().top;
-  const tops = [...new Set(buttons.map((button) => Math.round(button.getBoundingClientRect().top - paletteTop)))].sort((left, right) => left - right);
-  if (tops.length <= rows) {
-    palette.style.maxHeight = "";
-    palette.style.overflowY = "";
-    palette.scrollTop = scrollTop;
-    return;
-  }
-  const lastTop = tops[rows - 1]!;
-  const lastRow = buttons.filter((button) => Math.round(button.getBoundingClientRect().top - paletteTop) === lastTop);
-  const bottom = Math.max(...lastRow.map((button) => button.getBoundingClientRect().bottom - paletteTop));
-  const padding = Number.parseFloat(getComputedStyle(palette).paddingBottom) || 0;
-  palette.style.maxHeight = `${Math.ceil(bottom + padding)}px`;
-  palette.style.overflowY = "auto";
-  palette.scrollTop = scrollTop;
-}
-
 export function HomeworkSolutionForm({ data, reveal, locked, onChange, onCheck }: Props) {
   const [activeSlot, setActiveSlot] = useState<number | null>(null);
   const [siOffscreen, setSiOffscreen] = useState(false);
   const trackRef = useRef<HTMLDivElement>(null);
   const siRef = useRef<HTMLElement>(null);
   const paletteRef = useRef<HTMLDivElement>(null);
+  const firstStepRef = useRef<HTMLElement>(null);
   const validation: TaskSolutionValidation | null = reveal ? validateTaskSolution(data) : null;
   const visibleCount = visibleSolutionStepCount(data);
   const used = new Set(data.assembledBlockIds.filter(Boolean));
@@ -118,24 +99,29 @@ export function HomeworkSolutionForm({ data, reveal, locked, onChange, onCheck }
     return () => observer.disconnect();
   }, [givenRows.length]);
 
-  useLayoutEffect(() => {
+  useEffect(() => {
     const palette = paletteRef.current;
-    if (!palette) {
-      document.documentElement.style.removeProperty("--homework-palette-space");
-      return;
-    }
-    const apply = () => {
-      limitPaletteRows(palette, 3);
-      document.documentElement.style.setProperty("--homework-palette-space", `${palette.offsetHeight + 8}px`);
+    const firstStep = firstStepRef.current;
+    if (!palette || !firstStep) return;
+    const update = () => {
+      palette.style.transform = "";
+      const natural = palette.getBoundingClientRect();
+      const mobile = window.matchMedia("(max-width: 980px)").matches;
+      const viewportBottom = window.innerHeight - (mobile ? 70 : 12);
+      const translateY = stickyPaletteTranslation(natural.top, natural.bottom, viewportBottom, firstStep.getBoundingClientRect().bottom);
+      palette.style.transform = translateY < -0.5 ? `translateY(${translateY}px)` : "";
+      palette.classList.toggle("is-stuck", translateY < -0.5);
     };
-    apply();
-    const resize = new ResizeObserver(apply);
-    resize.observe(palette);
+    update();
+    window.addEventListener("scroll", update, { passive: true });
+    window.addEventListener("resize", update);
     return () => {
-      resize.disconnect();
-      document.documentElement.style.removeProperty("--homework-palette-space");
+      window.removeEventListener("scroll", update);
+      window.removeEventListener("resize", update);
+      palette.style.transform = "";
+      palette.classList.remove("is-stuck");
     };
-  }, [locked, available.map((block) => block.id).join("|")]);
+  }, [locked, visibleCount, available.map((block) => block.id).join("|")]);
 
   const openSi = () => {
     const pane = siRef.current;
@@ -191,6 +177,11 @@ export function HomeworkSolutionForm({ data, reveal, locked, onChange, onCheck }
               </div>
             </div>
           ))}
+          {siOffscreen && (
+            <button className="btn btn-sm homework-si-jump" type="button" onClick={openSi}>
+              Заполнить в СИ
+            </button>
+          )}
         </section>
         <section ref={siRef} className="homework-given-pane" id="homework-si">
           <div className="flex items-center justify-between gap-2">
@@ -283,13 +274,13 @@ export function HomeworkSolutionForm({ data, reveal, locked, onChange, onCheck }
       )}
 
       <section className="grid gap-3">
-        <h3 className="text-lg">Решение</h3>
+        <h3 className="homework-solution-title text-lg">Решение</h3>
         <div className="homework-steps">
           {data.solutionSteps.slice(0, visibleCount).map((step, stepIndex) => {
             const { start } = stepSlotRange(data.solutionSteps, stepIndex);
             let slotCursor = start;
             return (
-              <article key={step.id} className="homework-step">
+              <article key={step.id} ref={stepIndex === 0 ? firstStepRef : undefined} className="homework-step">
                 <span className="homework-step-number">{stepIndex + 1}</span>
                 <div className="grid gap-2 leading-relaxed">
                   {parsePrompt(step.prompt).map((line, lineIndex) => {
@@ -328,12 +319,6 @@ export function HomeworkSolutionForm({ data, reveal, locked, onChange, onCheck }
           </div>
         )}
       </section>
-
-      {siOffscreen && (
-        <button className="btn btn-sm homework-si-jump" type="button" onClick={openSi}>
-          Заполнить в СИ
-        </button>
-      )}
 
       {showAnswer && (
         <section className="homework-answer grid gap-3 rounded-box border border-base-content/15 bg-base-200 p-4" data-state={fieldState(reveal, validation?.answer)}>

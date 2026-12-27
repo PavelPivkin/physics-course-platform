@@ -23,14 +23,28 @@ export const COMMON_PHYSICS_UNITS: readonly UnitSuggestion[] = [
 ];
 
 export function filterUnitSuggestions(query: string, limit = 8) {
+  const raw = query.trim();
   const normalized = normalize(query);
   if (!normalized) return [];
   return COMMON_PHYSICS_UNITS
     .map((unit) => ({ unit, symbol: normalize(unit.symbol), name: normalize(unit.name) }))
     .filter(({ symbol, name }) => symbol.includes(normalized) || name.includes(normalized))
-    .sort((a, b) => Number(!a.symbol.startsWith(normalized)) - Number(!b.symbol.startsWith(normalized)) || a.symbol.length - b.symbol.length)
+    .sort((a, b) => Number(!a.unit.symbol.startsWith(raw)) - Number(!b.unit.symbol.startsWith(raw))
+      || Number(!a.symbol.startsWith(normalized)) - Number(!b.symbol.startsWith(normalized))
+      || a.symbol.length - b.symbol.length)
     .slice(0, Math.max(1, limit))
     .map(({ unit }) => unit);
+}
+
+/** Н/кг и м/с² — одна и та же единица ускорения. */
+export function unitsEqual(left: string, right: string) {
+  return canonicalUnit(left) === canonicalUnit(right);
+}
+
+function canonicalUnit(value: string) {
+  const unit = normalize(value).replace(/²/g, "2").replace(/\^2/g, "2");
+  if (unit === "н/кг" || unit === "n/kg") return "м/с2";
+  return unit;
 }
 
 function normalize(value: string) {

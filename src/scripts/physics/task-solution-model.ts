@@ -81,6 +81,7 @@ export type TaskSolutionValidation = {
 };
 
 import { promptSlotIds, sanitizePromptSlots } from "./task-solution-text.ts";
+import { unitsEqual } from "./unit-catalog.ts";
 
 let rowSequence = 0;
 const nextRowId = () => `row-${Date.now().toString(36)}-${(++rowSequence).toString(36)}`;
@@ -189,19 +190,19 @@ export function validateTaskSolution(data: TaskSolutionData): TaskSolutionValida
   for (const row of data.givenRows) {
     if (!row.symbol && !row.value) { result.given[row.id] = "empty"; continue; }
     const target = expected.given.find((item) => normalizedSymbol(item.symbol) === normalizedSymbol(row.symbol));
-    result.given[row.id] = target && (!target.value || normalizedValue(target.value) === normalizedValue(row.value)) && (!target.unit || normalizedUnit(target.unit) === normalizedUnit(row.unit)) ? "correct" : "incorrect";
+    result.given[row.id] = target && (!target.value || normalizedValue(target.value) === normalizedValue(row.value)) && (!target.unit || unitsEqual(target.unit, row.unit)) ? "correct" : "incorrect";
     const si = data.siRows.find((item) => item.sourceId === row.id);
     if (!si?.coefficient) { result.si[row.id] = "empty"; continue; }
     const actual = Number(si.coefficient.replace(",", ".")) * 10 ** si.exponent;
     const tolerance = Math.max(1e-9, Math.abs(target?.siValue || 0) * 1e-6);
-    result.si[row.id] = target?.siValue !== undefined && Math.abs(actual - target.siValue) <= tolerance && (!target.siUnit || normalizedUnit(si.unit) === normalizedUnit(target.siUnit)) ? "correct" : "incorrect";
+    result.si[row.id] = target?.siValue !== undefined && Math.abs(actual - target.siValue) <= tolerance && (!target.siUnit || unitsEqual(si.unit, target.siUnit)) ? "correct" : "incorrect";
   }
   for (const row of data.findRows) {
     if (!row.symbol) { result.find[row.id] = "empty"; continue; }
     result.find[row.id] = expected.find.some((symbol) => normalizedSymbol(symbol) === normalizedSymbol(row.symbol)) ? "correct" : "incorrect";
   }
   result.solution = data.assembledBlockIds.length ? arraysEqual(data.assembledBlockIds, expected.solutionBlockIds) ? "correct" : "incorrect" : "empty";
-  result.answer = data.answer.value ? normalizedValue(data.answer.value) === normalizedValue(expected.answer.value) && normalizedUnit(data.answer.unit) === normalizedUnit(expected.answer.unit) ? "correct" : "incorrect" : "empty";
+  result.answer = data.answer.value ? normalizedValue(data.answer.value) === normalizedValue(expected.answer.value) && unitsEqual(data.answer.unit, expected.answer.unit) ? "correct" : "incorrect" : "empty";
   const expectedGivenSymbols = new Set(expected.given.map((item) => normalizedSymbol(item.symbol)));
   const actualGivenSymbols = new Set(data.givenRows.filter((row) => row.symbol).map((row) => normalizedSymbol(row.symbol)));
   const expectedFindSymbols = new Set(expected.find.map(normalizedSymbol));
@@ -228,7 +229,7 @@ const expectedGivenNumber = (value?: string) => {
 export function siConversionRequired(item: ExpectedQuantity): boolean {
   if (item.siValue === undefined) return false;
   const given = expectedGivenNumber(item.value);
-  const unitDiffers = Boolean(item.siUnit) && normalizedUnit(item.unit || "") !== normalizedUnit(item.siUnit || "");
+  const unitDiffers = Boolean(item.siUnit) && !unitsEqual(item.unit || "", item.siUnit || "");
   if (given === undefined) return true;
   const tolerance = Math.max(1e-9, Math.abs(item.siValue) * 1e-6);
   return unitDiffers || Math.abs(given - item.siValue) > tolerance;
@@ -374,6 +375,5 @@ function normalizeAnswer(value: unknown) {
 // Регистр различает физические величины: M и m, T и t, V и v.
 const normalizedSymbol = (value: string) => value.replace(/[\s_{}\\]/g, "");
 const normalizedValue = (value: string) => value.trim().toLowerCase().replace(",", ".").replace(/\s+/g, "");
-const normalizedUnit = (value: string) => value.trim().toLowerCase().replace(/\s+/g, "");
 const arraysEqual = (a: string[], b: string[]) => a.length === b.length && a.every((value, index) => value === b[index]);
 const setsEqual = (a: Set<string>, b: Set<string>) => a.size === b.size && [...a].every((value) => b.has(value));

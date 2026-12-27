@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { filterUnitSuggestions } from "./unit-catalog.ts";
+import { filterUnitSuggestions, unitsEqual } from "./unit-catalog.ts";
 
 test("фильтрует единицы по обозначению и полному названию", () => {
   assert.equal(filterUnitSuggestions("кН")[0]?.symbol, "кН");
@@ -16,4 +16,16 @@ test("находит тысячу километров по записи из у
 
 test("не показывает список единиц до начала ввода", () => {
   assert.deepEqual(filterUnitSuggestions(""), []);
+});
+
+test("по запросу Н показывает ньютон на килограмм", () => {
+  assert.equal(filterUnitSuggestions("Н/кг")[0]?.symbol, "Н/кг");
+  assert.equal(filterUnitSuggestions("Н / кг")[0]?.symbol, "Н/кг");
+  assert.ok(filterUnitSuggestions("Н").some((unit) => unit.symbol === "Н/кг"));
+});
+
+test("считает Н/кг и м/с² одной единицей", () => {
+  assert.equal(unitsEqual("Н/кг", "м/с²"), true);
+  assert.equal(unitsEqual("Н / кг", "м/с^2"), true);
+  assert.equal(unitsEqual("м/с²", "м/с"), false);
 });

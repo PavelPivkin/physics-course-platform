@@ -29,6 +29,10 @@
   scroll-snap-align: start;
 }
 
+.homework-si-jump {
+  justify-self: end;
+}
+
 .homework-find-pane {
   flex-basis: auto;
 }
@@ -49,6 +53,10 @@
 .homework-quantity-row[data-state="correct"] .input,
 .homework-answer[data-state="correct"] .input {
   outline: 2px solid var(--color-success);
+}
+
+.homework-solution-title {
+  padding-inline: 1rem;
 }
 
 .homework-steps {
@@ -115,33 +123,33 @@
 }
 
 .homework-palette {
-  position: sticky;
-  bottom: 0.75rem;
+  position: relative;
   z-index: 20;
   display: flex;
-  flex-wrap: wrap;
-  align-content: flex-start;
+  flex-wrap: nowrap;
   gap: 0.5rem;
+  min-width: 0;
+  overflow-x: auto;
+  overflow-y: hidden;
   padding: 0.75rem;
   border: 1px solid color-mix(in srgb, var(--color-base-content) 15%, transparent);
   border-radius: var(--radius-box, 1rem);
   background: color-mix(in srgb, var(--color-base-100) 92%, transparent);
   backdrop-filter: blur(12px);
+  -webkit-overflow-scrolling: touch;
+}
+
+.homework-palette.is-stuck {
+  box-shadow: 0 -8px 24px color-mix(in srgb, var(--color-base-content) 12%, transparent);
 }
 
 .homework-block {
+  flex: 0 0 auto;
   height: auto;
   min-height: 2.75rem;
-  max-width: 100%;
+  max-width: min(18rem, 80vw);
   white-space: normal;
   text-align: left;
-}
-
-.homework-si-jump {
-  position: fixed;
-  z-index: 26;
-  right: 0.75rem;
-  bottom: calc(0.75rem + var(--homework-palette-space, 0px));
 }
 
 .homework-solver-end {
@@ -172,8 +180,6 @@
 }
 
 @media (max-width: 980px) {
-  .homework-palette { bottom: calc(62px + 0.5rem); }
-  .homework-si-jump { bottom: calc(62px + 0.5rem + var(--homework-palette-space, 0px)); }
   .homework-solver-end { height: 8.5rem; }
 }
 

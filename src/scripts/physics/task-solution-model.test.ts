@@ -158,6 +158,23 @@ test("не требует СИ, если величины уже записан�
   assert.equal(taskSolutionCheckMessage(data), "Решение заполнено верно");
 });
 
+test("принимает Н/кг вместо м/с² в Дано, СИ и ответе", () => {
+  const data = createTaskSolutionData();
+  data.mode = "guided";
+  data.givenRows = [{ id: "g", symbol: "g", value: "10", unit: "Н/кг" }, { id: "empty", symbol: "", value: "", unit: "" }];
+  data.findRows = [{ id: "a", symbol: "a" }, { id: "empty-find", symbol: "" }];
+  data.siRows = [{ sourceId: "g", coefficient: "10", exponent: 0, unit: "Н / кг" }];
+  data.answer = { value: "10", unit: "Н/кг" };
+  data.expected = {
+    given: [{ symbol: "g", value: "10", unit: "м/с²", siValue: 10, siUnit: "м/с²" }],
+    find: ["a"],
+    solutionBlockIds: [],
+    answer: { value: "10", unit: "м/с²" },
+  };
+  assert.equal(siConversionRequired(data.expected.given[0]!), false);
+  assert.equal(validateTaskSolution(data).complete, true);
+});
+
 test("требует СИ только для величин, которые ещё нужно перевести", () => {
   const data = createTaskSolutionData();
   data.mode = "guided";
