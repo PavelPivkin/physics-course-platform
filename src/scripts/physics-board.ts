@@ -50,7 +50,7 @@ import { fetchIceServers } from "../lib/boards/ice";
 import { resolveApiBase } from "../lib/gamification/api";
 import { boardTaskById, displayedBoardTaskId } from "../data/boardTasks";
 import { formulaPaletteSections, parseFormulaPaletteSection } from "../data/boardFormulas";
-import { cloneTaskGroup, createTaskDocument, objectsForCatalogItem, type TaskPlacementMode } from "./physics/task-scenes";
+import { cloneTaskGroup, createTaskDocument, objectsForCatalogItem, solutionDiagramFrameId, type TaskPlacementMode } from "./physics/task-scenes";
 import { pointerDownIntent } from "./physics/pointer-intent";
 import { isTouchBoardMode, overlayPassesPointer, startingTool } from "./physics/touch-mode";
 import {
@@ -2793,7 +2793,18 @@ async function loadEmbeddedScene() {
       if (!account.client) throw new Error("Для схемы домашней работы нужно войти в аккаунт");
       scenePayload = (await account.client.board(embedConfig.boardId)).document;
     } else if (embedConfig.taskId) {
-      scenePayload = createTaskDocument(embedConfig.taskId, { mode: "guided" });
+      const account = getAccount();
+      await account.init();
+      const repo = createBankRepository(account.client, import.meta.env.BASE_URL);
+      const item = await repo.get(embedConfig.taskId).catch(() => null);
+      const scene = await repo.scene(embedConfig.taskId).catch(() => null);
+      scenePayload = createTaskDocument(embedConfig.taskId, {
+        mode: "guided",
+        scene,
+        statement: item?.statement,
+        title: item?.title,
+        sceneKind: item?.sceneKind ?? null,
+      });
     } else {
       const url = new URL(embedConfig.sceneUrl!, window.location.href);
       if (url.origin !== window.location.origin) throw new Error("JSON встроенной доски должен находиться на том же сайте");
@@ -2802,19 +2813,20 @@ async function loadEmbeddedScene() {
       scenePayload = await response.json() as unknown;
     }
     const loaded = normalizeObjects(readBoardPayload(scenePayload));
-    objects = embedConfig.frameId ? selectFrameObjects(loaded, embedConfig.frameId) : loaded;
-    if (embedConfig.frameId && !objects.some((object) => object.id === embedConfig.frameId && object.kind === "frame")) {
+    const frameId = embedConfig.frameId === "solution" ? solutionDiagramFrameId(loaded) : embedConfig.frameId;
+    objects = frameId ? selectFrameObjects(loaded, frameId) : loaded;
+    if (frameId && !objects.some((object) => object.id === frameId && object.kind === "frame")) {
       throw new Error(`Фрейм «${embedConfig.frameId}» не найден в JSON-сцене`);
     }
     objects = new PhysicsScene(objects).validateForces();
     scene = new PhysicsScene(objects);
     selection.clear();
-    if (!embedConfig.frameId) {
+    if (!frameId) {
       const embeddedInk = readBoardInk(scenePayload);
       if (embeddedInk) inkStore.replaceAll(embeddedInk);
     }
     render();
-    const frame = embedConfig.frameId ? scene.get(embedConfig.frameId) : undefined;
+    const frame = frameId ? scene.get(frameId) : undefined;
     if (frame?.kind === "frame") {
       renderer.fitBounds(scene.entity(frame).bounds(), 36);
     } else if (objects.length) {

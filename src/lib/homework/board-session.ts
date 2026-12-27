@@ -1,6 +1,8 @@
 import { getAccount } from "../gamification/account.ts";
 import { ApiClientError } from "../gamification/api.ts";
+import { createBankRepository } from "../bank/repository.ts";
 import { createBoardDocument, type BoardDocument } from "../../scripts/physics/scene-storage.ts";
+import { createTaskDocument } from "../../scripts/physics/task-scenes.ts";
 import { normalizeTaskSolutionData, type TaskSolutionData } from "../../scripts/physics/task-solution-model.ts";
 import type { BoardObject } from "../../scripts/physics/model.ts";
 import type { SavedBoard } from "../../types/boards.ts";
@@ -40,6 +42,27 @@ export type HomeworkBoardSession = {
   flush: () => Promise<SavedBoard>;
   check: () => Promise<{ ok: boolean; status: string; complete: boolean }>;
 };
+
+/** Личную доску пункта может открыть только ученик. Для просмотра задачи это не ошибка экрана. */
+export function isStudentBoardDenied(error: unknown) {
+  return error instanceof ApiClientError && error.status === 403 && /только ученик/.test(error.message);
+}
+
+/** Задача банка без привязки к ученику: чтобы преподаватель мог пройти слайд. */
+export async function loadHomeworkPreviewDocument(taskId: string) {
+  const account = getAccount();
+  await account.init();
+  const repo = createBankRepository(account.client, import.meta.env.BASE_URL);
+  const item = await repo.get(taskId);
+  const scene = await repo.scene(taskId);
+  return createTaskDocument(taskId, {
+    mode: "guided",
+    scene,
+    statement: item?.statement,
+    title: item?.title,
+    sceneKind: item?.sceneKind ?? null,
+  });
+}
 
 /** Личная доска пункта ДЗ: открыть, сохранить решение и проверить на сервере. */
 export async function openHomeworkBoardSession(input: {

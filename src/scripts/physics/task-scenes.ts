@@ -124,6 +124,15 @@ function applyStatement(objects: BoardObject[], title?: string, statement?: stri
   });
 }
 
+/** Фрейм схемы внутри шаблона решения. `solution` в embed означает именно его. */
+export function solutionDiagramFrameId(objects: readonly BoardObject[]): string | null {
+  const template = objects.find((object) => object.kind === "solution-template");
+  const nested = template
+    ? objects.find((object) => object.kind === "frame" && object.parentId === template.id)
+    : undefined;
+  return nested?.id ?? objects.find((object) => object.kind === "frame")?.id ?? null;
+}
+
 export function createTaskDocument(taskId: string | null, options: TaskDocumentOptions | (() => string) = {}) {
   const { mode, idFactory, preserveIds, scene, statement, title, sceneKind } = normalizeTaskDocumentOptions(options);
   if (!taskId) return createBoardDocument([], []);
