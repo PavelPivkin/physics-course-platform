@@ -81,6 +81,10 @@ export function HomeworkSolutionForm({ data, reveal, locked, onChange, onCheck }
   const visibleCount = visibleSolutionStepCount(data);
   const used = new Set(data.assembledBlockIds.filter(Boolean));
   const available = data.blocks.filter((block) => !used.has(block.id));
+  const paletteRowCount = Math.min(3, available.length);
+  const paletteRows = Array.from({ length: paletteRowCount }, (_, row) =>
+    available.filter((_, index) => index % paletteRowCount === row),
+  );
   const showAnswer = solutionStepsComplete(data);
   const givenRows = data.givenRows.filter((row) => row.symbol);
   const findRows = data.findRows.filter((row) => row.symbol);
@@ -291,15 +295,15 @@ export function HomeworkSolutionForm({ data, reveal, locked, onChange, onCheck }
           })}
         </div>
         {available.length > 0 && !locked && (
-          <div
-            className="homework-palette"
-            aria-label="Блоки решения"
-            style={{ gridTemplateRows: `repeat(${Math.min(3, available.length)}, auto)` }}
-          >
-            {available.map((block) => (
-              <button key={block.id} className={`btn homework-block${block.kind === "formula" ? " is-formula" : ""}`} type="button" onClick={() => fillSlot(block.id)}>
-                <BlockContent kind={block.kind} content={block.content} />
-              </button>
+          <div className="homework-palette" aria-label="Блоки решения">
+            {paletteRows.map((row, rowIndex) => (
+              <div key={rowIndex} className="homework-palette-row">
+                {row.map((block) => (
+                  <button key={block.id} className={`btn homework-block${block.kind === "formula" ? " is-formula" : ""}`} type="button" onClick={() => fillSlot(block.id)}>
+                    <BlockContent kind={block.kind} content={block.content} />
+                  </button>
+                ))}
+              </div>
             ))}
           </div>
         )}

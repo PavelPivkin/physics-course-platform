@@ -174,10 +174,8 @@
 }
 
 .homework-palette {
-  display: grid;
-  grid-template-rows: repeat(3, auto);
-  grid-auto-flow: column;
-  grid-auto-columns: max-content;
+  display: flex;
+  flex-direction: column;
   gap: 0.5rem;
   min-width: 0;
   overflow-x: auto;
@@ -187,6 +185,14 @@
   border-radius: var(--radius-box, 1rem);
   background: var(--color-base-100);
   -webkit-overflow-scrolling: touch;
+}
+
+.homework-palette-row {
+  display: flex;
+  flex-wrap: nowrap;
+  align-items: center;
+  gap: 0.5rem;
+  width: max-content;
 }
 
 .homework-block {
