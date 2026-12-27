@@ -49,7 +49,7 @@ function UnitField({
   return (
     <div className="relative min-w-0">
       <input
-        className="input w-full"
+        className="input w-full min-w-0"
         value={value}
         disabled={disabled}
         aria-label={label}
@@ -156,7 +156,7 @@ export function HomeworkSolutionForm({ data, reveal, locked, onChange, onCheck }
               <span>=</span>
               <div className="grid grid-cols-[minmax(0,1fr)_minmax(5.5rem,7rem)] gap-2">
                 <input
-                  className="input w-full"
+                  className="input w-full min-w-0"
                   value={row.value}
                   disabled={locked}
                   aria-label={`Значение ${row.symbol}`}
@@ -177,11 +177,16 @@ export function HomeworkSolutionForm({ data, reveal, locked, onChange, onCheck }
               </div>
             </div>
           ))}
-          {siOffscreen && (
-            <button className="btn btn-sm homework-si-jump" type="button" onClick={openSi}>
+          <div className="homework-si-jump-slot">
+            <button
+              className={`btn btn-sm homework-si-jump${siOffscreen ? "" : " invisible"}`}
+              type="button"
+              disabled={!siOffscreen}
+              onClick={openSi}
+            >
               Заполнить в СИ
             </button>
-          )}
+          </div>
         </section>
         <section ref={siRef} className="homework-given-pane" id="homework-si">
           <div className="flex items-center justify-between gap-2">
@@ -217,9 +222,9 @@ export function HomeworkSolutionForm({ data, reveal, locked, onChange, onCheck }
               <div key={row.id} className="homework-quantity-row" data-state={fieldState(reveal, validation?.si[row.id] ?? (required ? "incorrect" : undefined))}>
                 <Latex source={identifierToLatex(row.symbol)} />
                 <span>=</span>
-                <div className="grid grid-cols-[minmax(0,1fr)_auto_minmax(5.5rem,7rem)] gap-2">
+                <div className={`homework-si-fields${data.siMode === "scientific" ? " is-scientific" : ""}`}>
                   <input
-                    className="input w-full"
+                    className="input w-full min-w-0"
                     value={si.coefficient}
                     disabled={locked}
                     aria-label={`СИ ${row.symbol}`}
@@ -231,7 +236,7 @@ export function HomeworkSolutionForm({ data, reveal, locked, onChange, onCheck }
                   />
                   {data.siMode === "scientific" && (
                     <input
-                      className="input w-16"
+                      className="input w-16 min-w-0"
                       type="number"
                       min={-24}
                       max={24}
@@ -258,6 +263,9 @@ export function HomeworkSolutionForm({ data, reveal, locked, onChange, onCheck }
               </div>
             );
           })}
+          <div className="homework-si-jump-slot" aria-hidden="true">
+            <span className="btn btn-sm invisible">Заполнить в СИ</span>
+          </div>
         </section>
       </div>
 
@@ -310,7 +318,12 @@ export function HomeworkSolutionForm({ data, reveal, locked, onChange, onCheck }
           })}
         </div>
         {available.length > 0 && !locked && (
-          <div ref={paletteRef} className="homework-palette" aria-label="Блоки решения">
+          <div
+            ref={paletteRef}
+            className="homework-palette"
+            aria-label="Блоки решения"
+            style={{ gridTemplateRows: `repeat(${Math.min(3, available.length)}, auto)` }}
+          >
             {available.map((block) => (
               <button key={block.id} className="btn homework-block" type="button" onClick={() => fillSlot(block.id)}>
                 <BlockContent kind={block.kind} content={block.content} />
@@ -328,7 +341,7 @@ export function HomeworkSolutionForm({ data, reveal, locked, onChange, onCheck }
             <span>=</span>
             <div className="grid grid-cols-[minmax(0,1fr)_minmax(5.5rem,7rem)] gap-2">
               <input
-                className="input w-full"
+                className="input w-full min-w-0"
                 value={data.answer.value}
                 disabled={locked}
                 aria-label="Значение ответа"
