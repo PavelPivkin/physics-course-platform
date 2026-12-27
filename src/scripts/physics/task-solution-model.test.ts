@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 import katex from "katex";
-import { createTaskSolutionData, identifierToLatex, normalizeTaskSolutionData, normalizeTaskSolutionLayout, taskSolutionCheckMessage, validateTaskSolution } from "./task-solution-model.ts";
+import { createTaskSolutionData, identifierToLatex, normalizeTaskSolutionData, normalizeTaskSolutionLayout, siConversionRequired, taskSolutionCheckMessage, validateTaskSolution } from "./task-solution-model.ts";
 
 test("преобразует цифровой суффикс физической величины в индекс KaTeX", () => {
   assert.equal(identifierToLatex("M1"), "M_{1}");
@@ -139,4 +139,51 @@ test("тост проверки называет неверные блоки р�
   data.givenRows[0].value = "400";
   data.siRows[0].coefficient = "1";
   assert.equal(taskSolutionCheckMessage(data), "Неверно: Дано, СИ, Ответ");
+});
+
+test("не требует СИ, если величины уже записаны в СИ", () => {
+  const data = createTaskSolutionData();
+  data.mode = "guided";
+  data.givenRows = [{ id: "mass", symbol: "m", value: "10", unit: "кг" }, { id: "empty", symbol: "", value: "", unit: "" }];
+  data.findRows = [{ id: "mu", symbol: "\\mu" }, { id: "empty-find", symbol: "" }];
+  data.answer = { value: "0,4", unit: "" };
+  data.expected = {
+    given: [{ symbol: "m", value: "10", unit: "кг", siValue: 10, siUnit: "кг" }],
+    find: ["\\mu"],
+    solutionBlockIds: [],
+    answer: { value: "0,4", unit: "" },
+  };
+  assert.equal(siConversionRequired(data.expected.given[0]!), false);
+  assert.equal(validateTaskSolution(data).complete, true);
+  assert.equal(taskSolutionCheckMessage(data), "Решение заполнено верно");
+});
+
+test("требует СИ только для величин, которые ещё нужно перевести", () => {
+  const data = createTaskSolutionData();
+  data.mode = "guided";
+  data.givenRows = [
+    { id: "mass", symbol: "m", value: "2", unit: "кг" },
+    { id: "length", symbol: "a", value: "40", unit: "см" },
+    { id: "empty", symbol: "", value: "", unit: "" },
+  ];
+  data.findRows = [{ id: "b", symbol: "b" }, { id: "empty-find", symbol: "" }];
+  data.siRows = [
+    { sourceId: "mass", coefficient: "", exponent: 0, unit: "" },
+    { sourceId: "length", coefficient: "0,04", exponent: 0, unit: "м" },
+  ];
+  data.answer = { value: "30", unit: "см" };
+  data.expected = {
+    given: [
+      { symbol: "m", value: "2", unit: "кг", siValue: 2, siUnit: "кг" },
+      { symbol: "a", value: "40", unit: "см", siValue: 0.04, siUnit: "м" },
+    ],
+    find: ["b"],
+    solutionBlockIds: [],
+    answer: { value: "30", unit: "см" },
+  };
+  assert.equal(siConversionRequired(data.expected.given[0]!), false);
+  assert.equal(siConversionRequired(data.expected.given[1]!), true);
+  assert.equal(validateTaskSolution(data).complete, true);
+  data.siRows[1]!.coefficient = "";
+  assert.equal(taskSolutionCheckMessage(data), "Неверно: СИ");
 });

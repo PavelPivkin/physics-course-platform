@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useRef, useState } from "react";
-import { normalizeTaskSolutionData, validateTaskSolution, type TaskSolutionData } from "../../scripts/physics/task-solution-model.ts";
+import { normalizeTaskSolutionData, siConversionRequired, validateTaskSolution, type TaskSolutionData } from "../../scripts/physics/task-solution-model.ts";
 import { dataFromDraft, draftFromData, draftSignature, nextId, type BlockDraft, type SolutionDraft } from "./solutionDraft.ts";
 import { IconArrowDown, IconArrowUp, IconPlus, IconX } from "./icons.tsx";
 import { SolutionStepEditor, nextBlockId, type StepApply } from "./SolutionStepEditor.tsx";
@@ -103,6 +103,10 @@ export function SolutionTemplateEditor({
         ...current,
         givenRows: current.expected.given.map((item, index) => ({ id: current.givenRows[index]?.id ?? `g${index}`, symbol: item.symbol, value: item.value ?? "", unit: item.unit ?? "" })),
         findRows: current.expected.find.map((symbol, index) => ({ id: current.findRows[index]?.id ?? `f${index}`, symbol })),
+        siRows: current.expected.given.flatMap((item, index) => {
+          if (!siConversionRequired(item) || item.siValue === undefined) return [];
+          return [{ sourceId: current.givenRows[index]?.id ?? `g${index}`, coefficient: String(item.siValue).replace(".", ","), exponent: 0, unit: item.siUnit ?? "" }];
+        }),
         assembledBlockIds: current.expected.solutionBlockIds,
         answer: { ...current.expected.answer },
       });

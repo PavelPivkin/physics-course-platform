@@ -209,13 +209,38 @@ export function validateTaskSolution(data: TaskSolutionData): TaskSolutionValida
   result.complete = setsEqual(expectedGivenSymbols, actualGivenSymbols)
     && setsEqual(expectedFindSymbols, actualFindSymbols)
     && Object.values(result.given).filter((state) => state !== "empty").every((state) => state === "correct")
-    && expected.given.every((item) => item.siValue === undefined || [...actualGivenSymbols].includes(normalizedSymbol(item.symbol)) && Object.entries(result.si).some(([id, state]) => state === "correct" && normalizedSymbol(data.givenRows.find((row) => row.id === id)?.symbol || "") === normalizedSymbol(item.symbol)))
+    && expected.given.every((item) => siEntrySatisfied(data, result, item))
+    && Object.values(result.si).every((state) => state !== "incorrect")
     && (!expected.solutionBlockIds.length || result.solution === "correct")
     && (!expected.answer.value || result.answer === "correct");
   return result;
 }
 
 const normalizedSymbolKey = (value: string) => value.replace(/[\s_{}\\]/g, "");
+
+const expectedGivenNumber = (value?: string) => {
+  if (!value) return undefined;
+  const parsed = Number(value.trim().replace(",", "."));
+  return Number.isFinite(parsed) ? parsed : undefined;
+};
+
+/** СИ нужно заполнять только если исходные значение или единица ещё не совпадают с эталоном СИ. */
+export function siConversionRequired(item: ExpectedQuantity): boolean {
+  if (item.siValue === undefined) return false;
+  const given = expectedGivenNumber(item.value);
+  const unitDiffers = Boolean(item.siUnit) && normalizedUnit(item.unit || "") !== normalizedUnit(item.siUnit || "");
+  if (given === undefined) return true;
+  const tolerance = Math.max(1e-9, Math.abs(item.siValue) * 1e-6);
+  return unitDiffers || Math.abs(given - item.siValue) > tolerance;
+}
+
+function siEntrySatisfied(data: TaskSolutionData, result: TaskSolutionValidation, item: ExpectedQuantity) {
+  const row = data.givenRows.find((candidate) => normalizedSymbol(candidate.symbol) === normalizedSymbol(item.symbol));
+  const state = row ? result.si[row.id] : undefined;
+  if (state === "incorrect") return false;
+  if (!siConversionRequired(item)) return true;
+  return Boolean(row) && state === "correct";
+}
 
 /** Какие блоки шаблона ещё не собраны верно: для тоста после «Проверить». */
 export function taskSolutionIssueLabels(data: TaskSolutionData, result = validateTaskSolution(data)): string[] {
@@ -227,8 +252,9 @@ export function taskSolutionIssueLabels(data: TaskSolutionData, result = validat
   if (data.expected.given.length && (expectedGiven.size !== actualGiven.size || [...expectedGiven].some((symbol) => !actualGiven.has(symbol)) || !givenFilled || Object.values(result.given).some((state) => state === "incorrect"))) {
     labels.push("Дано");
   }
-  const siRequired = data.expected.given.filter((item) => item.siValue !== undefined);
-  if (siRequired.length && !siRequired.every((item) => data.givenRows.some((row) => normalizedSymbolKey(row.symbol) === normalizedSymbolKey(item.symbol) && result.si[row.id] === "correct"))) {
+  const siRequired = data.expected.given.filter(siConversionRequired);
+  const siIncorrect = Object.values(result.si).some((state) => state === "incorrect");
+  if (siIncorrect || (siRequired.length && !siRequired.every((item) => data.givenRows.some((row) => normalizedSymbolKey(row.symbol) === normalizedSymbolKey(item.symbol) && result.si[row.id] === "correct")))) {
     labels.push("СИ");
   }
   const expectedFind = new Set(data.expected.find.map(normalizedSymbolKey));

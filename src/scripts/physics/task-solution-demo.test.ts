@@ -40,6 +40,17 @@ test("демо-задача о трении содержит подсказки 
   data.assembledBlockIds = [...data.expected.solutionBlockIds];
   data.answer = { ...data.expected.answer };
   assert.equal(validateTaskSolution(data).complete, true);
+
+  const withoutSi = normalizeTaskSolutionData(template.solution);
+  for (const row of withoutSi.givenRows) {
+    const expected = withoutSi.expected.given.find((item) => item.symbol === row.symbol);
+    if (!expected) continue;
+    row.value = expected.value || "";
+    row.unit = expected.unit || "";
+  }
+  withoutSi.assembledBlockIds = [...withoutSi.expected.solutionBlockIds];
+  withoutSi.answer = { ...withoutSi.expected.answer };
+  assert.equal(validateTaskSolution(withoutSi).complete, true);
 });
 
 test("обновляет только прежнюю версию встроенной демо-задачи", () => {

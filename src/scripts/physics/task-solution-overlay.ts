@@ -4,6 +4,7 @@ import {
   identifierToLatex,
   normalizeTaskSolutionData,
   normalizeTaskSolutionLayout,
+  siConversionRequired,
   solutionSlotIds,
   validateTaskSolution,
   valueToLatex,
@@ -273,6 +274,13 @@ function checkState(state: string | undefined, reveal: boolean) {
   return state === "correct" ? "correct" : "incorrect";
 }
 
+function siCheckState(data: TaskSolutionData, symbol: string, reveal: boolean, state: string | undefined) {
+  if (!reveal) return "neutral";
+  if (state === "correct" || state === "incorrect") return state;
+  const target = data.expected.given.find((item) => item.symbol.replace(/[\s_{}\\]/g, "") === symbol.replace(/[\s_{}\\]/g, ""));
+  return target && !siConversionRequired(target) ? "neutral" : "incorrect";
+}
+
 function templateMarkup(data: TaskSolutionData, layout: TaskSolutionLayout, reveal: boolean) {
   const validation = data.mode === "guided" && reveal ? validateTaskSolution(data) : null;
   const visibleGivenRows = data.mode === "guided" ? data.givenRows.filter((row) => row.symbol) : data.givenRows;
@@ -295,7 +303,7 @@ function templateMarkup(data: TaskSolutionData, layout: TaskSolutionLayout, reve
   const si = data.givenRows.filter((row) => row.symbol || row.value || row.unit).map((row) => {
     const siRow = data.siRows.find((item) => item.sourceId === row.id) || { coefficient: "", exponent: 0, unit: "" };
     const exponent = data.siMode === "scientific" && siRow.coefficient ? `<span class="si-times">· 10</span><input class="si-exponent" data-solution-field="si-exponent" data-row-id="${escapeAttribute(row.id)}" type="number" min="-24" max="24" step="1" value="${siRow.exponent}" aria-label="Степень десяти" />` : "";
-    return `<div class="task-solution-row si-row" data-state="${checkState(validation?.si[row.id], Boolean(validation))}">
+    return `<div class="task-solution-row si-row" data-state="${siCheckState(data, row.symbol, Boolean(validation), validation?.si[row.id])}">
       <div class="value-unit-entry si-value-unit">${formulaInput("si-coefficient", row.id, siRow.coefficient, "")}${exponent}${unitPicker("si-unit", row.id, siRow.unit, "")}</div>
     </div>`;
   }).join("");
