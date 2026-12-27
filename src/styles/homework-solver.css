@@ -182,8 +182,7 @@
   min-width: 0;
   overflow-x: auto;
   overflow-y: hidden;
-  padding-block: 0.75rem;
-  padding-inline: calc(var(--homework-inline) + var(--homework-step-number) + var(--homework-step-gap)) var(--homework-inline);
+  padding: 0.5rem;
   border: 1px solid color-mix(in srgb, var(--color-base-content) 15%, transparent);
   border-radius: var(--radius-box, 1rem);
   background: var(--color-base-100);
