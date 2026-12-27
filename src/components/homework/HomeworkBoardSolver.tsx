@@ -11,6 +11,13 @@ import {
 } from "../../lib/homework/board-session.ts";
 import { allRequiredFieldsFilled } from "../../lib/homework/guided-progress.ts";
 import {
+  applyHomeworkDraft,
+  clearHomeworkDraft,
+  readHomeworkDraft,
+  solutionHasProgress,
+  writeHomeworkDraft,
+} from "../../lib/homework/local-draft.ts";
+import {
   normalizeTaskSolutionData,
   taskSolutionCheckMessage,
   validateTaskSolution,
@@ -86,7 +93,17 @@ export function HomeworkBoardSolver({
         setTemplateId(parts.template.id);
         setTitle(parts.card?.label || bank?.title || item.title);
         setStatement(parts.card?.text || bank?.statement || item.statement);
-        setData(parts.solution);
+        const draft = accepted ? null : readHomeworkDraft(assignmentId, item.id);
+        const solution = draft && !solutionHasProgress(parts.solution)
+          ? applyHomeworkDraft(parts.solution, draft)
+          : parts.solution;
+        setData(solution);
+        if (!accepted) writeHomeworkDraft(assignmentId, item.id, solution);
+        if (draft && !solutionHasProgress(parts.solution)) {
+          const nextDocument = documentWithSolution(session.board.document, parts.template.id, solution);
+          documentRef.current = nextDocument;
+          session.queue(nextDocument);
+        }
       } catch (error) {
         if (gone) return;
         if (!isStudentBoardDenied(error)) {
@@ -105,7 +122,10 @@ export function HomeworkBoardSolver({
           setTemplateId(parts.template.id);
           setTitle(parts.card?.label || bank?.title || item.title);
           setStatement(parts.card?.text || bank?.statement || item.statement);
-          setData(parts.solution);
+          const draft = accepted ? null : readHomeworkDraft(assignmentId, item.id);
+          const solution = draft ? applyHomeworkDraft(parts.solution, draft) : parts.solution;
+          setData(solution);
+          if (!accepted) writeHomeworkDraft(assignmentId, item.id, solution);
         } catch (previewError) {
           if (!gone) setProblem(previewError instanceof Error ? previewError.message : "Не удалось открыть задачу");
         }
@@ -114,12 +134,13 @@ export function HomeworkBoardSolver({
       }
     })();
     return () => { gone = true; };
-  }, [assignmentId, item.id, item.sourceId, item.statement, item.title]);
+  }, [accepted, assignmentId, item.id, item.sourceId, item.statement, item.title]);
 
   const persist = (next: TaskSolutionData) => {
     const session = sessionRef.current;
     const document = documentRef.current;
     setData(next);
+    if (!accepted) writeHomeworkDraft(assignmentId, item.id, next);
     if (!session || !document || !templateId || preview) return;
     const nextDocument = documentWithSolution(document, templateId, next);
     documentRef.current = nextDocument;
@@ -148,6 +169,7 @@ export function HomeworkBoardSolver({
       }
       const checked = await session.check();
       if (checked.complete) {
+        clearHomeworkDraft(assignmentId, item.id);
         setStatus("Отлично, задача принята");
         onConfirmed();
       } else {

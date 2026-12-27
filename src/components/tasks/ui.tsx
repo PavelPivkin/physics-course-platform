@@ -114,12 +114,12 @@ export function Latex({ source, className = "" }: { source: string; className?: 
 
 /** Содержимое блока: формула целиком или текст с формулами `$…$`. */
 export function BlockContent({ kind, content }: { kind: "text" | "formula"; content: string }) {
-  if (kind === "formula") return <Latex source={content} />;
+  if (kind === "formula") return <Latex className="homework-block-content" source={content} />;
   return (
-    <>
+    <span className="homework-block-content">
       {parsePromptSegments(content).map((segment, index) => (
         segment.type === "math" ? <Latex key={index} source={segment.latex} /> : segment.type === "text" ? <span key={index}>{segment.value}</span> : null
       ))}
-    </>
+    </span>
   );
 }

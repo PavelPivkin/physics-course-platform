@@ -1,4 +1,4 @@
-import { useMemo, useState } from "react";
+import { useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import {
   identifierToLatex,
   siConversionRequired,
@@ -72,8 +72,33 @@ function UnitField({
   );
 }
 
+function limitPaletteRows(palette: HTMLElement, rows: number) {
+  const scrollTop = palette.scrollTop;
+  palette.scrollTop = 0;
+  const buttons = [...palette.children].filter((node): node is HTMLElement => node instanceof HTMLElement);
+  const paletteTop = palette.getBoundingClientRect().top;
+  const tops = [...new Set(buttons.map((button) => Math.round(button.getBoundingClientRect().top - paletteTop)))].sort((left, right) => left - right);
+  if (tops.length <= rows) {
+    palette.style.maxHeight = "";
+    palette.style.overflowY = "";
+    palette.scrollTop = scrollTop;
+    return;
+  }
+  const lastTop = tops[rows - 1]!;
+  const lastRow = buttons.filter((button) => Math.round(button.getBoundingClientRect().top - paletteTop) === lastTop);
+  const bottom = Math.max(...lastRow.map((button) => button.getBoundingClientRect().bottom - paletteTop));
+  const padding = Number.parseFloat(getComputedStyle(palette).paddingBottom) || 0;
+  palette.style.maxHeight = `${Math.ceil(bottom + padding)}px`;
+  palette.style.overflowY = "auto";
+  palette.scrollTop = scrollTop;
+}
+
 export function HomeworkSolutionForm({ data, reveal, locked, onChange, onCheck }: Props) {
   const [activeSlot, setActiveSlot] = useState<number | null>(null);
+  const [siOffscreen, setSiOffscreen] = useState(false);
+  const trackRef = useRef<HTMLDivElement>(null);
+  const siRef = useRef<HTMLElement>(null);
+  const paletteRef = useRef<HTMLDivElement>(null);
   const validation: TaskSolutionValidation | null = reveal ? validateTaskSolution(data) : null;
   const visibleCount = visibleSolutionStepCount(data);
   const used = new Set(data.assembledBlockIds.filter(Boolean));
@@ -82,6 +107,44 @@ export function HomeworkSolutionForm({ data, reveal, locked, onChange, onCheck }
   const givenRows = data.givenRows.filter((row) => row.symbol);
   const findRows = data.findRows.filter((row) => row.symbol);
   const answerSymbol = findRows[0]?.symbol || data.expected.find[0] || "";
+
+  useEffect(() => {
+    const pane = siRef.current;
+    if (!pane) return;
+    const observer = new IntersectionObserver(([entry]) => {
+      setSiOffscreen(!entry?.isIntersecting);
+    }, { threshold: 0.35 });
+    observer.observe(pane);
+    return () => observer.disconnect();
+  }, [givenRows.length]);
+
+  useLayoutEffect(() => {
+    const palette = paletteRef.current;
+    if (!palette) {
+      document.documentElement.style.removeProperty("--homework-palette-space");
+      return;
+    }
+    const apply = () => {
+      limitPaletteRows(palette, 3);
+      document.documentElement.style.setProperty("--homework-palette-space", `${palette.offsetHeight + 8}px`);
+    };
+    apply();
+    const resize = new ResizeObserver(apply);
+    resize.observe(palette);
+    return () => {
+      resize.disconnect();
+      document.documentElement.style.removeProperty("--homework-palette-space");
+    };
+  }, [locked, available.map((block) => block.id).join("|")]);
+
+  const openSi = () => {
+    const pane = siRef.current;
+    const track = trackRef.current;
+    if (track && pane && track.scrollWidth > track.clientWidth + 8) {
+      track.scrollTo({ left: pane.offsetLeft - track.offsetLeft, behavior: "smooth" });
+    }
+    pane?.scrollIntoView({ behavior: "smooth", block: "center", inline: "nearest" });
+  };
 
   const commit = (mutate: (draft: TaskSolutionData) => void) => {
     if (locked) return;
@@ -98,7 +161,7 @@ export function HomeworkSolutionForm({ data, reveal, locked, onChange, onCheck }
 
   return (
     <div className="grid gap-4">
-      <div className="homework-given-track" aria-label="Дано и СИ">
+      <div ref={trackRef} className="homework-given-track" aria-label="Дано и СИ">
         <section className="homework-given-pane">
           <h3 className="text-lg">Дано</h3>
           {givenRows.map((row) => (
@@ -128,19 +191,8 @@ export function HomeworkSolutionForm({ data, reveal, locked, onChange, onCheck }
               </div>
             </div>
           ))}
-          {findRows.length > 0 && (
-            <>
-              <h3 className="text-lg">Найти</h3>
-              {findRows.map((row) => (
-                <div key={row.id} className="homework-quantity-row" data-state={fieldState(reveal, validation?.find[row.id])}>
-                  <Latex source={identifierToLatex(row.symbol)} />
-                  <span>— ?</span>
-                </div>
-              ))}
-            </>
-          )}
         </section>
-        <section className="homework-given-pane">
+        <section ref={siRef} className="homework-given-pane" id="homework-si">
           <div className="flex items-center justify-between gap-2">
             <h3 className="text-lg">СИ</h3>
             <button
@@ -218,6 +270,18 @@ export function HomeworkSolutionForm({ data, reveal, locked, onChange, onCheck }
         </section>
       </div>
 
+      {findRows.length > 0 && (
+        <section className="homework-given-pane homework-find-pane">
+          <h3 className="text-lg">Найти</h3>
+          {findRows.map((row) => (
+            <div key={row.id} className="homework-quantity-row" data-state={fieldState(reveal, validation?.find[row.id])}>
+              <Latex source={identifierToLatex(row.symbol)} />
+              <span>— ?</span>
+            </div>
+          ))}
+        </section>
+      )}
+
       <section className="grid gap-3">
         <h3 className="text-lg">Решение</h3>
         <div className="homework-steps">
@@ -255,7 +319,7 @@ export function HomeworkSolutionForm({ data, reveal, locked, onChange, onCheck }
           })}
         </div>
         {available.length > 0 && !locked && (
-          <div className="homework-palette" aria-label="Блоки решения">
+          <div ref={paletteRef} className="homework-palette" aria-label="Блоки решения">
             {available.map((block) => (
               <button key={block.id} className="btn homework-block" type="button" onClick={() => fillSlot(block.id)}>
                 <BlockContent kind={block.kind} content={block.content} />
@@ -264,6 +328,12 @@ export function HomeworkSolutionForm({ data, reveal, locked, onChange, onCheck }
           </div>
         )}
       </section>
+
+      {siOffscreen && (
+        <button className="btn btn-sm homework-si-jump" type="button" onClick={openSi}>
+          Заполнить в СИ
+        </button>
+      )}
 
       {showAnswer && (
         <section className="homework-answer grid gap-3 rounded-box border border-base-content/15 bg-base-200 p-4" data-state={fieldState(reveal, validation?.answer)}>
