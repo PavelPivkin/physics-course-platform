@@ -1,4 +1,7 @@
 .homework-solver {
+  --homework-inline: 1rem;
+  --homework-step-number: 1.75rem;
+  --homework-step-gap: 0.75rem;
   display: grid;
   gap: 1.25rem;
   min-width: 0;
@@ -76,7 +79,7 @@
 }
 
 .homework-solution-title {
-  padding-inline: 1rem;
+  padding-inline: var(--homework-inline);
 }
 
 .homework-steps {
@@ -86,9 +89,9 @@
 
 .homework-step {
   display: grid;
-  grid-template-columns: auto minmax(0, 1fr);
-  gap: 0.75rem;
-  padding: 0.9rem 1rem;
+  grid-template-columns: var(--homework-step-number) minmax(0, 1fr);
+  gap: var(--homework-step-gap);
+  padding: 0.9rem var(--homework-inline);
   border: 1px solid color-mix(in srgb, var(--color-base-content) 15%, transparent);
   border-radius: var(--radius-box, 1rem);
   background: var(--color-base-200);
@@ -98,8 +101,8 @@
 .homework-step-number {
   display: grid;
   place-items: center;
-  width: 1.75rem;
-  height: 1.75rem;
+  width: var(--homework-step-number);
+  height: var(--homework-step-number);
   border-radius: 999px;
   background: color-mix(in srgb, var(--color-primary) 18%, transparent);
   color: var(--color-base-content);
@@ -171,8 +174,6 @@
 }
 
 .homework-palette {
-  position: relative;
-  z-index: 20;
   display: grid;
   grid-template-rows: repeat(3, auto);
   grid-auto-flow: column;
@@ -181,16 +182,12 @@
   min-width: 0;
   overflow-x: auto;
   overflow-y: hidden;
-  padding: 0.75rem;
+  padding-block: 0.75rem;
+  padding-inline: calc(var(--homework-inline) + var(--homework-step-number) + var(--homework-step-gap)) var(--homework-inline);
   border: 1px solid color-mix(in srgb, var(--color-base-content) 15%, transparent);
   border-radius: var(--radius-box, 1rem);
-  background: color-mix(in srgb, var(--color-base-100) 92%, transparent);
-  backdrop-filter: blur(12px);
+  background: var(--color-base-100);
   -webkit-overflow-scrolling: touch;
-}
-
-.homework-palette.is-stuck {
-  box-shadow: 0 -8px 24px color-mix(in srgb, var(--color-base-content) 12%, transparent);
 }
 
 .homework-block {
@@ -204,10 +201,6 @@
 
 .homework-block.is-formula {
   width: fit-content;
-}
-
-.homework-solver-end {
-  height: 5.5rem;
 }
 
 @keyframes homework-step-in {
@@ -245,10 +238,6 @@
   .homework-si-jump-slot {
     display: none;
   }
-}
-
-@media (max-width: 980px) {
-  .homework-solver-end { height: 8.5rem; }
 }
 
 @media (max-width: 474px) {

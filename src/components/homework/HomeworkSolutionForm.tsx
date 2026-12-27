@@ -8,7 +8,6 @@ import {
   type TaskSolutionValidation,
 } from "../../scripts/physics/task-solution-model.ts";
 import { parsePrompt } from "../../scripts/physics/task-solution-text.ts";
-import { stickyPaletteTranslation } from "../../scripts/physics/sticky-palette.ts";
 import { filterUnitSuggestions } from "../../scripts/physics/unit-catalog.ts";
 import {
   firstEmptySolutionSlot,
@@ -78,8 +77,6 @@ export function HomeworkSolutionForm({ data, reveal, locked, onChange, onCheck }
   const [siOffscreen, setSiOffscreen] = useState(false);
   const trackRef = useRef<HTMLDivElement>(null);
   const siRef = useRef<HTMLElement>(null);
-  const paletteRef = useRef<HTMLDivElement>(null);
-  const firstStepRef = useRef<HTMLElement>(null);
   const validation: TaskSolutionValidation | null = reveal ? validateTaskSolution(data) : null;
   const visibleCount = visibleSolutionStepCount(data);
   const used = new Set(data.assembledBlockIds.filter(Boolean));
@@ -98,30 +95,6 @@ export function HomeworkSolutionForm({ data, reveal, locked, onChange, onCheck }
     observer.observe(pane);
     return () => observer.disconnect();
   }, [givenRows.length]);
-
-  useEffect(() => {
-    const palette = paletteRef.current;
-    const firstStep = firstStepRef.current;
-    if (!palette || !firstStep) return;
-    const update = () => {
-      palette.style.transform = "";
-      const natural = palette.getBoundingClientRect();
-      const mobile = window.matchMedia("(max-width: 980px)").matches;
-      const viewportBottom = window.innerHeight - (mobile ? 70 : 12);
-      const translateY = stickyPaletteTranslation(natural.top, natural.bottom, viewportBottom, firstStep.getBoundingClientRect().bottom);
-      palette.style.transform = translateY < -0.5 ? `translateY(${translateY}px)` : "";
-      palette.classList.toggle("is-stuck", translateY < -0.5);
-    };
-    update();
-    window.addEventListener("scroll", update, { passive: true });
-    window.addEventListener("resize", update);
-    return () => {
-      window.removeEventListener("scroll", update);
-      window.removeEventListener("resize", update);
-      palette.style.transform = "";
-      palette.classList.remove("is-stuck");
-    };
-  }, [locked, visibleCount, available.map((block) => block.id).join("|")]);
 
   const openSi = () => {
     const pane = siRef.current;
@@ -288,7 +261,7 @@ export function HomeworkSolutionForm({ data, reveal, locked, onChange, onCheck }
             const { start } = stepSlotRange(data.solutionSteps, stepIndex);
             let slotCursor = start;
             return (
-              <article key={step.id} ref={stepIndex === 0 ? firstStepRef : undefined} className="homework-step">
+              <article key={step.id} className="homework-step">
                 <span className="homework-step-number">{stepIndex + 1}</span>
                 <div className="grid gap-2 leading-relaxed">
                   {parsePrompt(step.prompt).map((line, lineIndex) => {
@@ -319,7 +292,6 @@ export function HomeworkSolutionForm({ data, reveal, locked, onChange, onCheck }
         </div>
         {available.length > 0 && !locked && (
           <div
-            ref={paletteRef}
             className="homework-palette"
             aria-label="Блоки решения"
             style={{ gridTemplateRows: `repeat(${Math.min(3, available.length)}, auto)` }}
@@ -358,7 +330,6 @@ export function HomeworkSolutionForm({ data, reveal, locked, onChange, onCheck }
           <button className="btn w-fit" type="button" disabled={locked} onClick={onCheck}>Проверить</button>
         </section>
       )}
-      <div className="homework-solver-end" aria-hidden="true" />
     </div>
   );
 }
@@ -394,10 +365,10 @@ function Slot({
       type="button"
       className={`homework-slot${wide || block ? " is-block" : ""}${filled?.kind === "formula" ? " is-formula" : ""}${active ? " is-active" : ""}${incorrect ? " is-incorrect" : ""}${correct ? " is-correct" : ""}`}
       disabled={locked}
-      aria-label={filled ? undefined : wide || block ? "Пропуск для блока" : "Пропуск"}
+      aria-label={filled ? undefined : "Пропуск"}
       onClick={() => { if (filled) onClear(); else onSelect(); }}
     >
-      {filled ? <BlockContent kind={filled.kind} content={filled.content} /> : wide || block ? <span className="opacity-60">блок</span> : null}
+      {filled ? <BlockContent kind={filled.kind} content={filled.content} /> : null}
     </button>
   );
 }
