@@ -325,7 +325,7 @@ export function HomeworkSolutionForm({ data, reveal, locked, onChange, onCheck }
             style={{ gridTemplateRows: `repeat(${Math.min(3, available.length)}, auto)` }}
           >
             {available.map((block) => (
-              <button key={block.id} className="btn homework-block" type="button" onClick={() => fillSlot(block.id)}>
+              <button key={block.id} className={`btn homework-block${block.kind === "formula" ? " is-formula" : ""}`} type="button" onClick={() => fillSlot(block.id)}>
                 <BlockContent kind={block.kind} content={block.content} />
               </button>
             ))}
@@ -387,15 +387,17 @@ function Slot({
   const blockId = data.assembledBlockIds[index];
   const filled = blockId ? data.blocks.find((item) => item.id === blockId) : undefined;
   const expected = solutionSlotIds(data.solutionSteps)[index];
-  const incorrect = reveal && filled && expected && filled.id !== expected;
+  const incorrect = Boolean(filled && expected && filled.id !== expected);
+  const correct = reveal && validateTaskSolution(data).solution === "correct" && Boolean(filled && expected && filled.id === expected);
   return (
     <button
       type="button"
-      className={`homework-slot${wide || block ? " is-block" : ""}${active ? " is-active" : ""}${incorrect ? " is-incorrect" : ""}`}
+      className={`homework-slot${wide || block ? " is-block" : ""}${filled?.kind === "formula" ? " is-formula" : ""}${active ? " is-active" : ""}${incorrect ? " is-incorrect" : ""}${correct ? " is-correct" : ""}`}
       disabled={locked}
+      aria-label={filled ? undefined : wide || block ? "Пропуск для блока" : "Пропуск"}
       onClick={() => { if (filled) onClear(); else onSelect(); }}
     >
-      {filled ? <BlockContent kind={filled.kind} content={filled.content} /> : <span className="opacity-60">блок</span>}
+      {filled ? <BlockContent kind={filled.kind} content={filled.content} /> : wide || block ? <span className="opacity-60">блок</span> : null}
     </button>
   );
 }

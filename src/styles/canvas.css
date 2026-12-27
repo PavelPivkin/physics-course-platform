@@ -711,7 +711,7 @@
 .solution-drop-slot.inline.is-filled { min-width: 0; padding: 0; }
 .solution-block.inline { min-height: 28px; padding: 2px 8px; border-radius: 6px; font-size: 13px; line-height: 1.3; }
 .solution-block.inline.formula { font-size: 14px; }
-.solution-drop-slot.inline.is-filled .solution-block.assembled { border-color: transparent transparent rgb(99 155 242 / 65%); border-radius: 0; }
+.solution-drop-slot.inline.is-filled .solution-block.assembled:not(.is-incorrect):not(.is-correct) { border-color: transparent transparent rgb(99 155 242 / 65%); border-radius: 0; }
 .solution-inline-math { display: inline-block; vertical-align: middle; color: #cfe1ff; }
 .solution-step-content p { overflow-wrap: anywhere; }
 .solution-drop-slot.is-next { border-color: #639bf2; background: rgb(99 155 242 / 10%); box-shadow: inset 0 0 0 1px rgb(99 155 242 / 12%); }
@@ -723,14 +723,21 @@
 .assembled-solution[data-state="correct"] .solution-drop-slot { background: rgb(99 216 160 / 7%); }
 .assembled-solution[data-state="correct"] .solution-drop-slot.is-filled { border-color: transparent; background: transparent; }
 .solution-block { min-height: 34px; border: 1px solid #639bf2; border-radius: 8px; background: #0d2239; color: #f8fbff; padding: 6px 10px; font: 14px/1.35 Rubik, sans-serif; cursor: pointer; }
-.solution-block.formula { color: #9fc4ff; font-size: 16px; }
+.solution-block.formula { color: #9fc4ff; font-size: 16px; width: fit-content; max-width: 100%; text-align: center; }
+.solution-drop-slot:not(.inline):has(.solution-block.formula) { justify-items: center; }
+.solution-block.assembled.is-incorrect { border-color: #ff6b6b; box-shadow: 0 -8px 24px rgb(255 80 80 / 35%); }
+.solution-block.assembled.is-correct { border-color: #63d8a0; box-shadow: 0 -8px 24px rgb(99 216 160 / 35%); }
+.solution-drop-slot.is-filled .solution-block.assembled.is-incorrect,
+.solution-drop-slot.is-filled .solution-block.assembled.is-correct { background: #0d2239; }
 .solution-block.assembled { border-color: #639bf2; }
-.solution-drop-slot.is-filled .solution-block.assembled { border-color: transparent; background: transparent; }
+.solution-drop-slot.is-filled .solution-block.assembled:not(.is-incorrect):not(.is-correct) { border-color: transparent; background: transparent; }
 .solution-block[draggable="true"] { cursor: grab; }
 .solution-block[draggable="true"]:active { cursor: grabbing; }
 .solution-block.is-dragging { opacity: .42; }
 .assembled-solution[data-state="correct"] .solution-block.assembled { border-color: #63d8a0; color: #b7f3d5; }
-.assembled-solution[data-state="correct"] .solution-drop-slot.is-filled .solution-block.assembled { border-color: transparent; background: transparent; }
+.assembled-solution[data-state="correct"] .solution-drop-slot.is-filled .solution-block.assembled:not(.is-incorrect):not(.is-correct) { border-color: transparent; background: transparent; }
+.solution-drop-slot.is-filled .solution-block.assembled.is-incorrect { border-color: #ff6b6b; background: #0d2239; }
+.solution-drop-slot.is-filled .solution-block.assembled.is-correct { border-color: #63d8a0; background: #0d2239; }
 .assembled-solution[data-state="correct"] .solution-drop-slot.is-filled.is-drag-over { border-color: #8ab7ff; background: rgb(99 155 242 / 18%); }
 .solution-config-dialog { width: min(48rem, calc(100vw - 2rem)); }
 .solution-config-card, .solution-hints-card { display: grid; gap: 14px; padding: 1.5rem; }

@@ -66,7 +66,6 @@
 }
 
 .homework-quantity-row[data-state="incorrect"] .input,
-.homework-slot.is-incorrect,
 .homework-answer[data-state="incorrect"] .input {
   outline: 2px solid var(--color-error);
 }
@@ -127,8 +126,36 @@
   margin-top: 0.5rem;
 }
 
+.homework-slot.is-formula,
+.homework-block.is-formula {
+  justify-content: center;
+  text-align: center;
+}
+
+.homework-slot.is-block.is-formula {
+  width: fit-content;
+  max-width: 100%;
+  margin-inline: auto;
+}
+
+.homework-slot.is-formula .homework-block-content,
+.homework-block.is-formula .homework-block-content {
+  text-align: center;
+}
+
 .homework-slot.is-active {
   border-color: var(--color-primary);
+}
+
+.homework-slot.is-incorrect {
+  border-color: var(--color-error);
+  box-shadow: 0 -8px 24px color-mix(in srgb, var(--color-error) 40%, transparent);
+}
+
+.homework-slot.is-correct {
+  border-style: solid;
+  border-color: var(--color-success);
+  box-shadow: 0 -8px 24px color-mix(in srgb, var(--color-success) 40%, transparent);
 }
 
 .homework-block-content {
@@ -173,6 +200,10 @@
   max-width: min(18rem, 80vw);
   white-space: normal;
   text-align: left;
+}
+
+.homework-block.is-formula {
+  width: fit-content;
 }
 
 .homework-solver-end {

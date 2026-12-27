@@ -320,14 +320,20 @@ function templateMarkup(data: TaskSolutionData, layout: TaskSolutionLayout, reve
   }).join("");
   let slotIndex = 0;
   const firstEmptySlot = firstEmptySolutionSlot(data);
+  const expectedSlotIds = solutionSlotIds(data.solutionSteps);
+  const solutionCorrect = Boolean(validation && validation.solution === "correct");
   const slotMarkup = (index: number, inline: boolean) => {
     const blockId = data.assembledBlockIds[index];
     const block = blockId ? data.blocks.find((item) => item.id === blockId) : undefined;
+    const expected = expectedSlotIds[index];
     const tag = inline ? "span" : "div";
-    const state = block ? " is-filled" : index === firstEmptySlot ? " is-next" : "";
+    const filledState = block && expected
+      ? block.id !== expected ? " is-incorrect" : solutionCorrect ? " is-correct" : ""
+      : "";
+    const state = `${block ? " is-filled" : index === firstEmptySlot ? " is-next" : ""}${filledState}`;
     const content = block
-      ? `<button type="button" class="solution-block assembled ${block.kind}${inline ? " inline" : ""}" data-assembled-index="${index}" data-drag-block-id="${escapeAttribute(block.id)}" draggable="true" title="Перетащить или убрать блок">${blockMarkup(block)}</button>`
-      : `<span class="slot-placeholder">${inline ? "блок" : "Перетащите математическую запись сюда"}</span>`;
+      ? `<button type="button" class="solution-block assembled ${block.kind}${inline ? " inline" : ""}${filledState}" data-assembled-index="${index}" data-drag-block-id="${escapeAttribute(block.id)}" draggable="true" title="Перетащить или убрать блок">${blockMarkup(block)}</button>`
+      : inline ? "" : `<span class="slot-placeholder">Перетащите математическую запись сюда</span>`;
     return `<${tag} class="solution-drop-slot${inline ? " inline" : ""}${state}" data-solution-slot="${index}">${content}</${tag}>`;
   };
   const segmentMarkup = (segment: PromptSegment) => {
