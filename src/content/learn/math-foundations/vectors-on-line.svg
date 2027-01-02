@@ -3,12 +3,6 @@
     <marker id="mf-line-axis" markerWidth="10" markerHeight="10" refX="8" refY="3" orient="auto" markerUnits="userSpaceOnUse">
       <path d="M0,0 L0,6 L9,3 z" fill="var(--deep-blue)"></path>
     </marker>
-    <marker id="mf-line-blue" markerWidth="14" markerHeight="14" refX="12" refY="7" orient="auto" markerUnits="userSpaceOnUse">
-      <path d="M2,2 L12,7 L2,12" fill="none" stroke="var(--light-blue)" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"></path>
-    </marker>
-    <marker id="mf-line-result" markerWidth="14" markerHeight="14" refX="12" refY="7" orient="auto" markerUnits="userSpaceOnUse">
-      <path d="M2,2 L12,7 L2,12" fill="none" stroke="var(--white)" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"></path>
-    </marker>
   </defs>
 
   <line x1="120" y1="78" x2="120" y2="530" stroke="var(--deep-blue)" stroke-width="1" opacity="0.28"></line>
@@ -41,9 +35,12 @@
 
   <foreignObject x="56" y="96" width="200" height="26"><div xmlns="http://www.w3.org/1999/xhtml" class="theory-figure-case">Сонаправленные</div></foreignObject>
   <foreignObject x="250" y="94" width="280" height="30"><div xmlns="http://www.w3.org/1999/xhtml" class="theory-figure-label is-result" data-katex="\vec{c}=\vec{a}+\vec{b}"></div></foreignObject>
-  <line x1="120" y1="156" x2="316" y2="156" stroke="var(--light-blue)" stroke-width="3" marker-end="url(#mf-line-blue)"></line>
-  <line x1="120" y1="196" x2="212" y2="196" stroke="var(--light-blue)" stroke-width="3" marker-end="url(#mf-line-blue)"></line>
-  <line x1="120" y1="236" x2="420" y2="236" stroke="var(--white)" stroke-width="3.5" marker-end="url(#mf-line-result)"></line>
+  <line x1="120" y1="156" x2="328" y2="156" stroke="var(--light-blue)" stroke-width="3"></line>
+  <line x1="120" y1="196" x2="224" y2="196" stroke="var(--light-blue)" stroke-width="3"></line>
+  <line x1="120" y1="236" x2="432" y2="236" stroke="var(--white)" stroke-width="3.5"></line>
+  <path d="M316 150 L328 156 L316 162" fill="none" stroke="var(--light-blue)" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"></path>
+  <path d="M212 190 L224 196 L212 202" fill="none" stroke="var(--light-blue)" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"></path>
+  <path d="M420 229.5 L432 236 L420 242.5" fill="none" stroke="var(--white)" stroke-width="3.5" stroke-linecap="round" stroke-linejoin="round"></path>
   <circle cx="120" cy="156" r="4" fill="var(--light-blue)"></circle>
   <circle cx="120" cy="196" r="4" fill="var(--light-blue)"></circle>
   <circle cx="120" cy="236" r="4" fill="var(--white)"></circle>
@@ -56,9 +53,12 @@
 
   <foreignObject x="56" y="286" width="220" height="26"><div xmlns="http://www.w3.org/1999/xhtml" class="theory-figure-case">Разнонаправленные</div></foreignObject>
   <foreignObject x="270" y="284" width="300" height="30"><div xmlns="http://www.w3.org/1999/xhtml" class="theory-figure-label is-result" data-katex="\vec{c}=\vec{a}+\vec{b}"></div></foreignObject>
-  <line x1="224" y1="348" x2="472" y2="348" stroke="var(--light-blue)" stroke-width="3" marker-end="url(#mf-line-blue)"></line>
-  <line x1="224" y1="388" x2="132" y2="388" stroke="var(--light-blue)" stroke-width="3" marker-end="url(#mf-line-blue)"></line>
-  <line x1="224" y1="428" x2="368" y2="428" stroke="var(--white)" stroke-width="3.5" marker-end="url(#mf-line-result)"></line>
+  <line x1="224" y1="348" x2="484" y2="348" stroke="var(--light-blue)" stroke-width="3"></line>
+  <line x1="224" y1="388" x2="120" y2="388" stroke="var(--light-blue)" stroke-width="3"></line>
+  <line x1="224" y1="428" x2="380" y2="428" stroke="var(--white)" stroke-width="3.5"></line>
+  <path d="M472 342 L484 348 L472 354" fill="none" stroke="var(--light-blue)" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"></path>
+  <path d="M132 382 L120 388 L132 394" fill="none" stroke="var(--light-blue)" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"></path>
+  <path d="M368 421.5 L380 428 L368 434.5" fill="none" stroke="var(--white)" stroke-width="3.5" stroke-linecap="round" stroke-linejoin="round"></path>
   <circle cx="224" cy="348" r="4" fill="var(--light-blue)"></circle>
   <circle cx="224" cy="388" r="4" fill="var(--light-blue)"></circle>
   <circle cx="224" cy="428" r="4" fill="var(--white)"></circle>
