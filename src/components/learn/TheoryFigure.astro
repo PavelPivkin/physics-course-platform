@@ -1,0 +1,24 @@
+---
+import { renderLatexToString } from "../../lib/latex";
+
+interface Props {
+  svg: string;
+  alt: string;
+  caption?: string;
+}
+
+const { svg, alt, caption } = Astro.props;
+
+const labeledSvg = svg.replace(
+  /<div([^>]*\s)?data-katex="([^"]*)"([^>]*)>\s*<\/div>/g,
+  (_match, before = "", latex: string, after = "") => {
+    const html = renderLatexToString(latex, { displayMode: false, throwOnError: true });
+    return `<div${before}data-katex="${latex}"${after}>${html}</div>`;
+  },
+);
+---
+
+<figure class="theory-figure">
+  <div class="theory-figure-canvas" role="img" aria-label={alt} set:html={labeledSvg} />
+  {caption && <figcaption>{caption}</figcaption>}
+</figure>

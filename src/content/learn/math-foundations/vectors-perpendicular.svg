@@ -1,0 +1,28 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 640 340" fill="none" aria-hidden="true">
+  <defs>
+    <marker id="mf-perp-blue" markerWidth="10" markerHeight="10" refX="8" refY="3" orient="auto">
+      <path d="M0,0 L0,6 L9,3 z" fill="var(--light-blue)"></path>
+    </marker>
+    <marker id="mf-perp-result" markerWidth="10" markerHeight="10" refX="8" refY="3" orient="auto">
+      <path d="M0,0 L0,6 L9,3 z" fill="var(--white)"></path>
+    </marker>
+  </defs>
+
+  <path d="M176 260 H464 V116" stroke="var(--deep-blue)" stroke-width="1.5" stroke-dasharray="6 7"></path>
+  <line x1="176" y1="260" x2="464" y2="260" stroke="var(--light-blue)" stroke-width="3" marker-end="url(#mf-perp-blue)"></line>
+  <line x1="176" y1="260" x2="176" y2="116" stroke="var(--light-blue)" stroke-width="3" marker-end="url(#mf-perp-blue)"></line>
+  <line x1="176" y1="260" x2="464" y2="116" stroke="var(--white)" stroke-width="3.5" marker-end="url(#mf-perp-result)"></line>
+
+  <path d="M176 240 H196 V260" stroke="var(--white)" stroke-width="1.5"></path>
+  <circle cx="176" cy="260" r="4.5" fill="var(--light-blue)"></circle>
+
+  <foreignObject x="292" y="268" width="80" height="38">
+    <div xmlns="http://www.w3.org/1999/xhtml" class="theory-figure-label is-vector" data-katex="\vec{A}"></div>
+  </foreignObject>
+  <foreignObject x="92" y="168" width="80" height="38">
+    <div xmlns="http://www.w3.org/1999/xhtml" class="theory-figure-label is-vector" data-katex="\vec{B}"></div>
+  </foreignObject>
+  <foreignObject x="338" y="168" width="80" height="38">
+    <div xmlns="http://www.w3.org/1999/xhtml" class="theory-figure-label is-result" data-katex="\vec{R}"></div>
+  </foreignObject>
+</svg>

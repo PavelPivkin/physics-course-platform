@@ -8,6 +8,9 @@ sectionTitles:
 ---
 
 import TheoryStep from "../../components/learn/TheoryStep.astro";
+import TheoryFigure from "../../components/learn/TheoryFigure.astro";
+import vectorsOnLine from "./math-foundations/vectors-on-line.svg?raw";
+import vectorsPerpendicular from "./math-foundations/vectors-perpendicular.svg?raw";
 
 <TheoryStep
   number={1}
@@ -18,6 +21,12 @@ import TheoryStep from "../../components/learn/TheoryStep.astro";
 
 Силу, скорость и перемещение нельзя складывать как обычные положительные числа. На одной прямой удобно заранее выбрать положительное направление: сонаправленные векторы получают одинаковые знаки, противоположные — разные.
 
+<TheoryFigure
+  svg={vectorsOnLine}
+  alt="На прямой с положительным направлением вправо вектор A направлен вправо, вектор B — влево, равнодействующая R направлена вправо."
+  caption="Противоположные векторы на одной прямой: равнодействующая короче большего из них и смотрит в его сторону."
+/>
+
 </TheoryStep>
 
 <TheoryStep
@@ -27,6 +36,12 @@ import TheoryStep from "../../components/learn/TheoryStep.astro";
 >
 
 Если два вектора взаимно перпендикулярны, их сумма — диагональ прямоугольника. Модуль равнодействующей находится по теореме Пифагора, а не простым сложением модулей.
+
+<TheoryFigure
+  svg={vectorsPerpendicular}
+  alt="Перпендикулярные векторы A и B образуют стороны прямоугольника, равнодействующая R идёт по диагонали."
+  caption="Равнодействующая перпендикулярных векторов — диагональ прямоугольника, а не сумма длин сторон."
+/>
 
 </TheoryStep>
 

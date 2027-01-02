@@ -443,6 +443,16 @@ button:not(.btn):focus-visible { outline: 2px solid var(--orange); outline-offse
 .theory-note { margin-top: 2rem; padding: 1.3rem 1.5rem; border: 1px solid var(--line); }
 .theory-note strong { display: block; margin-bottom: 0.5rem; color: var(--blue-text); text-transform: uppercase; letter-spacing: 0.12em; font-size: 0.66rem; }
 .theory-note p { margin: 0; color: var(--muted); line-height: 1.55; }
+.theory-figure { margin: 2rem 0 0; padding: 1.2rem 1.2rem 1rem; border: 1px solid var(--line); background: var(--panel-soft); }
+.theory-figure-canvas { width: 100%; overflow: visible; }
+.theory-figure-canvas svg { display: block; width: 100%; height: auto; overflow: visible; }
+.theory-figure-canvas foreignObject { overflow: visible; }
+.theory-figure-label { display: flex; align-items: center; justify-content: center; width: 100%; height: 100%; color: var(--white); font-size: 1.05rem; line-height: 1; }
+.theory-figure-label.is-axis { color: var(--muted); }
+.theory-figure-label.is-vector { color: var(--blue-text); }
+.theory-figure-label.is-result { color: var(--white); }
+.theory-figure-label .katex { color: inherit; font-size: 1.05em; }
+.theory-figure figcaption { margin: 0.85rem 0 0; color: var(--muted); font-size: 0.92rem; line-height: 1.5; }
 
 .connections-section { padding-top: 6rem; padding-bottom: 8rem; border-top: 1px solid var(--line); }
 .connections-section .section-heading { max-width: 850px; margin-bottom: 3rem; }
@@ -881,6 +891,8 @@ body.game-screen > .game-screen-main { display: flex; flex: 1 1 auto; flex-direc
   .topic-aside { grid-template-columns: 1fr; }
   .theory-layout { padding-top: 4rem; }
   .theory-step { margin-bottom: 4.5rem; }
+  .theory-figure { padding: 0.9rem 0.75rem 0.85rem; }
+  .theory-figure-label { font-size: 0.92rem; }
   .entity-grid { border-right: 0; border-left: 0; }
   .game-board { min-height: 0; margin-top: 2rem; border-right: 0; border-left: 0; }
   .game-stats { grid-template-columns: repeat(3, 1fr) 54px; }
