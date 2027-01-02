@@ -1,35 +1,71 @@
-<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 640 300" fill="none" aria-hidden="true">
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 680 560" fill="none" aria-hidden="true">
   <defs>
-    <marker id="mf-line-axis" markerWidth="10" markerHeight="10" refX="8" refY="3" orient="auto">
+    <marker id="mf-line-axis" markerWidth="10" markerHeight="10" refX="8" refY="3" orient="auto" markerUnits="userSpaceOnUse">
       <path d="M0,0 L0,6 L9,3 z" fill="var(--deep-blue)"></path>
     </marker>
-    <marker id="mf-line-blue" markerWidth="10" markerHeight="10" refX="8" refY="3" orient="auto">
-      <path d="M0,0 L0,6 L9,3 z" fill="var(--light-blue)"></path>
+    <marker id="mf-line-blue" markerWidth="14" markerHeight="14" refX="12" refY="7" orient="auto" markerUnits="userSpaceOnUse">
+      <path d="M2,2 L12,7 L2,12" fill="none" stroke="var(--light-blue)" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"></path>
     </marker>
-    <marker id="mf-line-result" markerWidth="10" markerHeight="10" refX="8" refY="3" orient="auto">
-      <path d="M0,0 L0,6 L9,3 z" fill="var(--white)"></path>
+    <marker id="mf-line-result" markerWidth="14" markerHeight="14" refX="12" refY="7" orient="auto" markerUnits="userSpaceOnUse">
+      <path d="M2,2 L12,7 L2,12" fill="none" stroke="var(--white)" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"></path>
     </marker>
   </defs>
 
-  <line x1="48" y1="40" x2="580" y2="40" stroke="var(--deep-blue)" stroke-width="1.5" marker-end="url(#mf-line-axis)"></line>
-  <line x1="120" y1="112" x2="430" y2="112" stroke="var(--light-blue)" stroke-width="3" marker-end="url(#mf-line-blue)"></line>
-  <line x1="430" y1="176" x2="250" y2="176" stroke="var(--light-blue)" stroke-width="3" marker-end="url(#mf-line-blue)"></line>
-  <line x1="120" y1="248" x2="300" y2="248" stroke="var(--white)" stroke-width="3.5" marker-end="url(#mf-line-result)"></line>
+  <line x1="120" y1="78" x2="120" y2="530" stroke="var(--deep-blue)" stroke-width="1" opacity="0.28"></line>
+  <line x1="172" y1="78" x2="172" y2="530" stroke="var(--deep-blue)" stroke-width="1" opacity="0.28"></line>
+  <line x1="224" y1="78" x2="224" y2="530" stroke="var(--deep-blue)" stroke-width="1" opacity="0.28"></line>
+  <line x1="276" y1="78" x2="276" y2="530" stroke="var(--deep-blue)" stroke-width="1" opacity="0.28"></line>
+  <line x1="328" y1="78" x2="328" y2="530" stroke="var(--deep-blue)" stroke-width="1" opacity="0.28"></line>
+  <line x1="380" y1="78" x2="380" y2="530" stroke="var(--deep-blue)" stroke-width="1" opacity="0.28"></line>
+  <line x1="432" y1="78" x2="432" y2="530" stroke="var(--deep-blue)" stroke-width="1" opacity="0.28"></line>
+  <line x1="484" y1="78" x2="484" y2="530" stroke="var(--deep-blue)" stroke-width="1" opacity="0.28"></line>
 
-  <circle cx="120" cy="112" r="4" fill="var(--light-blue)"></circle>
-  <circle cx="430" cy="176" r="4" fill="var(--light-blue)"></circle>
-  <circle cx="120" cy="248" r="4" fill="var(--white)"></circle>
+  <line x1="56" y1="52" x2="548" y2="52" stroke="var(--deep-blue)" stroke-width="1.5" marker-end="url(#mf-line-axis)"></line>
+  <line x1="120" y1="44" x2="120" y2="60" stroke="var(--deep-blue)" stroke-width="1.5"></line>
+  <line x1="172" y1="46" x2="172" y2="58" stroke="var(--deep-blue)" stroke-width="1.5"></line>
+  <line x1="224" y1="46" x2="224" y2="58" stroke="var(--deep-blue)" stroke-width="1.5"></line>
+  <line x1="276" y1="46" x2="276" y2="58" stroke="var(--deep-blue)" stroke-width="1.5"></line>
+  <line x1="328" y1="46" x2="328" y2="58" stroke="var(--deep-blue)" stroke-width="1.5"></line>
+  <line x1="380" y1="46" x2="380" y2="58" stroke="var(--deep-blue)" stroke-width="1.5"></line>
+  <line x1="432" y1="46" x2="432" y2="58" stroke="var(--deep-blue)" stroke-width="1.5"></line>
+  <line x1="484" y1="44" x2="484" y2="60" stroke="var(--deep-blue)" stroke-width="1.5"></line>
+  <foreignObject x="106" y="60" width="28" height="26"><div xmlns="http://www.w3.org/1999/xhtml" class="theory-figure-label is-axis" data-katex="0"></div></foreignObject>
+  <foreignObject x="158" y="60" width="28" height="26"><div xmlns="http://www.w3.org/1999/xhtml" class="theory-figure-label is-axis" data-katex="1"></div></foreignObject>
+  <foreignObject x="210" y="60" width="28" height="26"><div xmlns="http://www.w3.org/1999/xhtml" class="theory-figure-label is-axis" data-katex="2"></div></foreignObject>
+  <foreignObject x="262" y="60" width="28" height="26"><div xmlns="http://www.w3.org/1999/xhtml" class="theory-figure-label is-axis" data-katex="3"></div></foreignObject>
+  <foreignObject x="314" y="60" width="28" height="26"><div xmlns="http://www.w3.org/1999/xhtml" class="theory-figure-label is-axis" data-katex="4"></div></foreignObject>
+  <foreignObject x="366" y="60" width="28" height="26"><div xmlns="http://www.w3.org/1999/xhtml" class="theory-figure-label is-axis" data-katex="5"></div></foreignObject>
+  <foreignObject x="418" y="60" width="28" height="26"><div xmlns="http://www.w3.org/1999/xhtml" class="theory-figure-label is-axis" data-katex="6"></div></foreignObject>
+  <foreignObject x="470" y="60" width="28" height="26"><div xmlns="http://www.w3.org/1999/xhtml" class="theory-figure-label is-axis" data-katex="7"></div></foreignObject>
+  <foreignObject x="552" y="34" width="52" height="36"><div xmlns="http://www.w3.org/1999/xhtml" class="theory-figure-label is-axis" data-katex="Ox"></div></foreignObject>
 
-  <foreignObject x="586" y="22" width="40" height="36">
-    <div xmlns="http://www.w3.org/1999/xhtml" class="theory-figure-label is-axis" data-katex="+"></div>
-  </foreignObject>
-  <foreignObject x="248" y="70" width="80" height="38">
-    <div xmlns="http://www.w3.org/1999/xhtml" class="theory-figure-label is-vector" data-katex="\vec{A}"></div>
-  </foreignObject>
-  <foreignObject x="318" y="184" width="80" height="38">
-    <div xmlns="http://www.w3.org/1999/xhtml" class="theory-figure-label is-vector" data-katex="\vec{B}"></div>
-  </foreignObject>
-  <foreignObject x="176" y="256" width="80" height="38">
-    <div xmlns="http://www.w3.org/1999/xhtml" class="theory-figure-label is-result" data-katex="\vec{R}"></div>
-  </foreignObject>
+  <foreignObject x="56" y="96" width="200" height="26"><div xmlns="http://www.w3.org/1999/xhtml" class="theory-figure-case">Сонаправленные</div></foreignObject>
+  <foreignObject x="250" y="94" width="280" height="30"><div xmlns="http://www.w3.org/1999/xhtml" class="theory-figure-label is-result" data-katex="\vec{c}=\vec{a}+\vec{b}"></div></foreignObject>
+  <line x1="120" y1="156" x2="316" y2="156" stroke="var(--light-blue)" stroke-width="3" marker-end="url(#mf-line-blue)"></line>
+  <line x1="120" y1="196" x2="212" y2="196" stroke="var(--light-blue)" stroke-width="3" marker-end="url(#mf-line-blue)"></line>
+  <line x1="120" y1="236" x2="420" y2="236" stroke="var(--white)" stroke-width="3.5" marker-end="url(#mf-line-result)"></line>
+  <circle cx="120" cy="156" r="4" fill="var(--light-blue)"></circle>
+  <circle cx="120" cy="196" r="4" fill="var(--light-blue)"></circle>
+  <circle cx="120" cy="236" r="4" fill="var(--white)"></circle>
+  <foreignObject x="214" y="122" width="56" height="30"><div xmlns="http://www.w3.org/1999/xhtml" class="theory-figure-label is-vector" data-katex="\vec{a}"></div></foreignObject>
+  <foreignObject x="168" y="200" width="56" height="30"><div xmlns="http://www.w3.org/1999/xhtml" class="theory-figure-label is-vector" data-katex="\vec{b}"></div></foreignObject>
+  <foreignObject x="276" y="242" width="56" height="30"><div xmlns="http://www.w3.org/1999/xhtml" class="theory-figure-label is-result" data-katex="\vec{c}"></div></foreignObject>
+  <foreignObject x="500" y="140" width="160" height="30"><div xmlns="http://www.w3.org/1999/xhtml" class="theory-figure-label is-vector is-measure" data-katex="a=4"></div></foreignObject>
+  <foreignObject x="500" y="180" width="160" height="30"><div xmlns="http://www.w3.org/1999/xhtml" class="theory-figure-label is-vector is-measure" data-katex="b=2"></div></foreignObject>
+  <foreignObject x="500" y="220" width="160" height="30"><div xmlns="http://www.w3.org/1999/xhtml" class="theory-figure-label is-result is-measure" data-katex="c=a+b=6"></div></foreignObject>
+
+  <foreignObject x="56" y="286" width="220" height="26"><div xmlns="http://www.w3.org/1999/xhtml" class="theory-figure-case">Разнонаправленные</div></foreignObject>
+  <foreignObject x="270" y="284" width="300" height="30"><div xmlns="http://www.w3.org/1999/xhtml" class="theory-figure-label is-result" data-katex="\vec{c}=\vec{a}+\vec{b}"></div></foreignObject>
+  <line x1="224" y1="348" x2="472" y2="348" stroke="var(--light-blue)" stroke-width="3" marker-end="url(#mf-line-blue)"></line>
+  <line x1="224" y1="388" x2="132" y2="388" stroke="var(--light-blue)" stroke-width="3" marker-end="url(#mf-line-blue)"></line>
+  <line x1="224" y1="428" x2="368" y2="428" stroke="var(--white)" stroke-width="3.5" marker-end="url(#mf-line-result)"></line>
+  <circle cx="224" cy="348" r="4" fill="var(--light-blue)"></circle>
+  <circle cx="224" cy="388" r="4" fill="var(--light-blue)"></circle>
+  <circle cx="224" cy="428" r="4" fill="var(--white)"></circle>
+  <foreignObject x="340" y="314" width="56" height="30"><div xmlns="http://www.w3.org/1999/xhtml" class="theory-figure-label is-vector" data-katex="\vec{a}"></div></foreignObject>
+  <foreignObject x="148" y="392" width="56" height="30"><div xmlns="http://www.w3.org/1999/xhtml" class="theory-figure-label is-vector" data-katex="\vec{b}"></div></foreignObject>
+  <foreignObject x="286" y="434" width="56" height="30"><div xmlns="http://www.w3.org/1999/xhtml" class="theory-figure-label is-result" data-katex="\vec{c}"></div></foreignObject>
+  <foreignObject x="500" y="332" width="160" height="30"><div xmlns="http://www.w3.org/1999/xhtml" class="theory-figure-label is-vector is-measure" data-katex="a=5"></div></foreignObject>
+  <foreignObject x="500" y="372" width="160" height="30"><div xmlns="http://www.w3.org/1999/xhtml" class="theory-figure-label is-vector is-measure" data-katex="b=2"></div></foreignObject>
+  <foreignObject x="500" y="412" width="160" height="30"><div xmlns="http://www.w3.org/1999/xhtml" class="theory-figure-label is-result is-measure" data-katex="c=a-b=3"></div></foreignObject>
 </svg>
