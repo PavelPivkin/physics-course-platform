@@ -1,0 +1,16 @@
+---
+import TheoryPageShell from "../../components/learn/TheoryPageShell.astro";
+import PhaseTransitionsTheory, { frontmatter } from "../../content/learn/phase-transitions-humidity-boiling.mdx";
+import { topics } from "../../data/catalog";
+
+const topic = topics.find((item) => item.slug === "phase-transitions-humidity-boiling");
+const sectionTitles = frontmatter.sectionTitles as string[];
+
+if (!topic) {
+  throw new Error("Тема «Парообразование, влажность и кипение» не найдена в каталоге");
+}
+---
+
+<TheoryPageShell {topic} {sectionTitles}>
+  <PhaseTransitionsTheory />
+</TheoryPageShell>

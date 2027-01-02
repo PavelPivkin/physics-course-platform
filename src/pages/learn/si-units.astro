@@ -1,0 +1,16 @@
+---
+import TheoryPageShell from "../../components/learn/TheoryPageShell.astro";
+import SiUnitsTheory, { frontmatter } from "../../content/learn/si-units.mdx";
+import { topics } from "../../data/catalog";
+
+const topic = topics.find((item) => item.slug === "si-units");
+const sectionTitles = frontmatter.sectionTitles as string[];
+
+if (!topic) {
+  throw new Error("Тема «Переводы в СИ и обратно» не найдена в каталоге");
+}
+---
+
+<TheoryPageShell {topic} {sectionTitles}>
+  <SiUnitsTheory />
+</TheoryPageShell>

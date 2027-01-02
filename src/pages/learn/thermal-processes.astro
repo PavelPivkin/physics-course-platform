@@ -1,0 +1,16 @@
+---
+import TheoryPageShell from "../../components/learn/TheoryPageShell.astro";
+import ThermalProcessesTheory, { frontmatter } from "../../content/learn/thermal-processes.mdx";
+import { topics } from "../../data/catalog";
+
+const topic = topics.find((item) => item.slug === "thermal-processes");
+const sectionTitles = frontmatter.sectionTitles as string[];
+
+if (!topic) {
+  throw new Error("Тема «Частицы, тепло и фазовые переходы» не найдена в каталоге");
+}
+---
+
+<TheoryPageShell {topic} {sectionTitles}>
+  <ThermalProcessesTheory />
+</TheoryPageShell>

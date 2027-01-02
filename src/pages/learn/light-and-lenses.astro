@@ -1,0 +1,16 @@
+---
+import TheoryPageShell from "../../components/learn/TheoryPageShell.astro";
+import LightAndLensesTheory, { frontmatter } from "../../content/learn/light-and-lenses.mdx";
+import { topics } from "../../data/catalog";
+
+const topic = topics.find((item) => item.slug === "light-and-lenses");
+const sectionTitles = frontmatter.sectionTitles as string[];
+
+if (!topic) {
+  throw new Error("Тема «Свет и собирающая линза» не найдена в каталоге");
+}
+---
+
+<TheoryPageShell {topic} {sectionTitles}>
+  <LightAndLensesTheory />
+</TheoryPageShell>

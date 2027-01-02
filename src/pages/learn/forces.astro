@@ -1,0 +1,16 @@
+---
+import TheoryPageShell from "../../components/learn/TheoryPageShell.astro";
+import ForcesTheory, { frontmatter } from "../../content/learn/forces.mdx";
+import { topics } from "../../data/catalog";
+
+const topic = topics.find((item) => item.slug === "forces");
+const sectionTitles = frontmatter.sectionTitles as string[];
+
+if (!topic) {
+  throw new Error("Тема «Законы Ньютона и основные силы» не найдена в каталоге");
+}
+---
+
+<TheoryPageShell {topic} {sectionTitles}>
+  <ForcesTheory />
+</TheoryPageShell>

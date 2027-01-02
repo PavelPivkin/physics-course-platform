@@ -1,0 +1,16 @@
+---
+import TheoryPageShell from "../../components/learn/TheoryPageShell.astro";
+import MotionTheory, { frontmatter } from "../../content/learn/motion.mdx";
+import { topics } from "../../data/catalog";
+
+const topic = topics.find((item) => item.slug === "motion");
+const sectionTitles = frontmatter.sectionTitles as string[];
+
+if (!topic) {
+  throw new Error("Тема «Как описать движение» не найдена в каталоге");
+}
+---
+
+<TheoryPageShell {topic} {sectionTitles}>
+  <MotionTheory />
+</TheoryPageShell>

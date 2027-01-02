@@ -1,0 +1,16 @@
+---
+import TheoryPageShell from "../../components/learn/TheoryPageShell.astro";
+import PhysicsBasicsTheory, { frontmatter } from "../../content/learn/physics-basics.mdx";
+import { topics } from "../../data/catalog";
+
+const topic = topics.find((item) => item.slug === "physics-basics");
+const sectionTitles = frontmatter.sectionTitles as string[];
+
+if (!topic) {
+  throw new Error("Тема «Общие физические понятия» не найдена в каталоге");
+}
+---
+
+<TheoryPageShell {topic} {sectionTitles}>
+  <PhysicsBasicsTheory />
+</TheoryPageShell>

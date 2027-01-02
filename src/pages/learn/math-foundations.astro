@@ -1,0 +1,16 @@
+---
+import TheoryPageShell from "../../components/learn/TheoryPageShell.astro";
+import MathFoundationsTheory, { frontmatter } from "../../content/learn/math-foundations.mdx";
+import { topics } from "../../data/catalog";
+
+const topic = topics.find((item) => item.slug === "math-foundations");
+const sectionTitles = frontmatter.sectionTitles as string[];
+
+if (!topic) {
+  throw new Error("Тема «Математика для физики» не найдена в каталоге");
+}
+---
+
+<TheoryPageShell {topic} {sectionTitles}>
+  <MathFoundationsTheory />
+</TheoryPageShell>

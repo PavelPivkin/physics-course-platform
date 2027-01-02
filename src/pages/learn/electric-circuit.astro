@@ -1,0 +1,16 @@
+---
+import TheoryPageShell from "../../components/learn/TheoryPageShell.astro";
+import ElectricCircuitTheory, { frontmatter } from "../../content/learn/electric-circuit.mdx";
+import { topics } from "../../data/catalog";
+
+const topic = topics.find((item) => item.slug === "electric-circuit");
+const sectionTitles = frontmatter.sectionTitles as string[];
+
+if (!topic) {
+  throw new Error("Тема «Электрическая цепь» не найдена в каталоге");
+}
+---
+
+<TheoryPageShell {topic} {sectionTitles}>
+  <ElectricCircuitTheory />
+</TheoryPageShell>
